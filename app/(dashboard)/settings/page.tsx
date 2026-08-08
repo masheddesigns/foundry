@@ -264,7 +264,7 @@ export default function SettingsPage() {
               <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
                 <UserPlus className="h-4 w-4 text-accent" /> Organization Members ({members.length})
               </h3>
-              <span className="rounded bg-accent/10 px-2.5 py-0.5 text-[10px] font-bold text-accent border border-accent/20">
+              <span suppressHydrationWarning className="rounded bg-accent/10 px-2.5 py-0.5 text-[10px] font-bold text-accent border border-accent/20">
                 {currentOrg?.name}
               </span>
             </div>
