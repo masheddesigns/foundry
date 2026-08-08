@@ -57,6 +57,8 @@ function LoginContent() {
       if (error) {
         if (error.message?.includes("API key")) {
           setErrorMessage("Supabase API key not configured yet. Add NEXT_PUBLIC_SUPABASE_ANON_KEY in Vercel / .env.local.");
+        } else if (error.message?.includes("Error sending confirmation email")) {
+          setErrorMessage("SMTP Error: Check Supabase Custom SMTP settings (Port 587/465 & Sender: onboarding@resend.dev).");
         } else {
           setErrorMessage(error.message || "Failed to send verification code.");
         }
