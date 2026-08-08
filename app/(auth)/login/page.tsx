@@ -80,6 +80,8 @@ function LoginContent() {
           setErrorMessage("Supabase API key not configured yet. Add NEXT_PUBLIC_SUPABASE_ANON_KEY in Vercel / .env.local.");
         } else if (error.message?.includes("Error sending confirmation email")) {
           setErrorMessage("SMTP Error: Check Supabase Custom SMTP settings (Port 587/465 & Sender: onboarding@resend.dev).");
+        } else if (error.message?.includes("rate limit")) {
+          setErrorMessage("Rate limit reached. Please wait 60 seconds before requesting another code, or use Google Login.");
         } else {
           setErrorMessage(error.message || "Failed to send verification code.");
         }
