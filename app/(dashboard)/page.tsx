@@ -23,7 +23,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Hero Financial Metric Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" suppressHydrationWarning>
         {/* Available Cash */}
         <div className="glass-card rounded-2xl p-4 border border-border">
           <div className="flex items-center justify-between text-muted-foreground">
