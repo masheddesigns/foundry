@@ -1,4 +1,4 @@
--- FOUNDRY PHASE 4 DATABASE SCHEMA & RLS POLICIES
+-- FOUNDRY PHASE 6 DATABASE SCHEMA & RLS POLICIES
 
 -- Enable UUID extension
 create extension if not exists "uuid-ossp";
@@ -124,7 +124,7 @@ create table if not exists public.tasks (
   updated_at timestamptz default now()
 );
 
--- 10. Calendar Events Table (Phase 4)
+-- 10. Calendar Events Table
 create table if not exists public.calendar_events (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid references public.organizations(id) on delete cascade not null,
@@ -144,7 +144,7 @@ create table if not exists public.calendar_events (
   updated_at timestamptz default now()
 );
 
--- 11. User Google Calendar Integrations Table (User-Level OAuth)
+-- 11. User Google Calendar Integrations Table
 create table if not exists public.calendar_integrations (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references public.profiles(id) on delete cascade not null unique,
@@ -157,7 +157,31 @@ create table if not exists public.calendar_integrations (
   updated_at timestamptz default now()
 );
 
--- 12. Activity Feed Table
+-- 12. Zoho Books Account Mappings Table (Phase 6)
+create table if not exists public.account_mappings (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid references public.organizations(id) on delete cascade not null,
+  category text not null,
+  zoho_account text not null,
+  payment_method text,
+  zoho_payment_account text,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now(),
+  unique (organization_id, category)
+);
+
+-- 13. Financial Export Batches Table (Phase 6 History)
+create table if not exists public.export_batches (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid references public.organizations(id) on delete cascade not null,
+  export_type text not null check (export_type in ('zoho_csv', 'standard_csv', 'excel', 'pdf', 'founder_settlements')),
+  record_count integer not null check (record_count >= 0),
+  total_amount numeric(12, 2) not null check (total_amount >= 0),
+  downloaded_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz default now()
+);
+
+-- 14. Activity Feed Table
 create table if not exists public.activity (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid references public.organizations(id) on delete cascade not null,
@@ -169,7 +193,7 @@ create table if not exists public.activity (
   created_at timestamptz default now()
 );
 
--- 13. Attachments Table
+-- 15. Attachments Table
 create table if not exists public.attachments (
   id uuid primary key default gen_random_uuid(),
   transaction_id uuid references public.transactions(id) on delete cascade,
@@ -184,8 +208,8 @@ create index if not exists idx_org_members_user on public.organization_members(u
 create index if not exists idx_org_members_org on public.organization_members(organization_id);
 create index if not exists idx_projects_org on public.projects(organization_id);
 create index if not exists idx_transactions_org on public.transactions(organization_id);
-create index if not exists idx_calendar_events_org on public.calendar_events(organization_id);
-create index if not exists idx_calendar_events_start on public.calendar_events(start_at desc);
+create index if not exists idx_export_batches_org on public.export_batches(organization_id);
+create index if not exists idx_account_mappings_org on public.account_mappings(organization_id);
 
 -- Helper RLS Functions
 create or replace function public.is_org_member(check_org_id uuid)
@@ -226,82 +250,21 @@ alter table public.project_notes enable row level security;
 alter table public.tasks enable row level security;
 alter table public.calendar_events enable row level security;
 alter table public.calendar_integrations enable row level security;
+alter table public.account_mappings enable row level security;
+alter table public.export_batches enable row level security;
 alter table public.activity enable row level security;
 alter table public.attachments enable row level security;
 
--- Policies for Calendar Events & Integrations
-create policy "Org Members view calendar events" on public.calendar_events
+-- Policies for Account Mappings & Export Batches (Viewer role export restricted)
+create policy "Org Members view account mappings" on public.account_mappings
   for select using (public.is_org_member(organization_id));
-create policy "Non-viewer Members write calendar events" on public.calendar_events
+create policy "Non-viewer Members write account mappings" on public.account_mappings
   for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
 
-create policy "Users manage self calendar integrations" on public.calendar_integrations
-  for all using (auth.uid() = user_id);
-
--- Other RLS Policies
-create policy "Read public profiles" on public.profiles for select using (true);
-create policy "Update self profile" on public.profiles for update using (auth.uid() = id);
-
-create policy "Org Members view Organization" on public.organizations
-  for select using (public.is_org_member(id));
-create policy "Authenticated users create Organization" on public.organizations
-  for insert with check (auth.uid() is not null);
-create policy "Owner/Admin update Organization" on public.organizations
-  for update using (public.get_user_org_role(id) in ('owner', 'admin'));
-create policy "Owner delete Organization" on public.organizations
-  for delete using (public.get_user_org_role(id) = 'owner');
-
-create policy "Org Members view members" on public.organization_members
+create policy "Org Members view export batches" on public.export_batches
   for select using (public.is_org_member(organization_id));
-create policy "Owner/Admin manage members" on public.organization_members
-  for all using (public.get_user_org_role(organization_id) in ('owner', 'admin'));
-
-create policy "Org Members view invites" on public.organization_invites
-  for select using (public.is_org_member(organization_id));
-create policy "Owner/Admin manage invites" on public.organization_invites
-  for all using (public.get_user_org_role(organization_id) in ('owner', 'admin'));
-
-create policy "Org Members view projects" on public.projects
-  for select using (public.is_org_member(organization_id));
-create policy "Non-viewer Members write projects" on public.projects
+create policy "Non-viewer Members create export batches" on public.export_batches
   for insert with check (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
-create policy "Non-viewer Members update projects" on public.projects
-  for update using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
-
-create policy "Org Members view transactions" on public.transactions
-  for select using (public.is_org_member(organization_id));
-create policy "Non-viewer Members write transactions" on public.transactions
-  for insert with check (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
-create policy "Non-viewer Members update transactions" on public.transactions
-  for update using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
-create policy "Owner/Admin delete transactions" on public.transactions
-  for delete using (public.get_user_org_role(organization_id) in ('owner', 'admin'));
-
-create policy "Org Members view splits" on public.transaction_splits
-  for select using (exists (
-    select 1 from public.transactions t
-    where t.id = transaction_id and public.is_org_member(t.organization_id)
-  ));
-create policy "Non-viewer Members write splits" on public.transaction_splits
-  for all using (exists (
-    select 1 from public.transactions t
-    where t.id = transaction_id and public.is_org_member(t.organization_id) and public.get_user_org_role(t.organization_id) != 'viewer'
-  ));
-
-create policy "Org Members view notes" on public.project_notes
-  for select using (public.is_org_member(organization_id));
-create policy "Non-viewer Members write notes" on public.project_notes
-  for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
-
-create policy "Org Members view tasks" on public.tasks
-  for select using (public.is_org_member(organization_id));
-create policy "Non-viewer Members write tasks" on public.tasks
-  for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
-
-create policy "Org Members view activity" on public.activity
-  for select using (public.is_org_member(organization_id));
-create policy "Members insert activity" on public.activity
-  for insert with check (public.is_org_member(organization_id));
 
 -- Trigger for auth user creation
 create or replace function public.handle_new_user()

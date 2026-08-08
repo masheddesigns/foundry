@@ -2,46 +2,80 @@
 
 import { useState } from "react";
 import { MockStore } from "@/lib/mock-store";
-import { exportTransactionsToCSV } from "@/features/reports/utils/csv-exporter";
+import { formatCurrency, formatDate } from "@/lib/utils";
+import { ZohoExportModal } from "@/features/reports/components/zoho-export-modal";
+import { exportTransactionsToCSV, exportFounderSettlementsToCSV } from "@/features/reports/utils/csv-exporter";
 import { exportTransactionsToExcel } from "@/features/reports/utils/excel-exporter";
-import { exportFinancialPDFReport } from "@/features/reports/utils/pdf-exporter";
-import { BarChart3, Download, FileSpreadsheet, FileText, CheckCircle2 } from "lucide-react";
+import { exportFinancialPDFReport, exportFounderSettlementsPDF } from "@/features/reports/utils/pdf-exporter";
+import { ExportBatch, FounderSettlementSummary, OrgRole } from "@/types";
+import { BarChart3, Download, FileSpreadsheet, FileText, CheckCircle2, Handshake, Layers, Clock, AlertTriangle, Eye, ShieldAlert } from "lucide-react";
+import Link from "next/link";
 
 export default function ReportsPage() {
+  const currentOrgId = MockStore.getSelectedOrgId();
+  const orgs = MockStore.getOrganizations();
+  const currentOrg = orgs.find((o) => o.id === currentOrgId) || orgs[0];
+
+  const [currentMemberRole] = useState<OrgRole>("admin"); // In production, resolved from auth context session
+
+  const [activeTab, setActiveTab] = useState<"overview" | "exports" | "settlements">("overview");
+  const [isZohoModalOpen, setIsZohoModalOpen] = useState(false);
   const [isExporting, setIsExporting] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  const transactions = MockStore.getTransactions();
-  const projects = MockStore.getProjects();
+  const transactions = MockStore.getTransactions(currentOrgId);
+  const projects = MockStore.getProjects(currentOrgId);
   const profiles = MockStore.getProfiles();
+  const mappings = MockStore.getAccountMappings(currentOrgId);
   const metrics = MockStore.calculateMetrics();
+  const exportBatches: ExportBatch[] = MockStore.getExportBatches(currentOrgId);
+  const settlements: FounderSettlementSummary[] = MockStore.calculateFounderSettlementSummaries(transactions, profiles);
 
-  const handleExportCSV = () => {
+  const isViewer = currentMemberRole === "viewer";
+
+  const handleExportStandardCSV = () => {
+    if (isViewer) return;
     setIsExporting("csv");
-    exportTransactionsToCSV(transactions, projects, profiles, "standard");
+    exportTransactionsToCSV(transactions, projects, profiles, mappings, "standard", currentOrg.name);
+    MockStore.recordExportBatch("standard_csv", transactions.length, metrics.totalExpense);
     setIsExporting(null);
     showSuccess("Standard CSV exported successfully!");
   };
 
-  const handleExportZohoCSV = () => {
-    setIsExporting("zoho");
-    exportTransactionsToCSV(transactions, projects, profiles, "zoho");
-    setIsExporting(null);
-    showSuccess("Zoho Books Expense CSV exported!");
-  };
-
   const handleExportExcel = () => {
+    if (isViewer) return;
     setIsExporting("excel");
-    exportTransactionsToExcel(transactions, projects, profiles);
+    exportTransactionsToExcel(transactions, projects, profiles, metrics, settlements, mappings, currentOrg.name);
+    MockStore.recordExportBatch("excel", transactions.length, metrics.totalExpense);
     setIsExporting(null);
-    showSuccess("Multi-tab Excel workbook exported!");
+    showSuccess("6-Tab Excel workbook exported!");
   };
 
   const handleExportPDF = async () => {
+    if (isViewer) return;
     setIsExporting("pdf");
-    await exportFinancialPDFReport(metrics, transactions, projects, profiles);
+    await exportFinancialPDFReport(metrics, transactions, projects, profiles, currentOrg.name);
+    MockStore.recordExportBatch("pdf", transactions.length, metrics.totalExpense);
     setIsExporting(null);
     showSuccess("Investor Financial Statement PDF exported!");
+  };
+
+  const handleExportSettlementsCSV = () => {
+    if (isViewer) return;
+    setIsExporting("set_csv");
+    exportFounderSettlementsToCSV(settlements, currentOrg.name);
+    MockStore.recordExportBatch("founder_settlements", settlements.length, metrics.pendingSplitTotal);
+    setIsExporting(null);
+    showSuccess("Founder Settlement CSV exported!");
+  };
+
+  const handleExportSettlementsPDF = async () => {
+    if (isViewer) return;
+    setIsExporting("set_pdf");
+    await exportFounderSettlementsPDF(settlements, currentOrg.name);
+    MockStore.recordExportBatch("founder_settlements", settlements.length, metrics.pendingSplitTotal);
+    setIsExporting(null);
+    showSuccess("Founder Settlement PDF Statement generated!");
   };
 
   const showSuccess = (msg: string) => {
@@ -50,16 +84,22 @@ export default function ReportsPage() {
   };
 
   return (
-    <div className="space-y-6 animate-fade-in pb-16">
+    <div className="space-y-6 animate-fade-in pb-16" suppressHydrationWarning>
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
             <BarChart3 className="h-5 w-5 text-primary" /> Reports & Financial Exports
           </h2>
-          <p className="text-xs text-muted-foreground">Export complete general ledger data for accounting & investors</p>
+          <p className="text-xs text-muted-foreground">Reconcile Zoho Books, co-founder debt splits & investor statements for {currentOrg.name}</p>
         </div>
       </div>
+
+      {isViewer && (
+        <div className="rounded-2xl bg-amber-500/10 p-3.5 border border-amber-500/20 text-xs font-semibold text-amber-600 dark:text-amber-300 flex items-center gap-2">
+          <ShieldAlert className="h-4 w-4" /> Viewer Role Notice: Financial downloads and exports are restricted for viewer accounts.
+        </div>
+      )}
 
       {successMsg && (
         <div className="rounded-2xl bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-2 animate-fade-in">
@@ -67,116 +107,267 @@ export default function ReportsPage() {
         </div>
       )}
 
-      {/* Export Options Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {/* Zoho Books Expense CSV */}
-        <div className="glass-card rounded-2xl p-5 border border-primary/30 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500/10 text-primary border border-blue-500/20">
-                <FileSpreadsheet className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-foreground">Zoho Books Expense CSV</h3>
-                <p className="text-xs text-muted-foreground">Pre-formatted for instant Zoho import</p>
-              </div>
-            </div>
-          </div>
-
-          <p className="text-xs text-muted-foreground">
-            Includes Date, Expense Account, Paid Through, Amount, Reference#, Description, and Product Name.
-          </p>
-
-          <button
-            onClick={handleExportZohoCSV}
-            disabled={isExporting !== null}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-2.5 text-xs font-bold text-primary-foreground shadow hover:bg-blue-600 transition-all"
-          >
-            <Download className="h-4 w-4" /> Export Zoho CSV
-          </button>
-        </div>
-
-        {/* Standard CSV Export */}
-        <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface-muted text-foreground border border-border">
-                <FileText className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-foreground">Standard Ledger CSV</h3>
-                <p className="text-xs text-muted-foreground">Raw transaction records export</p>
-              </div>
-            </div>
-          </div>
-
-          <p className="text-xs text-muted-foreground">
-            Export all transaction entries, category breakdown, paid-by profiles, and split breakdown.
-          </p>
-
-          <button
-            onClick={handleExportCSV}
-            disabled={isExporting !== null}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-surface-muted py-2.5 text-xs font-bold text-foreground border border-border hover:bg-surface transition-all"
-          >
-            <Download className="h-4 w-4" /> Export Raw CSV
-          </button>
-        </div>
-
-        {/* Multi-Tab Excel Workbook */}
-        <div className="glass-card rounded-2xl p-5 border border-emerald-500/30 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                <FileSpreadsheet className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-foreground">Multi-Tab Excel (.xlsx)</h3>
-                <p className="text-xs text-muted-foreground">SheetJS formatted financial sheets</p>
-              </div>
-            </div>
-          </div>
-
-          <p className="text-xs text-muted-foreground">
-            Includes separate tabs for All Transactions, Expense Splits, and Product Cost Summaries.
-          </p>
-
-          <button
-            onClick={handleExportExcel}
-            disabled={isExporting !== null}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 dark:bg-emerald-500 py-2.5 text-xs font-bold text-white shadow hover:bg-emerald-500 transition-all"
-          >
-            <Download className="h-4 w-4" /> Export Excel Workbook
-          </button>
-        </div>
-
-        {/* Investor PDF Statement */}
-        <div className="glass-card rounded-2xl p-5 border border-purple-500/30 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-500/10 text-accent border border-purple-500/20">
-                <FileText className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-foreground">Investor & Tax Statement PDF</h3>
-                <p className="text-xs text-muted-foreground">Formally generated PDF report</p>
-              </div>
-            </div>
-          </div>
-
-          <p className="text-xs text-muted-foreground">
-            Generated with pdf-lib containing Treasury metrics, available cash, runway, and major expense log.
-          </p>
-
-          <button
-            onClick={handleExportPDF}
-            disabled={isExporting !== null}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-2.5 text-xs font-bold text-accent-foreground shadow hover:bg-indigo-600 transition-all"
-          >
-            <Download className="h-4 w-4" /> Export Investor PDF
-          </button>
-        </div>
+      {/* Workspace Tabs */}
+      <div className="flex items-center gap-1.5 overflow-x-auto rounded-2xl bg-surface-muted p-1 border border-border w-fit">
+        {[
+          { id: "overview", label: "Financial Overview", icon: BarChart3 },
+          { id: "exports", label: "Zoho & Accounting Exports", icon: FileSpreadsheet },
+          { id: "settlements", label: "Founder Settlements", icon: Handshake },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id as any)}
+              className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
+                activeTab === tab.id
+                  ? "bg-primary text-primary-foreground shadow-md"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
       </div>
+
+      {/* OVERVIEW TAB */}
+      {activeTab === "overview" && (
+        <div className="space-y-5 animate-fade-in">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="glass-card rounded-2xl p-4 border border-border">
+              <div className="text-[11px] text-muted-foreground font-semibold uppercase">Available Cash</div>
+              <div className="mt-1 text-xl font-extrabold text-foreground font-numeric">{formatCurrency(metrics.availableCash)}</div>
+            </div>
+            <div className="glass-card rounded-2xl p-4 border border-border">
+              <div className="text-[11px] text-muted-foreground font-semibold uppercase">Monthly Burn</div>
+              <div className="mt-1 text-xl font-extrabold text-rose-600 dark:text-rose-400 font-numeric">{formatCurrency(metrics.monthlyBurnRate)}</div>
+            </div>
+            <div className="glass-card rounded-2xl p-4 border border-border">
+              <div className="text-[11px] text-muted-foreground font-semibold uppercase">Total Income</div>
+              <div className="mt-1 text-xl font-extrabold text-blue-600 dark:text-blue-400 font-numeric">{formatCurrency(metrics.totalIncome)}</div>
+            </div>
+            <div className="glass-card rounded-2xl p-4 border border-border">
+              <div className="text-[11px] text-muted-foreground font-semibold uppercase">Founder Funding</div>
+              <div className="mt-1 text-xl font-extrabold text-emerald-600 dark:text-emerald-400 font-numeric">{formatCurrency(metrics.totalFunding)}</div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* EXPORTS TAB */}
+      {activeTab === "exports" && (
+        <div className="space-y-6 animate-fade-in">
+          {/* Zoho Export Center Hero */}
+          <div className="glass-card rounded-2xl p-6 border border-blue-500/30 space-y-4 bg-gradient-to-tr from-blue-500/5 to-transparent">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shrink-0">
+                  <FileSpreadsheet className="h-6 w-6" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-foreground">Export for Zoho Books</h3>
+                  <p className="text-xs text-muted-foreground">Pre-formatted accounting CSV with stable reference numbers & mapped accounts</p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Link href="/settings" className="rounded-xl bg-surface-muted px-3.5 py-2.5 text-xs font-semibold text-foreground border border-border hover:bg-surface transition-all">
+                  Configure Mappings
+                </Link>
+
+                <button
+                  onClick={() => setIsZohoModalOpen(true)}
+                  disabled={isViewer}
+                  className="flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground shadow-md hover:bg-blue-600 transition-all disabled:opacity-50"
+                >
+                  <Eye className="h-4 w-4" /> Preview & Export CSV
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3 pt-2 text-xs">
+              <div className="rounded-xl bg-surface p-3 border border-border">
+                <span className="text-muted-foreground">Ready Transactions:</span>
+                <div className="font-extrabold text-foreground text-sm mt-0.5">{transactions.length} Records</div>
+              </div>
+              <div className="rounded-xl bg-surface p-3 border border-border">
+                <span className="text-muted-foreground">Category Mappings:</span>
+                <div className="font-extrabold text-primary text-sm mt-0.5">{mappings.length} Configured</div>
+              </div>
+              <div className="rounded-xl bg-surface p-3 border border-border">
+                <span className="text-muted-foreground">Reference Scheme:</span>
+                <div className="font-extrabold text-emerald-600 dark:text-emerald-400 text-sm mt-0.5 font-mono">FDY-EXP-XXXXXX</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Export Options Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {/* Standard Ledger CSV */}
+            <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface-muted text-foreground border border-border">
+                  <FileText className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-foreground">Standard Ledger CSV</h3>
+                  <p className="text-xs text-muted-foreground">Raw accounting records</p>
+                </div>
+              </div>
+
+              <button
+                onClick={handleExportStandardCSV}
+                disabled={isViewer || isExporting !== null}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-surface-muted py-2.5 text-xs font-bold text-foreground border border-border hover:bg-surface transition-all disabled:opacity-50"
+              >
+                <Download className="h-4 w-4" /> Download Raw CSV
+              </button>
+            </div>
+
+            {/* Multi-Tab Excel */}
+            <div className="glass-card rounded-2xl p-5 border border-emerald-500/30 space-y-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                  <FileSpreadsheet className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-foreground">Excel Workbook (.xlsx)</h3>
+                  <p className="text-xs text-muted-foreground">6 multi-tab worksheets</p>
+                </div>
+              </div>
+
+              <button
+                onClick={handleExportExcel}
+                disabled={isViewer || isExporting !== null}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 dark:bg-emerald-500 py-2.5 text-xs font-bold text-white shadow hover:bg-emerald-500 transition-all disabled:opacity-50"
+              >
+                <Download className="h-4 w-4" /> Download Excel
+              </button>
+            </div>
+
+            {/* Investor PDF */}
+            <div className="glass-card rounded-2xl p-5 border border-purple-500/30 space-y-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-500/10 text-accent border border-purple-500/20">
+                  <FileText className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-foreground">Investor PDF Statement</h3>
+                  <p className="text-xs text-muted-foreground">Printable financial report</p>
+                </div>
+              </div>
+
+              <button
+                onClick={handleExportPDF}
+                disabled={isViewer || isExporting !== null}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-2.5 text-xs font-bold text-accent-foreground shadow hover:bg-indigo-600 transition-all disabled:opacity-50"
+              >
+                <Download className="h-4 w-4" /> Download PDF
+              </button>
+            </div>
+          </div>
+
+          {/* Export Batches History Table */}
+          <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
+            <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+              <Clock className="h-4 w-4 text-primary" /> Recent Export Batches Log ({exportBatches.length})
+            </h3>
+
+            <div className="overflow-x-auto rounded-xl border border-border">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-surface-muted text-muted-foreground border-b border-border">
+                  <tr>
+                    <th className="p-3 font-bold">Export Type</th>
+                    <th className="p-3 font-bold">Records</th>
+                    <th className="p-3 font-bold">Total Amount</th>
+                    <th className="p-3 font-bold">Exported By</th>
+                    <th className="p-3 font-bold">Date & Time</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border bg-surface">
+                  {exportBatches.map((b) => (
+                    <tr key={b.id} className="text-foreground">
+                      <td className="p-3 font-bold uppercase text-primary">{b.export_type.replace("_", " ")}</td>
+                      <td className="p-3 font-bold font-numeric">{b.record_count} entries</td>
+                      <td className="p-3 font-bold font-numeric">${b.total_amount.toLocaleString()}</td>
+                      <td className="p-3">{b.downloaded_by_name || "Alex Founder"}</td>
+                      <td className="p-3 text-muted-foreground">{formatDate(b.created_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SETTLEMENTS TAB */}
+      {activeTab === "settlements" && (
+        <div className="space-y-5 animate-fade-in">
+          <div className="glass-card rounded-2xl p-5 border border-amber-500/30 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-3">
+              <div>
+                <h3 className="text-base font-bold text-foreground flex items-center gap-2">
+                  <Handshake className="h-5 w-5 text-amber-500" /> Monthly Founder Net Settlements
+                </h3>
+                <p className="text-xs text-muted-foreground">Pairwise net debt reconciliation report for co-founders</p>
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  onClick={handleExportSettlementsCSV}
+                  disabled={isViewer}
+                  className="flex items-center gap-1.5 rounded-xl bg-surface-muted px-3.5 py-2 text-xs font-bold text-foreground border border-border hover:bg-surface transition-all disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5" /> CSV Report
+                </button>
+                <button
+                  onClick={handleExportSettlementsPDF}
+                  disabled={isViewer}
+                  className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-black shadow hover:bg-amber-400 transition-all disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5" /> PDF Statement
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {settlements.map((s) => (
+                <div key={s.profileId} className="flex items-center justify-between rounded-xl bg-surface p-4 border border-border text-xs">
+                  <div>
+                    <div className="font-bold text-foreground text-sm">{s.profileName}</div>
+                    <div className="text-[11px] text-muted-foreground mt-0.5">
+                      Paid: ${s.totalPaid.toLocaleString()} • Equal Fair Share: ${s.fairShare.toLocaleString()}
+                    </div>
+                  </div>
+
+                  <div className="text-right">
+                    <div className={`font-extrabold font-numeric text-sm ${
+                      s.status === "creditor" ? "text-emerald-600 dark:text-emerald-400" : s.status === "debtor" ? "text-rose-600 dark:text-rose-400" : "text-muted-foreground"
+                    }`}>
+                      ${Math.abs(s.netSettlement).toLocaleString()}
+                    </div>
+                    <div className={`text-[10px] font-bold uppercase ${
+                      s.status === "creditor" ? "text-emerald-600 dark:text-emerald-400" : s.status === "debtor" ? "text-rose-600 dark:text-rose-400" : "text-muted-foreground"
+                    }`}>
+                      {s.status === "creditor" ? "Receives (Creditor)" : s.status === "debtor" ? "Pays (Debtor)" : "Settled"}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Zoho Export Preview Modal */}
+      <ZohoExportModal
+        isOpen={isZohoModalOpen}
+        onClose={() => setIsZohoModalOpen(false)}
+        onExportSuccess={() => showSuccess("Zoho Books CSV exported successfully!")}
+      />
     </div>
   );
 }

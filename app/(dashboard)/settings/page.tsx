@@ -3,8 +3,8 @@
 import { useState, useEffect } from "react";
 import { MockStore } from "@/lib/mock-store";
 import { useTheme, ThemeMode } from "@/components/theme-provider";
-import { OrganizationMember, OrgRole, CalendarIntegration } from "@/types";
-import { Settings, ShieldCheck, Mail, UserPlus, Download, CheckCircle2, Calendar, Link2, Unlink, ArrowLeft, Sun, Moon, Laptop } from "lucide-react";
+import { OrganizationMember, OrgRole, CalendarIntegration, AccountMapping } from "@/types";
+import { Settings, ShieldCheck, Mail, UserPlus, Download, CheckCircle2, Calendar, Link2, Unlink, ArrowLeft, Sun, Moon, Laptop, FileSpreadsheet, Plus, Check } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -23,6 +23,11 @@ export default function SettingsPage() {
     created_at: new Date().toISOString(),
   });
 
+  const [mappings, setMappings] = useState<AccountMapping[]>([]);
+  const [newCat, setNewCat] = useState("Marketing & Ads");
+  const [newZohoAcc, setNewZohoAcc] = useState("Advertising Expense");
+  const [mappingSaved, setMappingSaved] = useState(false);
+
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<OrgRole>("member");
   const [invited, setInvited] = useState(false);
@@ -30,7 +35,17 @@ export default function SettingsPage() {
   useEffect(() => {
     setMembers(MockStore.getOrgMembers(currentOrgId));
     setIntegration(MockStore.getCalendarIntegration("usr_1"));
+    setMappings(MockStore.getAccountMappings(currentOrgId));
   }, [currentOrgId]);
+
+  const handleSaveMapping = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCat.trim() || !newZohoAcc.trim()) return;
+    MockStore.setAccountMapping(currentOrgId, newCat.trim(), newZohoAcc.trim());
+    setMappings(MockStore.getAccountMappings(currentOrgId));
+    setMappingSaved(true);
+    setTimeout(() => setMappingSaved(false), 3000);
+  };
 
   const handleToggleGoogleCalendar = () => {
     const nextState = !integration.is_connected;
@@ -65,7 +80,7 @@ export default function SettingsPage() {
             <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
               <Settings className="h-5 w-5 text-primary" /> Founder Profile & Workspace Settings
             </h2>
-            <p className="text-xs text-muted-foreground">Manage your identity, theme, integrations & {currentOrg ? currentOrg.name : "Organization"} team</p>
+            <p className="text-xs text-muted-foreground">Manage your identity, theme, Zoho account mappings & {currentOrg ? currentOrg.name : "Organization"} team</p>
           </div>
         </div>
       </div>
@@ -98,7 +113,65 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {/* 2. Appearance Theme Selector (System / Light / Dark) */}
+      {/* 2. Zoho Books Account Mappings (Phase 6) */}
+      <div className="glass-card rounded-2xl p-5 border border-border space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500/10 text-primary border border-blue-500/20">
+              <FileSpreadsheet className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-foreground">Zoho Books Account Mappings</h3>
+              <p className="text-xs text-muted-foreground">Map Foundry categories to exact Zoho Books Chart of Accounts</p>
+            </div>
+          </div>
+        </div>
+
+        <form onSubmit={handleSaveMapping} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input
+            type="text"
+            required
+            value={newCat}
+            onChange={(e) => setNewCat(e.target.value)}
+            placeholder="Foundry Category"
+            className="rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
+          />
+          <input
+            type="text"
+            required
+            value={newZohoAcc}
+            onChange={(e) => setNewZohoAcc(e.target.value)}
+            placeholder="Zoho Expense Account"
+            className="rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
+          />
+          <button
+            type="submit"
+            className="flex items-center justify-center gap-1 rounded-xl bg-primary px-3 py-2.5 text-xs font-bold text-primary-foreground shadow hover:bg-blue-600 transition-all"
+          >
+            <Plus className="h-4 w-4" /> Save Mapping
+          </button>
+        </form>
+
+        {mappingSaved && (
+          <div className="rounded-xl bg-emerald-500/10 p-2.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-1.5">
+            <Check className="h-3.5 w-3.5" /> Mapping updated! Future Zoho exports will resolve this account.
+          </div>
+        )}
+
+        <div className="space-y-1.5 pt-1">
+          <div className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Active Mappings ({mappings.length})</div>
+          <div className="divide-y divide-border border border-border rounded-xl overflow-hidden bg-surface">
+            {mappings.map((m) => (
+              <div key={m.category} className="flex items-center justify-between p-2.5 text-xs">
+                <span className="font-bold text-foreground">{m.category}</span>
+                <span className="text-primary font-semibold">→ {m.zoho_account}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Appearance Theme Selector */}
       <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
         <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
           <Sun className="h-4 w-4 text-amber-500" /> Appearance Theme
@@ -131,7 +204,7 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {/* 3. Google Calendar Integration Card */}
+      {/* 4. Google Calendar Integration Card */}
       <div className="glass-card rounded-2xl p-5 border border-blue-500/20 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -173,7 +246,7 @@ export default function SettingsPage() {
         )}
       </div>
 
-      {/* 4. Member Management & Roles */}
+      {/* 5. Member Management & Roles */}
       <div className="glass-card rounded-2xl p-5 border border-border space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
@@ -262,7 +335,7 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {/* 5. PWA Install Banner */}
+      {/* 6. PWA Install Banner */}
       <div className="glass-card rounded-2xl p-5 border border-blue-500/20 flex items-center justify-between">
         <div>
           <h3 className="text-sm font-bold text-foreground flex items-center gap-2">

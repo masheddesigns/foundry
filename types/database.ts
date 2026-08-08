@@ -5,6 +5,7 @@ export type TaskStatus = "todo" | "in_progress" | "done";
 export type TaskPriority = "low" | "medium" | "high" | "urgent";
 export type CalendarSyncStatus = "synced" | "pending_sync" | "not_synced" | "sync_error";
 export type CalendarViewMode = "month" | "week" | "agenda";
+export type ExportType = "zoho_csv" | "standard_csv" | "excel" | "pdf" | "founder_settlements";
 
 export interface Profile {
   id: string;
@@ -21,6 +22,7 @@ export interface Organization {
   slug: string;
   description?: string;
   logo_url?: string;
+  currency?: string;
   created_by: string;
   created_at?: string;
   updated_at?: string;
@@ -92,6 +94,44 @@ export interface Transaction {
   created_by: string;
   created_at?: string;
   updated_at?: string;
+}
+
+export interface AccountMapping {
+  id?: string;
+  organization_id: string;
+  category: string;
+  zoho_account: string;
+  payment_method?: string;
+  zoho_payment_account?: string;
+  created_at?: string;
+}
+
+export interface ExportBatch {
+  id: string;
+  organization_id: string;
+  export_type: ExportType;
+  record_count: number;
+  total_amount: number;
+  downloaded_by: string;
+  downloaded_by_name?: string;
+  created_at: string;
+}
+
+export interface ZohoExportOptions {
+  startDate?: string;
+  endDate?: string;
+  projectId?: string;
+  paidBy?: string;
+  recordTypes: TransactionType[];
+}
+
+export interface FounderSettlementSummary {
+  profileId: string;
+  profileName: string;
+  totalPaid: number;
+  fairShare: number;
+  netSettlement: number;
+  status: "creditor" | "debtor" | "settled";
 }
 
 export interface ProjectNote {

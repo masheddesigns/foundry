@@ -1,47 +1,105 @@
 import * as XLSX from "xlsx";
-import { Transaction, Project, Profile } from "@/types";
+import { Transaction, Project, Profile, AccountMapping, FounderSettlementSummary, DashboardMetrics } from "@/types";
+import { getStableReference } from "./csv-exporter";
 
 export function exportTransactionsToExcel(
   transactions: Transaction[],
   projects: Project[],
-  profiles: Profile[]
+  profiles: Profile[],
+  metrics: DashboardMetrics,
+  settlements: FounderSettlementSummary[],
+  mappings: AccountMapping[] = [],
+  orgName: string = "DailyUsable"
 ) {
   const projectMap = new Map(projects.map((p) => [p.id, p.name]));
   const profileMap = new Map(profiles.map((p) => [p.id, p.name]));
+  const categoryMappingMap = new Map(mappings.map((m) => [m.category, m.zoho_account]));
 
-  // Sheet 1: Transactions Audit Ledger
-  const txRows = transactions.map((t) => ({
+  const workbook = XLSX.utils.book_new();
+
+  // Sheet 1: Executive Financial Summary & Metadata
+  const summaryRows = [
+    { Metric: "Organization Name", Value: orgName },
+    { Metric: "Report Generated Date", Value: new Date().toLocaleDateString() },
+    { Metric: "Available Cash Treasury ($)", Value: metrics.availableCash },
+    { Metric: "Total Funding ($)", Value: metrics.totalFunding },
+    { Metric: "Total Revenue / Income ($)", Value: metrics.totalIncome },
+    { Metric: "Total Operating Expenses ($)", Value: metrics.totalExpense },
+    { Metric: "Pending Splits Owed ($)", Value: metrics.pendingSplitTotal },
+    { Metric: "Monthly Burn Rate ($/mo)", Value: metrics.monthlyBurnRate },
+  ];
+  const summarySheet = XLSX.utils.json_to_sheet(summaryRows);
+  XLSX.utils.book_append_sheet(workbook, summarySheet, "Executive Summary");
+
+  // Sheet 2: All Ledger Transactions
+  const allTxRows = transactions.map((t) => ({
+    "Reference#": getStableReference(t),
     Date: new Date(t.transaction_date).toLocaleDateString(),
     Type: t.type.toUpperCase(),
     Amount: t.amount,
-    Currency: t.currency,
+    Currency: t.currency || "USD",
+    Category: t.category,
+    "Zoho Account": categoryMappingMap.get(t.category) || t.category,
+    Description: t.description || "",
+    Project: t.project_id ? projectMap.get(t.project_id) || "General" : "General Org",
+    "Paid By": profileMap.get(t.paid_by) || "N/A",
+    "Payment Method": t.payment_method,
+    "Sync State": t.sync_state,
+  }));
+  const allTxSheet = XLSX.utils.json_to_sheet(allTxRows);
+  XLSX.utils.book_append_sheet(workbook, allTxSheet, "All Ledger Entries");
+
+  // Sheet 3: Expenses
+  const expenses = transactions.filter((t) => t.type === "expense");
+  const expRows = expenses.map((t) => ({
+    "Reference#": getStableReference(t),
+    Date: new Date(t.transaction_date).toLocaleDateString(),
+    Amount: t.amount,
+    Category: t.category,
+    "Zoho Account": categoryMappingMap.get(t.category) || t.category,
+    Description: t.description || "",
+    Project: t.project_id ? projectMap.get(t.project_id) || "General" : "General Org",
+    "Paid By": profileMap.get(t.paid_by) || "N/A",
+  }));
+  const expSheet = XLSX.utils.json_to_sheet(expRows);
+  XLSX.utils.book_append_sheet(workbook, expSheet, "Expenses");
+
+  // Sheet 4: Income & Revenue
+  const income = transactions.filter((t) => t.type === "income");
+  const incRows = income.map((t) => ({
+    "Reference#": getStableReference(t),
+    Date: new Date(t.transaction_date).toLocaleDateString(),
+    Amount: t.amount,
     Category: t.category,
     Description: t.description || "",
-    Project: t.project_id ? projectMap.get(t.project_id) || "N/A" : "General",
-    "Paid By": profileMap.get(t.paid_by) || "N/A",
-    "Sync State": t.sync_state,
-    "Splits Count": t.splits ? t.splits.length : 0,
+    Project: t.project_id ? projectMap.get(t.project_id) || "General" : "General Org",
   }));
-  const txSheet = XLSX.utils.json_to_sheet(txRows);
+  const incSheet = XLSX.utils.json_to_sheet(incRows);
+  XLSX.utils.book_append_sheet(workbook, incSheet, "Income & Revenue");
 
-  // Sheet 2: Project Costs Summary
-  const projectCosts: Record<string, number> = {};
-  transactions.forEach((t) => {
-    if (t.type === "expense" && t.project_id) {
-      const name = projectMap.get(t.project_id) || "Other";
-      projectCosts[name] = (projectCosts[name] || 0) + t.amount;
-    }
-  });
-
-  const projRows = Object.entries(projectCosts).map(([name, cost]) => ({
-    "Project Name": name,
-    "Total Expense ($)": cost,
+  // Sheet 5: Founder Funding
+  const funding = transactions.filter((t) => t.type === "funding");
+  const fndRows = funding.map((t) => ({
+    "Reference#": getStableReference(t),
+    Date: new Date(t.transaction_date).toLocaleDateString(),
+    Amount: t.amount,
+    Category: t.category,
+    Description: t.description || "",
+    "Provided By": profileMap.get(t.paid_by) || "Founder",
   }));
-  const projSheet = XLSX.utils.json_to_sheet(projRows);
+  const fndSheet = XLSX.utils.json_to_sheet(fndRows);
+  XLSX.utils.book_append_sheet(workbook, fndSheet, "Founder Funding");
 
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, txSheet, "Ledger Transactions");
-  XLSX.utils.book_append_sheet(workbook, projSheet, "Project Costs");
+  // Sheet 6: Founder Monthly Settlements
+  const setRows = settlements.map((s) => ({
+    "Co-Founder": s.profileName,
+    "Total Expenses Paid ($)": s.totalPaid,
+    "Equal Fair Share ($)": s.fairShare,
+    "Net Settlement ($)": Math.abs(s.netSettlement),
+    Status: s.status === "creditor" ? "Receives (Creditor)" : s.status === "debtor" ? "Pays (Debtor)" : "Settled",
+  }));
+  const setSheet = XLSX.utils.json_to_sheet(setRows);
+  XLSX.utils.book_append_sheet(workbook, setSheet, "Founder Settlements");
 
-  XLSX.writeFile(workbook, `Foundry_Financial_Report_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  XLSX.writeFile(workbook, `Foundry_Financial_Workbook_${orgName}_${new Date().toISOString().slice(0, 10)}.xlsx`);
 }

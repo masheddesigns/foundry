@@ -10,10 +10,14 @@ import {
   ActivityItem,
   CalendarEvent,
   CalendarIntegration,
+  AccountMapping,
+  ExportBatch,
+  FounderSettlementSummary,
   DebtOwed,
   DashboardMetrics,
   ProductCostSummary,
   OrgRole,
+  ExportType,
 } from "@/types";
 import { FinancialEngine } from "./financial-engine";
 
@@ -47,6 +51,7 @@ const INITIAL_ORGS: Organization[] = [
     name: "DailyUsable",
     slug: "dailyusable",
     description: "Daily Usable product ventures and ledger",
+    currency: "USD",
     created_by: "usr_1",
     created_at: new Date().toISOString(),
   },
@@ -55,6 +60,7 @@ const INITIAL_ORGS: Organization[] = [
     name: "Viper Riders",
     slug: "viper-riders",
     description: "Viper Riders tech and gear workspace",
+    currency: "USD",
     created_by: "usr_1",
     created_at: new Date().toISOString(),
   },
@@ -135,48 +141,103 @@ const INITIAL_PROJECTS: Project[] = [
   },
 ];
 
-const INITIAL_EVENTS: CalendarEvent[] = [
+const INITIAL_TRANSACTIONS: Transaction[] = [
   {
-    id: "evt_1",
+    id: "tx_1",
     organization_id: "org_1",
+    type: "funding",
     project_id: "proj_1",
-    task_id: "task_1",
+    amount: 50000,
+    currency: "USD",
+    category: "Angel Investment",
+    description: "Pre-seed funding check from Tech Ventures",
+    paid_by: "usr_1",
+    splits: [],
+    payment_method: "wire",
+    sync_state: "synced",
+    transaction_date: new Date(Date.now() - 86400000 * 5).toISOString(),
     created_by: "usr_1",
-    title: "Finish DailyUsable V1 Landing Page",
-    description: "Finalize mobile responsive hero section and quick add sheet.",
-    start_at: new Date(Date.now() + 86400000 * 2).toISOString(),
-    end_at: new Date(Date.now() + 86400000 * 2 + 3600000 * 2).toISOString(),
-    timezone: "UTC",
-    google_event_id: "g_evt_101",
-    sync_status: "synced",
-    created_at: new Date().toISOString(),
+    created_at: new Date(Date.now() - 86400000 * 5).toISOString(),
   },
   {
-    id: "evt_2",
+    id: "tx_2",
     organization_id: "org_1",
-    project_id: "proj_2",
-    task_id: "task_2",
+    type: "expense",
+    project_id: "proj_1",
+    amount: 2400,
+    currency: "USD",
+    category: "Cloud Infrastructure",
+    description: "Vercel Enterprise & AWS Annual Server Billing",
+    paid_by: "usr_1",
+    splits: [
+      { id: "s_1", transaction_id: "tx_2", profile_id: "usr_1", amount: 1200, is_settled: true },
+      { id: "s_2", transaction_id: "tx_2", profile_id: "usr_2", amount: 1200, is_settled: false },
+    ],
+    payment_method: "card",
+    receipt: "https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=600&auto=format&fit=crop&q=80",
+    sync_state: "synced",
+    transaction_date: new Date(Date.now() - 86400000 * 3).toISOString(),
+    created_by: "usr_1",
+    created_at: new Date(Date.now() - 86400000 * 3).toISOString(),
+  },
+  {
+    id: "tx_3",
+    organization_id: "org_2",
+    type: "expense",
+    project_id: "proj_4",
+    amount: 850,
+    currency: "USD",
+    category: "Software Subscriptions",
+    description: "Figma Teams & Cursor AI annual licenses",
+    paid_by: "usr_2",
+    splits: [
+      { id: "s_3", transaction_id: "tx_3", profile_id: "usr_1", amount: 425, is_settled: false },
+      { id: "s_4", transaction_id: "tx_3", profile_id: "usr_2", amount: 425, is_settled: true },
+    ],
+    payment_method: "card",
+    sync_state: "synced",
+    transaction_date: new Date(Date.now() - 86400000 * 2).toISOString(),
     created_by: "usr_2",
-    title: "Submit App Store & Zoho Export Review",
-    description: "Verify Zoho Books CSV headers and accounting reconciliation.",
-    start_at: new Date(Date.now() + 86400000 * 3).toISOString(),
-    end_at: new Date(Date.now() + 86400000 * 3 + 3600000).toISOString(),
-    timezone: "UTC",
-    sync_status: "pending_sync",
-    created_at: new Date().toISOString(),
+    created_at: new Date(Date.now() - 86400000 * 2).toISOString(),
   },
   {
-    id: "evt_3",
+    id: "tx_4",
     organization_id: "org_1",
-    project_id: "proj_1",
+    type: "income",
+    project_id: "proj_2",
+    amount: 3200,
+    currency: "USD",
+    category: "SaaS Subscriptions",
+    description: "Stripe Monthly Payout for SpendX Pro Subscribers",
+    paid_by: "usr_1",
+    splits: [],
+    payment_method: "stripe",
+    sync_state: "synced",
+    transaction_date: new Date(Date.now() - 86400000 * 1).toISOString(),
     created_by: "usr_1",
-    title: "Foundry V1 Co-founder Strategy Review",
-    description: "Review treasury balance, AWS server costs, and pending splits.",
-    start_at: new Date(Date.now() + 86400000 * 4).toISOString(),
-    end_at: new Date(Date.now() + 86400000 * 4 + 3600000 * 1.5).toISOString(),
-    timezone: "UTC",
-    sync_status: "not_synced",
-    created_at: new Date().toISOString(),
+    created_at: new Date(Date.now() - 86400000 * 1).toISOString(),
+  },
+];
+
+const INITIAL_ACCOUNT_MAPPINGS: AccountMapping[] = [
+  { id: "am_1", organization_id: "org_1", category: "Cloud Infrastructure", zoho_account: "Software / Hosting", payment_method: "card", zoho_payment_account: "Corporate Credit Card" },
+  { id: "am_2", organization_id: "org_1", category: "Software Subscriptions", zoho_account: "Software Expense", payment_method: "stripe", zoho_payment_account: "Stripe Clearing Account" },
+  { id: "am_3", organization_id: "org_1", category: "Angel Investment", zoho_account: "Owner Contribution / Equity", payment_method: "wire", zoho_payment_account: "Primary Operating Bank" },
+  { id: "am_4", organization_id: "org_1", category: "Legal & Advisory", zoho_account: "Legal Expense" },
+  { id: "am_5", organization_id: "org_1", category: "Marketing & Ads", zoho_account: "Advertising & Marketing" },
+  { id: "am_6", organization_id: "org_1", category: "SaaS Subscriptions", zoho_account: "Subscription Revenue" },
+];
+
+const INITIAL_EXPORT_BATCHES: ExportBatch[] = [
+  {
+    id: "batch_1",
+    organization_id: "org_1",
+    export_type: "zoho_csv",
+    record_count: 2,
+    total_amount: 52400,
+    downloaded_by: "usr_1",
+    downloaded_by_name: "Alex Founder",
+    created_at: new Date(Date.now() - 86400000 * 1).toISOString(),
   },
 ];
 
@@ -190,6 +251,8 @@ const STORAGE_KEYS = {
   TRANSACTIONS: "foundry_transactions",
   EVENTS: "foundry_calendar_events",
   CALENDAR_INTEGRATION: "foundry_calendar_integration",
+  ACCOUNT_MAPPINGS: "foundry_account_mappings",
+  EXPORT_BATCHES: "foundry_export_batches",
   NOTES: "foundry_notes",
   TASKS: "foundry_tasks",
   ACTIVITY: "foundry_activity",
@@ -243,6 +306,7 @@ export class MockStore {
       name,
       slug: name.toLowerCase().replace(/[^a-z0-9]/g, "-"),
       description,
+      currency: "USD",
       created_by: "usr_1",
       created_at: new Date().toISOString(),
     };
@@ -327,16 +391,21 @@ export class MockStore {
 
   static getTransactions(orgId?: string): Transaction[] {
     const activeOrgId = orgId || this.getSelectedOrgId();
-    if (!this.isClient()) return [];
+    if (!this.isClient()) return INITIAL_TRANSACTIONS.filter((t) => t.organization_id === activeOrgId);
     const stored = localStorage.getItem(STORAGE_KEYS.TRANSACTIONS);
-    const allTx: Transaction[] = stored ? JSON.parse(stored) : [];
+    let allTx: Transaction[] = INITIAL_TRANSACTIONS;
+    if (stored) {
+      allTx = JSON.parse(stored);
+    } else {
+      localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(INITIAL_TRANSACTIONS));
+    }
     return allTx.filter((t) => t.organization_id === activeOrgId);
   }
 
   static addTransaction(tx: Omit<Transaction, "id" | "created_at" | "organization_id">): Transaction {
     const activeOrgId = this.getSelectedOrgId();
     const stored = localStorage.getItem(STORAGE_KEYS.TRANSACTIONS);
-    const transactions: Transaction[] = stored ? JSON.parse(stored) : [];
+    const transactions: Transaction[] = stored ? JSON.parse(stored) : INITIAL_TRANSACTIONS;
     const isOnline = typeof navigator !== "undefined" ? navigator.onLine : true;
 
     const newTx: Transaction = {
@@ -360,31 +429,155 @@ export class MockStore {
 
   static deleteTransaction(id: string): void {
     const stored = localStorage.getItem(STORAGE_KEYS.TRANSACTIONS);
-    let transactions: Transaction[] = stored ? JSON.parse(stored) : [];
+    let transactions: Transaction[] = stored ? JSON.parse(stored) : INITIAL_TRANSACTIONS;
     transactions = transactions.filter((t) => t.id !== id);
     if (this.isClient()) {
       localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(transactions));
     }
   }
 
-  // CALENDAR EVENTS & INTEGRATIONS (Phase 4)
+  // ZOHO ACCOUNT MAPPINGS & EXPORT BATCHES (Phase 6)
+  static getAccountMappings(orgId?: string): AccountMapping[] {
+    const activeOrgId = orgId || this.getSelectedOrgId();
+    if (!this.isClient()) return INITIAL_ACCOUNT_MAPPINGS.filter((m) => m.organization_id === activeOrgId);
+    const stored = localStorage.getItem(STORAGE_KEYS.ACCOUNT_MAPPINGS);
+    let mappings: AccountMapping[] = INITIAL_ACCOUNT_MAPPINGS;
+    if (stored) {
+      mappings = JSON.parse(stored);
+    } else {
+      localStorage.setItem(STORAGE_KEYS.ACCOUNT_MAPPINGS, JSON.stringify(INITIAL_ACCOUNT_MAPPINGS));
+    }
+    return mappings.filter((m) => m.organization_id === activeOrgId);
+  }
+
+  static setAccountMapping(orgId: string, category: string, zohoAccount: string, paymentMethod?: string, zohoPaymentAccount?: string): AccountMapping {
+    const stored = localStorage.getItem(STORAGE_KEYS.ACCOUNT_MAPPINGS);
+    let mappings: AccountMapping[] = stored ? JSON.parse(stored) : INITIAL_ACCOUNT_MAPPINGS;
+
+    const existingIndex = mappings.findIndex((m) => m.organization_id === orgId && m.category === category);
+    let updated: AccountMapping;
+
+    if (existingIndex >= 0) {
+      updated = {
+        ...mappings[existingIndex],
+        zoho_account: zohoAccount,
+        payment_method: paymentMethod || mappings[existingIndex].payment_method,
+        zoho_payment_account: zohoPaymentAccount || mappings[existingIndex].zoho_payment_account,
+      };
+      mappings[existingIndex] = updated;
+    } else {
+      updated = {
+        id: `am_${Date.now()}`,
+        organization_id: orgId,
+        category,
+        zoho_account: zohoAccount,
+        payment_method: paymentMethod,
+        zoho_payment_account: zohoPaymentAccount,
+        created_at: new Date().toISOString(),
+      };
+      mappings.unshift(updated);
+    }
+
+    if (this.isClient()) {
+      localStorage.setItem(STORAGE_KEYS.ACCOUNT_MAPPINGS, JSON.stringify(mappings));
+    }
+    return updated;
+  }
+
+  static getExportBatches(orgId?: string): ExportBatch[] {
+    const activeOrgId = orgId || this.getSelectedOrgId();
+    if (!this.isClient()) return INITIAL_EXPORT_BATCHES.filter((b) => b.organization_id === activeOrgId);
+    const stored = localStorage.getItem(STORAGE_KEYS.EXPORT_BATCHES);
+    let batches: ExportBatch[] = INITIAL_EXPORT_BATCHES;
+    if (stored) {
+      batches = JSON.parse(stored);
+    } else {
+      localStorage.setItem(STORAGE_KEYS.EXPORT_BATCHES, JSON.stringify(INITIAL_EXPORT_BATCHES));
+    }
+    return batches.filter((b) => b.organization_id === activeOrgId);
+  }
+
+  static recordExportBatch(exportType: ExportType, recordCount: number, totalAmount: number): ExportBatch {
+    const activeOrgId = this.getSelectedOrgId();
+    const stored = localStorage.getItem(STORAGE_KEYS.EXPORT_BATCHES);
+    const batches: ExportBatch[] = stored ? JSON.parse(stored) : INITIAL_EXPORT_BATCHES;
+
+    const batch: ExportBatch = {
+      id: `batch_${Date.now()}`,
+      organization_id: activeOrgId,
+      export_type: exportType,
+      record_count: recordCount,
+      total_amount: totalAmount,
+      downloaded_by: "usr_1",
+      downloaded_by_name: "Alex Founder",
+      created_at: new Date().toISOString(),
+    };
+
+    batches.unshift(batch);
+    if (this.isClient()) {
+      localStorage.setItem(STORAGE_KEYS.EXPORT_BATCHES, JSON.stringify(batches));
+      this.addActivity({
+        organization_id: activeOrgId,
+        actor_id: "usr_1",
+        actor_name: "Alex Founder",
+        type: "export_generated",
+        description: `exported ${exportType.toUpperCase()} (${recordCount} records, $${totalAmount.toLocaleString()})`,
+      });
+    }
+    return batch;
+  }
+
+  static calculateFounderSettlementSummaries(transactions?: Transaction[], profiles?: Profile[]): FounderSettlementSummary[] {
+    const txs = transactions || this.getTransactions();
+    const prs = profiles || this.getProfiles();
+
+    if (prs.length === 0) return [];
+
+    let totalExpensePool = 0;
+    const paidByMap: Record<string, number> = {};
+    prs.forEach((p) => (paidByMap[p.id] = 0));
+
+    txs.forEach((t) => {
+      if (t.type === "expense") {
+        totalExpensePool += t.amount;
+        paidByMap[t.paid_by] = (paidByMap[t.paid_by] || 0) + t.amount;
+      }
+    });
+
+    const fairShare = totalExpensePool / prs.length;
+
+    return prs.map((p) => {
+      const totalPaid = paidByMap[p.id] || 0;
+      const netSettlement = totalPaid - fairShare;
+
+      let status: "creditor" | "debtor" | "settled" = "settled";
+      if (netSettlement > 0.01) status = "creditor";
+      if (netSettlement < -0.01) status = "debtor";
+
+      return {
+        profileId: p.id,
+        profileName: p.name,
+        totalPaid,
+        fairShare,
+        netSettlement,
+        status,
+      };
+    });
+  }
+
+  // CALENDAR EVENTS & INTEGRATIONS
   static getCalendarEvents(orgId?: string): CalendarEvent[] {
     const activeOrgId = orgId || this.getSelectedOrgId();
-    if (!this.isClient()) return INITIAL_EVENTS.filter((e) => e.organization_id === activeOrgId);
+    if (!this.isClient()) return [];
     const stored = localStorage.getItem(STORAGE_KEYS.EVENTS);
-    let events: CalendarEvent[] = INITIAL_EVENTS;
-    if (stored) {
-      events = JSON.parse(stored);
-    } else {
-      localStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify(INITIAL_EVENTS));
-    }
+    const events: CalendarEvent[] = stored ? JSON.parse(stored) : [];
     return events.filter((e) => e.organization_id === activeOrgId);
   }
 
   static addCalendarEvent(event: Omit<CalendarEvent, "id" | "created_at" | "organization_id">): CalendarEvent {
     const activeOrgId = this.getSelectedOrgId();
     const stored = localStorage.getItem(STORAGE_KEYS.EVENTS);
-    const events: CalendarEvent[] = stored ? JSON.parse(stored) : INITIAL_EVENTS;
+    const events: CalendarEvent[] = stored ? JSON.parse(stored) : [];
 
     const integration = this.getCalendarIntegration("usr_1");
     const isGoogleConnected = integration.is_connected;
@@ -401,21 +594,13 @@ export class MockStore {
     events.unshift(newEvent);
     if (this.isClient()) {
       localStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify(events));
-      this.addActivity({
-        organization_id: activeOrgId,
-        project_id: newEvent.project_id,
-        actor_id: newEvent.created_by,
-        actor_name: "Alex Founder",
-        type: "calendar_event_created",
-        description: `scheduled calendar event: "${newEvent.title}"`,
-      });
     }
     return newEvent;
   }
 
   static deleteCalendarEvent(id: string): void {
     const stored = localStorage.getItem(STORAGE_KEYS.EVENTS);
-    let events: CalendarEvent[] = stored ? JSON.parse(stored) : INITIAL_EVENTS;
+    let events: CalendarEvent[] = stored ? JSON.parse(stored) : [];
     events = events.filter((e) => e.id !== id);
     if (this.isClient()) {
       localStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify(events));

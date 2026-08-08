@@ -1,11 +1,13 @@
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
-import { Transaction, Project, Profile, DashboardMetrics } from "@/types";
+import { Transaction, Project, Profile, DashboardMetrics, FounderSettlementSummary } from "@/types";
+import { getStableReference } from "./csv-exporter";
 
 export async function exportFinancialPDFReport(
   metrics: DashboardMetrics,
   transactions: Transaction[],
   projects: Project[],
-  profiles: Profile[]
+  profiles: Profile[],
+  orgName: string = "DailyUsable"
 ) {
   const pdfDoc = await PDFDocument.create();
   const page = pdfDoc.addPage([600, 800]);
@@ -17,7 +19,7 @@ export async function exportFinancialPDFReport(
   const projectMap = new Map(projects.map((p) => [p.id, p.name]));
   const profileMap = new Map(profiles.map((p) => [p.id, p.name]));
 
-  // Header
+  // Header Banner
   page.drawRectangle({
     x: 0,
     y: height - 100,
@@ -34,7 +36,7 @@ export async function exportFinancialPDFReport(
     color: rgb(0.23, 0.51, 0.96),
   });
 
-  page.drawText(`Financial Statement - Generated ${new Date().toLocaleDateString()}`, {
+  page.drawText(`${orgName} • Investor Financial Statement - ${new Date().toLocaleDateString()}`, {
     x: 40,
     y: height - 75,
     size: 11,
@@ -45,7 +47,7 @@ export async function exportFinancialPDFReport(
   // Summary Metrics Box
   let yPos = height - 140;
 
-  page.drawText("Executive Financial Summary", {
+  page.drawText("Executive Financial Overview", {
     x: 40,
     y: yPos,
     size: 14,
@@ -58,8 +60,8 @@ export async function exportFinancialPDFReport(
   const metricsData = [
     { label: "Available Cash", value: `$${metrics.availableCash.toLocaleString()}` },
     { label: "Total Income", value: `$${metrics.totalIncome.toLocaleString()}` },
-    { label: "Total Expense", value: `$${metrics.totalExpense.toLocaleString()}` },
-    { label: "Total Funding", value: `$${metrics.totalFunding.toLocaleString()}` },
+    { label: "Total Operating Expense", value: `$${metrics.totalExpense.toLocaleString()}` },
+    { label: "Total Founder Funding", value: `$${metrics.totalFunding.toLocaleString()}` },
     { label: "Pending Splits Owed", value: `$${metrics.pendingSplitTotal.toLocaleString()}` },
     { label: "Monthly Burn Rate", value: `$${metrics.monthlyBurnRate.toLocaleString()}/mo` },
   ];
@@ -79,7 +81,7 @@ export async function exportFinancialPDFReport(
     });
 
     page.drawText(m.value, {
-      x: x + 120,
+      x: x + 130,
       y,
       size: 11,
       font: fontBold,
@@ -89,8 +91,8 @@ export async function exportFinancialPDFReport(
 
   yPos -= 110;
 
-  // Recent Transactions Header
-  page.drawText("Recent Ledger Transactions", {
+  // Recent Ledger Entries Header
+  page.drawText("Recent Financial Transactions", {
     x: 40,
     y: yPos,
     size: 14,
@@ -109,8 +111,8 @@ export async function exportFinancialPDFReport(
     color: rgb(0.93, 0.95, 0.98),
   });
 
-  page.drawText("Date", { x: 45, y: yPos, size: 9, font: fontBold });
-  page.drawText("Type", { x: 110, y: yPos, size: 9, font: fontBold });
+  page.drawText("Ref#", { x: 45, y: yPos, size: 9, font: fontBold });
+  page.drawText("Type", { x: 120, y: yPos, size: 9, font: fontBold });
   page.drawText("Description", { x: 175, y: yPos, size: 9, font: fontBold });
   page.drawText("Project", { x: 340, y: yPos, size: 9, font: fontBold });
   page.drawText("Paid By", { x: 430, y: yPos, size: 9, font: fontBold });
@@ -118,16 +120,17 @@ export async function exportFinancialPDFReport(
 
   yPos -= 20;
 
-  // Transaction Rows
+  // Rows
   transactions.slice(0, 15).forEach((t) => {
     if (yPos < 50) return;
 
-    const desc = t.description ? (t.description.length > 25 ? t.description.slice(0, 22) + "..." : t.description) : t.category;
+    const ref = getStableReference(t);
+    const desc = t.description ? (t.description.length > 24 ? t.description.slice(0, 21) + "..." : t.description) : t.category;
     const projName = t.project_id ? (projectMap.get(t.project_id) || "Gen") : "Gen";
     const payerName = profileMap.get(t.paid_by) || "Self";
 
-    page.drawText(new Date(t.transaction_date).toLocaleDateString(), { x: 45, y: yPos, size: 8, font: fontRegular });
-    page.drawText(t.type.toUpperCase(), { x: 110, y: yPos, size: 8, font: fontBold });
+    page.drawText(ref, { x: 45, y: yPos, size: 8, font: fontRegular });
+    page.drawText(t.type.toUpperCase(), { x: 120, y: yPos, size: 8, font: fontBold });
     page.drawText(desc, { x: 175, y: yPos, size: 8, font: fontRegular });
     page.drawText(projName, { x: 340, y: yPos, size: 8, font: fontRegular });
     page.drawText(payerName, { x: 430, y: yPos, size: 8, font: fontRegular });
@@ -141,7 +144,86 @@ export async function exportFinancialPDFReport(
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.setAttribute("href", url);
-  link.setAttribute("download", `Foundry_Financial_Statement_${new Date().toISOString().slice(0, 10)}.pdf`);
+  link.setAttribute("download", `Foundry_Financial_Statement_${orgName}_${new Date().toISOString().slice(0, 10)}.pdf`);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
+export async function exportFounderSettlementsPDF(
+  summaries: FounderSettlementSummary[],
+  orgName: string = "DailyUsable"
+) {
+  const pdfDoc = await PDFDocument.create();
+  const page = pdfDoc.addPage([600, 700]);
+  const { width, height } = page.getSize();
+
+  const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
+
+  // Header Banner
+  page.drawRectangle({
+    x: 0,
+    y: height - 90,
+    width: width,
+    height: 90,
+    color: rgb(0.08, 0.12, 0.22),
+  });
+
+  page.drawText("FOUNDER SETTLEMENT STATEMENT", {
+    x: 40,
+    y: height - 45,
+    size: 18,
+    font: fontBold,
+    color: rgb(0.96, 0.62, 0.05),
+  });
+
+  page.drawText(`${orgName} • Pairwise Co-founder Net Debt Reconciliation - ${new Date().toLocaleDateString()}`, {
+    x: 40,
+    y: height - 68,
+    size: 10,
+    font: fontRegular,
+    color: rgb(0.8, 0.85, 0.9),
+  });
+
+  let yPos = height - 130;
+
+  // Table Headers
+  page.drawRectangle({
+    x: 40,
+    y: yPos - 5,
+    width: 520,
+    height: 22,
+    color: rgb(0.93, 0.95, 0.98),
+  });
+
+  page.drawText("Co-Founder Name", { x: 45, y: yPos, size: 9, font: fontBold });
+  page.drawText("Total Out-of-Pocket ($)", { x: 180, y: yPos, size: 9, font: fontBold });
+  page.drawText("Fair Share ($)", { x: 310, y: yPos, size: 9, font: fontBold });
+  page.drawText("Net Settlement ($)", { x: 410, y: yPos, size: 9, font: fontBold });
+  page.drawText("Status", { x: 500, y: yPos, size: 9, font: fontBold });
+
+  yPos -= 25;
+
+  summaries.forEach((s) => {
+    const statusText = s.status === "creditor" ? "Receives" : s.status === "debtor" ? "Pays" : "Settled";
+    const statusColor = s.status === "creditor" ? rgb(0.02, 0.59, 0.41) : s.status === "debtor" ? rgb(0.88, 0.11, 0.28) : rgb(0.3, 0.3, 0.3);
+
+    page.drawText(s.profileName, { x: 45, y: yPos, size: 10, font: fontBold });
+    page.drawText(`$${s.totalPaid.toLocaleString()}`, { x: 180, y: yPos, size: 10, font: fontRegular });
+    page.drawText(`$${s.fairShare.toLocaleString()}`, { x: 310, y: yPos, size: 10, font: fontRegular });
+    page.drawText(`$${Math.abs(s.netSettlement).toLocaleString()}`, { x: 410, y: yPos, size: 10, font: fontBold, color: statusColor });
+    page.drawText(statusText, { x: 500, y: yPos, size: 10, font: fontBold, color: statusColor });
+
+    yPos -= 25;
+  });
+
+  const pdfBytes = await pdfDoc.save();
+  const blob = new Blob([pdfBytes.buffer as ArrayBuffer], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.setAttribute("href", url);
+  link.setAttribute("download", `Foundry_Founder_Settlements_${orgName}_${new Date().toISOString().slice(0, 10)}.pdf`);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
