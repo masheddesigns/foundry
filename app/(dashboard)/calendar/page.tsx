@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { MockStore } from "@/lib/mock-store";
 import { EventDrawer } from "@/features/calendar/components/event-drawer";
 import { CalendarEvent, CalendarViewMode, Project } from "@/types";
@@ -10,6 +10,11 @@ import { Calendar, Plus, Trash2, Clock, CheckCircle2, AlertTriangle, Layers, Cal
 export default function CalendarPage() {
   const [viewMode, setViewMode] = useState<CalendarViewMode>("agenda");
   const [isEventOpen, setIsEventOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const events: CalendarEvent[] = MockStore.getCalendarEvents();
   const projects: Project[] = MockStore.getProjects();
@@ -44,7 +49,7 @@ export default function CalendarPage() {
   };
 
   return (
-    <div className="space-y-5 animate-fade-in pb-12">
+    <div className="space-y-5 animate-fade-in pb-12" suppressHydrationWarning>
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -133,8 +138,8 @@ export default function CalendarPage() {
                             </span>
                           )}
                           <span>•</span>
-                          <span>
-                            {startDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                          <span suppressHydrationWarning>
+                            {mounted ? startDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "10:00 AM"}
                           </span>
                         </div>
                       </div>
