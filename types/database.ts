@@ -1,22 +1,64 @@
 export type TransactionType = "income" | "expense" | "funding" | "transfer";
 export type SyncState = "synced" | "pending_sync" | "offline" | "sync_failed";
+export type OrgRole = "owner" | "admin" | "member" | "viewer";
+export type TaskStatus = "todo" | "in_progress" | "done";
+export type TaskPriority = "low" | "medium" | "high" | "urgent";
 
 export interface Profile {
   id: string;
   name: string;
   email: string;
   avatar?: string;
+  phone?: string;
+  created_at?: string;
+}
+
+export interface Organization {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string;
+  logo_url?: string;
+  created_by: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface OrganizationMember {
+  id: string;
+  organization_id: string;
+  user_id: string;
+  user_name?: string;
+  user_email?: string;
+  user_avatar?: string;
+  role: OrgRole;
+  status: "active" | "pending";
+  joined_at?: string;
+  created_at?: string;
+}
+
+export interface OrganizationInvite {
+  id: string;
+  organization_id: string;
+  organization_name?: string;
+  email: string;
+  role: OrgRole;
+  token: string;
+  expires_at: string;
+  invited_by: string;
+  accepted_at?: string;
   created_at?: string;
 }
 
 export interface Project {
   id: string;
+  organization_id: string;
   name: string;
   emoji: string;
   color: string;
   is_active: boolean;
-  organization_id?: string;
   created_at?: string;
+  updated_at?: string;
 }
 
 export interface TransactionSplit {
@@ -32,6 +74,7 @@ export interface TransactionSplit {
 
 export interface Transaction {
   id: string;
+  organization_id: string;
   type: TransactionType;
   project_id: string | null;
   amount: number;
@@ -46,6 +89,50 @@ export interface Transaction {
   transaction_date: string;
   created_by: string;
   created_at?: string;
+  updated_at?: string;
+}
+
+export interface ProjectNote {
+  id: string;
+  organization_id: string;
+  project_id: string;
+  author_id: string;
+  author_name?: string;
+  title: string;
+  content: string;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface Task {
+  id: string;
+  organization_id: string;
+  project_id: string;
+  parent_task_id: string | null;
+  title: string;
+  description?: string | null;
+  status: TaskStatus;
+  priority: TaskPriority;
+  assignee_id: string | null;
+  assignee_name?: string;
+  created_by: string;
+  due_date?: string | null;
+  completed_at?: string | null;
+  created_at: string;
+  updated_at?: string;
+  subtasks?: Task[];
+}
+
+export interface ActivityItem {
+  id: string;
+  organization_id: string;
+  project_id?: string | null;
+  actor_id: string;
+  actor_name?: string;
+  type: string;
+  description: string;
+  metadata?: Record<string, any>;
+  created_at: string;
 }
 
 export interface Attachment {

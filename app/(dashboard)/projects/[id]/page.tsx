@@ -1,0 +1,326 @@
+"use client";
+
+import { useState, use } from "react";
+import { MockStore } from "@/lib/mock-store";
+import { formatCurrency, formatDate } from "@/lib/utils";
+import { TaskDrawer } from "@/features/tasks/components/task-drawer";
+import { NoteEditorModal } from "@/features/notes/components/note-editor-modal";
+import { ActivityFeed } from "@/features/activity/components/activity-feed";
+import { Project, Task, ProjectNote, Transaction, ActivityItem } from "@/types";
+import { Layers, DollarSign, CheckSquare, FileText, Activity, Plus, Check, Calendar, ArrowLeft } from "lucide-react";
+import Link from "next/link";
+
+export default function ProjectDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const resolvedParams = use(params);
+  const projectId = resolvedParams.id;
+
+  const projects = MockStore.getProjects();
+  const project = projects.find((p) => p.id === projectId) || projects[0];
+
+  const [activeTab, setActiveTab] = useState<"overview" | "finance" | "tasks" | "notes" | "activity">("overview");
+
+  const [isTaskOpen, setIsTaskOpen] = useState(false);
+  const [isNoteOpen, setIsNoteOpen] = useState(false);
+  const [parentTaskId, setParentTaskId] = useState<string | null>(null);
+
+  // Dynamic state load
+  const transactions: Transaction[] = MockStore.getTransactions().filter((t) => t.project_id === project.id);
+  const notes: ProjectNote[] = MockStore.getNotes(undefined, project.id);
+  const tasks: Task[] = MockStore.getTasks(undefined, project.id);
+  const activity: ActivityItem[] = MockStore.getActivity(undefined, project.id);
+
+  // Calculations
+  let spent = 0;
+  let funded = 0;
+  transactions.forEach((t) => {
+    if (t.type === "expense") spent += t.amount;
+    if (t.type === "funding" || t.type === "income") funded += t.amount;
+  });
+
+  const totalTasks = tasks.length;
+  const completedTasks = tasks.filter((t) => t.status === "done").length;
+  const inProgressTasks = tasks.filter((t) => t.status === "in_progress").length;
+
+  const handleToggleTaskStatus = (taskId: string, currentStatus: string) => {
+    const nextStatus = currentStatus === "done" ? "todo" : "done";
+    MockStore.updateTaskStatus(taskId, nextStatus);
+    window.location.reload();
+  };
+
+  return (
+    <div className="space-y-6 animate-fade-in pb-12">
+      {/* Back button & Header */}
+      <div className="space-y-3">
+        <Link href="/projects" className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white transition-colors">
+          <ArrowLeft className="h-3.5 w-3.5" /> Back to Projects
+        </Link>
+
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div
+              className="flex h-12 w-12 items-center justify-center rounded-2xl text-2xl shadow-lg"
+              style={{ backgroundColor: `${project.color}20`, borderColor: `${project.color}40` }}
+            >
+              {project.emoji}
+            </div>
+            <div>
+              <h2 className="text-xl font-bold text-white flex items-center gap-2">
+                {project.name}
+              </h2>
+              <p className="text-xs text-slate-400">Venture product hub & activity matrix</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex items-center gap-1.5 overflow-x-auto rounded-2xl bg-slate-900/90 p-1 border border-white/10">
+        {[
+          { id: "overview", label: "Overview", icon: Layers },
+          { id: "finance", label: "Finance", icon: DollarSign },
+          { id: "tasks", label: `Tasks (${totalTasks})`, icon: CheckSquare },
+          { id: "notes", label: `Notes (${notes.length})`, icon: FileText },
+          { id: "activity", label: "Activity", icon: Activity },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id as any)}
+              className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
+                activeTab === tab.id
+                  ? "bg-blue-600 text-white shadow-md shadow-blue-500/20"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 1. OVERVIEW TAB */}
+      {activeTab === "overview" && (
+        <div className="space-y-5 animate-fade-in">
+          {/* Financial Summary */}
+          <div className="grid grid-cols-3 gap-3">
+            <div className="glass-card rounded-2xl p-4 border border-rose-500/20">
+              <div className="text-[11px] text-slate-400 font-medium">Spent</div>
+              <div className="mt-1 text-lg font-bold text-rose-400 font-mono">{formatCurrency(spent)}</div>
+            </div>
+            <div className="glass-card rounded-2xl p-4 border border-blue-500/20">
+              <div className="text-[11px] text-slate-400 font-medium">Funded</div>
+              <div className="mt-1 text-lg font-bold text-blue-400 font-mono">{formatCurrency(funded)}</div>
+            </div>
+            <div className="glass-card rounded-2xl p-4 border border-emerald-500/20">
+              <div className="text-[11px] text-slate-400 font-medium">Net Balance</div>
+              <div className="mt-1 text-lg font-bold text-emerald-400 font-mono">{formatCurrency(funded - spent)}</div>
+            </div>
+          </div>
+
+          {/* Tasks & Notes Summary Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="glass-card rounded-2xl p-5 border border-white/10 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
+                  <CheckSquare className="h-4 w-4 text-blue-400" /> Tasks Status
+                </h3>
+                <button
+                  onClick={() => {
+                    setParentTaskId(null);
+                    setIsTaskOpen(true);
+                  }}
+                  className="text-xs text-blue-400 hover:underline"
+                >
+                  + Add Task
+                </button>
+              </div>
+              <div className="flex items-center justify-around text-center pt-1">
+                <div>
+                  <div className="text-2xl font-extrabold text-white">{totalTasks}</div>
+                  <div className="text-[10px] text-slate-400 font-medium">Total</div>
+                </div>
+                <div>
+                  <div className="text-2xl font-extrabold text-emerald-400">{completedTasks}</div>
+                  <div className="text-[10px] text-slate-400 font-medium">Completed</div>
+                </div>
+                <div>
+                  <div className="text-2xl font-extrabold text-amber-400">{inProgressTasks}</div>
+                  <div className="text-[10px] text-slate-400 font-medium">In Progress</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="glass-card rounded-2xl p-5 border border-white/10 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
+                  <FileText className="h-4 w-4 text-purple-400" /> Project Notes
+                </h3>
+                <button onClick={() => setIsNoteOpen(true)} className="text-xs text-purple-400 hover:underline">
+                  + New Note
+                </button>
+              </div>
+              <div className="space-y-1.5 pt-1">
+                {notes.slice(0, 2).map((n) => (
+                  <div key={n.id} className="rounded-xl bg-slate-900/60 p-2.5 text-xs">
+                    <div className="font-bold text-white">{n.title}</div>
+                    <div className="text-[11px] text-slate-400 truncate mt-0.5">{n.content}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Activity Feed */}
+          <div className="glass-card rounded-2xl p-5 border border-white/10 space-y-3">
+            <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
+              <Activity className="h-4 w-4 text-blue-400" /> Recent Venture Activity
+            </h3>
+            <ActivityFeed items={activity} />
+          </div>
+        </div>
+      )}
+
+      {/* 2. FINANCE TAB */}
+      {activeTab === "finance" && (
+        <div className="glass-card rounded-2xl p-5 border border-white/10 space-y-3 animate-fade-in">
+          <h3 className="text-sm font-bold text-white">Project Financial Ledger</h3>
+          <div className="divide-y divide-white/5">
+            {transactions.map((t) => (
+              <div key={t.id} className="flex items-center justify-between py-3">
+                <div>
+                  <div className="text-xs font-bold text-white">{t.description || t.category}</div>
+                  <div className="text-[11px] text-slate-400">{t.type.toUpperCase()} • {formatDate(t.transaction_date)}</div>
+                </div>
+                <div className={`font-mono text-xs font-bold ${t.type === "expense" ? "text-rose-400" : "text-emerald-400"}`}>
+                  {formatCurrency(t.amount)}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 3. TASKS TAB */}
+      {activeTab === "tasks" && (
+        <div className="space-y-4 animate-fade-in">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-white">Project Tasks & 2-Level Subtasks</h3>
+            <button
+              onClick={() => {
+                setParentTaskId(null);
+                setIsTaskOpen(true);
+              }}
+              className="flex items-center gap-1 rounded-xl bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow"
+            >
+              <Plus className="h-4 w-4" /> Add Task
+            </button>
+          </div>
+
+          <div className="space-y-3">
+            {tasks.map((task) => (
+              <div key={task.id} className="glass-card rounded-2xl p-4 border border-white/10 space-y-2">
+                <div className="flex items-start justify-between">
+                  <div className="flex items-start gap-2.5">
+                    <button
+                      onClick={() => handleToggleTaskStatus(task.id, task.status)}
+                      className={`mt-0.5 flex h-4 w-4 items-center justify-center rounded border transition-colors ${
+                        task.status === "done" ? "bg-emerald-500 border-emerald-500 text-black" : "border-white/30"
+                      }`}
+                    >
+                      {task.status === "done" && <Check className="h-3 w-3 stroke-[3]" />}
+                    </button>
+                    <div>
+                      <span className={`text-xs font-bold ${task.status === "done" ? "line-through text-slate-500" : "text-white"}`}>
+                        {task.title}
+                      </span>
+                      {task.description && <p className="text-[11px] text-slate-400 mt-0.5">{task.description}</p>}
+                    </div>
+                  </div>
+
+                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                    task.priority === "urgent" ? "bg-rose-500/20 text-rose-300" : "bg-blue-500/20 text-blue-300"
+                  }`}>
+                    {task.priority}
+                  </span>
+                </div>
+
+                {/* Subtasks */}
+                {task.subtasks && task.subtasks.length > 0 && (
+                  <div className="pl-6 pt-2 space-y-1.5 border-t border-white/5">
+                    {task.subtasks.map((st) => (
+                      <div key={st.id} className="flex items-center justify-between text-xs text-slate-300">
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => handleToggleTaskStatus(st.id, st.status)}
+                            className={`flex h-3.5 w-3.5 items-center justify-center rounded border ${
+                              st.status === "done" ? "bg-emerald-500 border-emerald-500 text-black" : "border-white/30"
+                            }`}
+                          >
+                            {st.status === "done" && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+                          </button>
+                          <span className={st.status === "done" ? "line-through text-slate-500" : ""}>{st.title}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 4. NOTES TAB */}
+      {activeTab === "notes" && (
+        <div className="space-y-4 animate-fade-in">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-white">Project Notes</h3>
+            <button
+              onClick={() => setIsNoteOpen(true)}
+              className="flex items-center gap-1 rounded-xl bg-purple-600 px-3 py-1.5 text-xs font-semibold text-white shadow"
+            >
+              <Plus className="h-4 w-4" /> New Note
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {notes.map((n) => (
+              <div key={n.id} className="glass-card rounded-2xl p-5 border border-white/10 space-y-2">
+                <div className="text-sm font-bold text-white">{n.title}</div>
+                <div className="text-xs text-slate-300 whitespace-pre-wrap font-mono">{n.content}</div>
+                <div className="text-[10px] text-slate-500 pt-2 border-t border-white/5">
+                  By {n.author_name} • {formatDate(n.created_at)}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 5. ACTIVITY TAB */}
+      {activeTab === "activity" && (
+        <div className="glass-card rounded-2xl p-5 border border-white/10 animate-fade-in">
+          <ActivityFeed items={activity} />
+        </div>
+      )}
+
+      {/* Modals */}
+      <TaskDrawer
+        isOpen={isTaskOpen}
+        projectId={project.id}
+        parentTaskId={parentTaskId}
+        onClose={() => setIsTaskOpen(false)}
+        onSaved={() => window.location.reload()}
+      />
+
+      <NoteEditorModal
+        isOpen={isNoteOpen}
+        projectId={project.id}
+        onClose={() => setIsNoteOpen(false)}
+        onSaved={() => window.location.reload()}
+      />
+    </div>
+  );
+}
