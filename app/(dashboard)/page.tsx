@@ -125,7 +125,7 @@ export default function DashboardPage() {
           </Link>
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-3" suppressHydrationWarning>
           {productCosts.map((pc) => (
             <div key={pc.projectId} className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
