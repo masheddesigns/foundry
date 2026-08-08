@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { MockStore } from "@/lib/mock-store";
 import { useTheme, ThemeMode } from "@/components/theme-provider";
 import { OrganizationMember, OrgRole, CalendarIntegration, AccountMapping } from "@/types";
-import { Settings, ShieldCheck, Mail, UserPlus, Download, CheckCircle2, Calendar, Link2, Unlink, ArrowLeft, Sun, Moon, Laptop, FileSpreadsheet, Plus, Check } from "lucide-react";
+import { Settings, ShieldCheck, Mail, UserPlus, Download, CheckCircle2, Calendar, Link2, Unlink, ArrowLeft, Sun, Moon, Laptop, FileSpreadsheet, Plus, Check, Trash2 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -350,6 +350,29 @@ export default function SettingsPage() {
           className="rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground shadow hover:bg-blue-600 transition-all whitespace-nowrap"
         >
           Install App
+        </button>
+      </div>
+
+      {/* 7. Reset Workspace / Clear Demo Data */}
+      <div className="glass-card rounded-2xl p-5 border border-rose-500/20 flex items-center justify-between">
+        <div>
+          <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+            <Trash2 className="h-4 w-4 text-rose-600 dark:text-rose-400" /> Start Clean Ledger (Clear Demo Data)
+          </h3>
+          <p className="text-xs text-muted-foreground mt-1">
+            Wipe sample demo transactions, notes, tasks, and events to begin live testing with your team.
+          </p>
+        </div>
+        <button
+          onClick={() => {
+            if (confirm("Are you sure you want to clear all sample demo data and start with a clean ledger?")) {
+              MockStore.clearDemoData();
+              window.location.reload();
+            }
+          }}
+          className="rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 px-4 py-2.5 text-xs font-bold shadow hover:bg-rose-500/20 transition-all whitespace-nowrap"
+        >
+          Clear Demo Data
         </button>
       </div>
     </div>

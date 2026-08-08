@@ -753,4 +753,14 @@ export class MockStore {
   static calculateProductCosts(): ProductCostSummary[] {
     return FinancialEngine.calculateProductCosts(this.getTransactions(), this.getProjects());
   }
+
+  static clearDemoData(): void {
+    if (!this.isClient()) return;
+    localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify([]));
+    localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify([]));
+    localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify([]));
+    localStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify([]));
+    localStorage.setItem(STORAGE_KEYS.EXPORT_BATCHES, JSON.stringify([]));
+    localStorage.setItem(STORAGE_KEYS.ACTIVITY, JSON.stringify([]));
+  }
 }
