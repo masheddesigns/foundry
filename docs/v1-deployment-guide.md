@@ -43,7 +43,7 @@ Vercel (Next.js PWA)
 2. Configure Environment Variables:
 
 ```env
-NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_URL=https://lrdgbkdxnyaobhwdcabn.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
 SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
 GOOGLE_CLIENT_ID=your-google-oauth-client-id

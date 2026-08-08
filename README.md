@@ -54,7 +54,7 @@
    ```
    Add your Supabase public credentials to `.env.local`:
    ```env
-   NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+   NEXT_PUBLIC_SUPABASE_URL=https://lrdgbkdxnyaobhwdcabn.supabase.co
    NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
    ```
 
