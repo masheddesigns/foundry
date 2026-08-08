@@ -4,8 +4,7 @@ import { useState, useEffect } from "react";
 import { MockStore } from "@/lib/mock-store";
 import { EventDrawer } from "@/features/calendar/components/event-drawer";
 import { CalendarEvent, CalendarViewMode, Project } from "@/types";
-import { formatDate } from "@/lib/utils";
-import { Calendar, Plus, Trash2, Clock, CheckCircle2, AlertTriangle, Layers, CalendarDays, ListFilter } from "lucide-react";
+import { Calendar, Plus, Trash2, Clock, CheckCircle2, CalendarDays, ListFilter } from "lucide-react";
 
 export default function CalendarPage() {
   const [viewMode, setViewMode] = useState<CalendarViewMode>("agenda");
@@ -29,19 +28,19 @@ export default function CalendarPage() {
     switch (status) {
       case "synced":
         return (
-          <span className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-400 border border-emerald-500/20">
+          <span className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
             <CheckCircle2 className="h-3 w-3" /> Synced to Google
           </span>
         );
       case "pending_sync":
         return (
-          <span className="flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-400 border border-amber-500/20">
+          <span className="flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400 border border-amber-500/20">
             <Clock className="h-3 w-3 animate-spin" /> Pending Sync
           </span>
         );
       default:
         return (
-          <span className="flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-400 border border-white/10">
+          <span className="flex items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground border border-border">
             Foundry Only
           </span>
         );
@@ -49,26 +48,26 @@ export default function CalendarPage() {
   };
 
   return (
-    <div className="space-y-5 animate-fade-in pb-12" suppressHydrationWarning>
+    <div className="space-y-5 animate-fade-in pb-16" suppressHydrationWarning>
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-xl font-bold text-white flex items-center gap-2">
-            <Calendar className="h-5 w-5 text-blue-400" /> Venture Calendar & Schedule
+          <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
+            <Calendar className="h-5 w-5 text-primary" /> Venture Calendar & Schedule
           </h2>
-          <p className="text-xs text-slate-400">One-way sync (Foundry → Google Calendar)</p>
+          <p className="text-xs text-muted-foreground">One-way sync (Foundry → Google Calendar)</p>
         </div>
 
         <button
           onClick={() => setIsEventOpen(true)}
-          className="flex items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white shadow-md shadow-blue-500/20 hover:bg-blue-500 transition-all"
+          className="flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground shadow hover:bg-blue-600 transition-all"
         >
           <Plus className="h-4 w-4" /> Add Event
         </button>
       </div>
 
       {/* View Mode Toggles */}
-      <div className="flex items-center gap-1.5 rounded-2xl bg-slate-900/90 p-1 border border-white/10 w-fit">
+      <div className="flex items-center gap-1.5 rounded-2xl bg-surface-muted p-1 border border-border w-fit">
         {[
           { id: "agenda", label: "Agenda / List", icon: ListFilter },
           { id: "week", label: "Week View", icon: CalendarDays },
@@ -81,8 +80,8 @@ export default function CalendarPage() {
               onClick={() => setViewMode(mode.id as CalendarViewMode)}
               className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
                 viewMode === mode.id
-                  ? "bg-blue-600 text-white shadow-md shadow-blue-500/20"
-                  : "text-slate-400 hover:text-slate-200"
+                  ? "bg-primary text-primary-foreground shadow-md"
+                  : "text-muted-foreground hover:text-foreground"
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -94,17 +93,17 @@ export default function CalendarPage() {
 
       {/* Agenda / List View */}
       {viewMode === "agenda" && (
-        <div className="glass-card rounded-2xl p-5 border border-white/10 space-y-4">
-          <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+        <div className="glass-card rounded-2xl p-5 border border-border space-y-4">
+          <div className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
             Upcoming Venture Schedule
           </div>
 
           {events.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-400">
+            <div className="py-8 text-center text-xs text-muted-foreground">
               No calendar events scheduled yet.
             </div>
           ) : (
-            <div className="divide-y divide-white/5">
+            <div className="divide-y divide-border">
               {events.map((evt) => {
                 const project = evt.project_id ? projectMap.get(evt.project_id) : null;
                 const startDate = new Date(evt.start_at);
@@ -112,28 +111,28 @@ export default function CalendarPage() {
                 return (
                   <div key={evt.id} className="py-3.5 flex items-start justify-between">
                     <div className="flex items-start gap-3">
-                      <div className="flex flex-col items-center justify-center rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-center min-w-[54px]">
-                        <span className="text-[10px] uppercase font-bold text-blue-400">
+                      <div className="flex flex-col items-center justify-center rounded-xl bg-surface-muted border border-border px-3 py-2 text-center min-w-[54px]">
+                        <span className="text-[10px] uppercase font-bold text-primary">
                           {startDate.toLocaleString("default", { month: "short" })}
                         </span>
-                        <span className="text-base font-extrabold text-white">
+                        <span className="text-base font-extrabold text-foreground">
                           {startDate.getDate()}
                         </span>
                       </div>
 
                       <div className="space-y-1">
-                        <div className="text-sm font-bold text-white flex items-center gap-2">
+                        <div className="text-sm font-bold text-foreground flex items-center gap-2">
                           {evt.title}
                           {renderSyncBadge(evt.sync_status)}
                         </div>
 
                         {evt.description && (
-                          <p className="text-xs text-slate-300">{evt.description}</p>
+                          <p className="text-xs text-muted-foreground">{evt.description}</p>
                         )}
 
-                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
                           {project && (
-                            <span className="flex items-center gap-1 text-slate-300 font-medium">
+                            <span className="flex items-center gap-1 text-foreground font-medium">
                               {project.emoji} {project.name}
                             </span>
                           )}
@@ -147,7 +146,7 @@ export default function CalendarPage() {
 
                     <button
                       onClick={() => handleDeleteEvent(evt.id)}
-                      className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-500/10 hover:text-rose-400 transition-colors"
+                      className="rounded-lg p-1.5 text-muted-foreground hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
                       title="Delete event"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -162,24 +161,24 @@ export default function CalendarPage() {
 
       {/* Week / Month Grid Visual Placeholders */}
       {(viewMode === "week" || viewMode === "month") && (
-        <div className="glass-card rounded-2xl p-5 border border-white/10 space-y-4 text-center">
-          <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+        <div className="glass-card rounded-2xl p-5 border border-border space-y-4 text-center">
+          <div className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
             {viewMode === "week" ? "Current Week Schedule" : "Month Matrix"}
           </div>
           <div className="grid grid-cols-7 gap-1 py-4">
             {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
-              <div key={day} className="text-[11px] font-bold text-slate-400 py-1 border-b border-white/5">
+              <div key={day} className="text-[11px] font-bold text-muted-foreground py-1 border-b border-border">
                 {day}
               </div>
             ))}
             {Array.from({ length: 31 }).map((_, i) => (
               <div
                 key={i}
-                className="h-14 rounded-xl bg-slate-900/40 p-1 border border-white/5 text-[10px] text-slate-500 flex flex-col justify-between"
+                className="h-14 rounded-xl bg-surface-muted p-1 border border-border text-[10px] text-muted-foreground flex flex-col justify-between"
               >
                 <span>{i + 1}</span>
                 {i === 10 || i === 12 ? (
-                  <span className="rounded bg-blue-500/20 px-1 py-0.5 text-[9px] font-semibold text-blue-300 truncate">
+                  <span className="rounded bg-blue-500/20 px-1 py-0.5 text-[9px] font-semibold text-primary truncate">
                     Foundry Event
                   </span>
                 ) : null}

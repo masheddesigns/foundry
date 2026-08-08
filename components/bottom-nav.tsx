@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Layers, Calendar, Plus, BarChart3, Settings } from "lucide-react";
+import { Home, Layers, Calendar, Plus, BarChart3 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface BottomNavProps {
@@ -18,12 +18,11 @@ export function BottomNav({ onOpenQuickAdd }: BottomNavProps) {
     { href: "#add", label: "Add", icon: Plus, isAction: true },
     { href: "/calendar", label: "Calendar", icon: Calendar },
     { href: "/reports", label: "Reports", icon: BarChart3 },
-    { href: "/settings", label: "Settings", icon: Settings },
   ];
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-40 pb-safe" suppressHydrationWarning>
-      <div className="mx-auto max-w-lg px-3 pb-3" suppressHydrationWarning>
+      <div className="mx-auto max-w-md px-3 pb-3" suppressHydrationWarning>
         <div className="glass-dock flex items-center justify-around rounded-2xl py-1.5 shadow-2xl border" suppressHydrationWarning>
           {items.map((item) => {
             const Icon = item.icon;
@@ -47,7 +46,7 @@ export function BottomNav({ onOpenQuickAdd }: BottomNavProps) {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex flex-col items-center gap-0.5 py-1 px-2 text-[10px] font-medium transition-colors",
+                  "flex flex-col items-center gap-0.5 py-1 px-3 text-[10px] font-medium transition-colors",
                   isActive
                     ? "text-primary font-semibold"
                     : "text-muted-foreground hover:text-foreground"

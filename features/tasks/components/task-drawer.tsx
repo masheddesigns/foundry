@@ -42,7 +42,7 @@ export function TaskDrawer({ isOpen, projectId, parentTaskId, onClose, onSaved }
       id: `sub_${Date.now()}_${idx}`,
       organization_id: MockStore.getSelectedOrgId(),
       project_id: projectId,
-      parent_task_id: "", // Will be assigned by store
+      parent_task_id: "",
       title: st,
       status: "todo" as TaskStatus,
       priority: "medium" as TaskPriority,
@@ -73,38 +73,38 @@ export function TaskDrawer({ isOpen, projectId, parentTaskId, onClose, onSaved }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center p-0 sm:p-4 animate-fade-in">
-      <div className="glass-card w-full max-w-md rounded-t-3xl sm:rounded-3xl border border-white/15 p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between border-b border-white/10 pb-3">
-          <h3 className="text-base font-bold text-white flex items-center gap-2">
-            <CheckSquare className="h-4 w-4 text-blue-400" /> {parentTaskId ? "Add Subtask" : "Add Task"}
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center p-0 sm:p-4 animate-fade-in" suppressHydrationWarning>
+      <div className="glass-card w-full max-w-md rounded-t-3xl sm:rounded-3xl border border-border p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between border-b border-border pb-3">
+          <h3 className="text-base font-bold text-foreground flex items-center gap-2">
+            <CheckSquare className="h-4 w-4 text-primary" /> {parentTaskId ? "Add Subtask" : "Add Task"}
           </h3>
-          <button onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:text-white">
+          <button onClick={onClose} className="rounded-lg p-1 text-muted-foreground hover:text-foreground">
             <X className="h-4 w-4" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="text-xs font-semibold text-slate-400">Task Title</label>
+            <label className="text-xs font-semibold text-muted-foreground">Task Title</label>
             <input
               type="text"
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Configure Supabase RLS policies"
-              className="mt-1 w-full rounded-xl bg-slate-950/80 border border-white/10 p-2.5 text-xs text-white placeholder-slate-600 focus:border-blue-500 focus:outline-none"
+              className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
               autoFocus
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-semibold text-slate-400">Priority</label>
+              <label className="text-xs font-semibold text-muted-foreground">Priority</label>
               <select
                 value={priority}
                 onChange={(e) => setPriority(e.target.value as TaskPriority)}
-                className="mt-1 w-full rounded-xl bg-slate-950/80 border border-white/10 p-2 text-xs text-white focus:border-blue-500 focus:outline-none"
+                className="mt-1 w-full rounded-xl bg-surface border border-border p-2 text-xs text-foreground focus:border-primary focus:outline-none"
               >
                 <option value="low">Low</option>
                 <option value="medium">Medium</option>
@@ -114,14 +114,14 @@ export function TaskDrawer({ isOpen, projectId, parentTaskId, onClose, onSaved }
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-slate-400">Assignee</label>
+              <label className="text-xs font-semibold text-muted-foreground">Assignee</label>
               <select
                 value={assigneeId}
                 onChange={(e) => setAssigneeId(e.target.value)}
-                className="mt-1 w-full rounded-xl bg-slate-950/80 border border-white/10 p-2 text-xs text-white focus:border-blue-500 focus:outline-none"
+                className="mt-1 w-full rounded-xl bg-surface border border-border p-2 text-xs text-foreground focus:border-primary focus:outline-none"
               >
                 {profiles.map((pr) => (
-                  <option key={pr.id} value={pr.id} className="bg-slate-900 text-white">
+                  <option key={pr.id} value={pr.id}>
                     👤 {pr.name}
                   </option>
                 ))}
@@ -130,20 +130,20 @@ export function TaskDrawer({ isOpen, projectId, parentTaskId, onClose, onSaved }
           </div>
 
           {!parentTaskId && (
-            <div className="space-y-2 rounded-xl bg-slate-900/60 p-3 border border-white/10">
-              <label className="text-xs font-semibold text-slate-300">Add Subtasks (2-Level Tree)</label>
+            <div className="space-y-2 rounded-xl bg-surface-muted p-3 border border-border">
+              <label className="text-xs font-semibold text-foreground">Add Subtasks (2-Level Tree)</label>
               <div className="flex gap-2">
                 <input
                   type="text"
                   value={subtaskTitle}
                   onChange={(e) => setSubtaskTitle(e.target.value)}
                   placeholder="e.g. Test dark mode"
-                  className="flex-1 rounded-lg bg-slate-950/80 border border-white/10 p-2 text-xs text-white placeholder-slate-600 focus:outline-none"
+                  className="flex-1 rounded-lg bg-surface border border-border p-2 text-xs text-foreground placeholder-muted-foreground focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={handleAddSubtask}
-                  className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white shadow"
+                  className="rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground shadow"
                 >
                   <Plus className="h-4 w-4" />
                 </button>
@@ -152,8 +152,8 @@ export function TaskDrawer({ isOpen, projectId, parentTaskId, onClose, onSaved }
               {subtasks.length > 0 && (
                 <div className="space-y-1 pt-1">
                   {subtasks.map((st, i) => (
-                    <div key={i} className="flex items-center gap-2 text-xs text-slate-300 pl-2">
-                      <span className="text-blue-400">└</span> {st}
+                    <div key={i} className="flex items-center gap-2 text-xs text-foreground pl-2">
+                      <span className="text-primary font-bold">└</span> {st}
                     </div>
                   ))}
                 </div>
@@ -164,7 +164,7 @@ export function TaskDrawer({ isOpen, projectId, parentTaskId, onClose, onSaved }
           <button
             type="submit"
             disabled={isSaving}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 py-3 text-xs font-bold text-white shadow-lg shadow-blue-500/30 hover:bg-blue-500 transition-all"
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary py-3 text-xs font-bold text-primary-foreground shadow-lg hover:bg-blue-600 transition-all"
           >
             Create Task
           </button>
