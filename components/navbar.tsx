@@ -13,15 +13,15 @@ export function Navbar({ onOpenCommand }: NavbarProps) {
   const isOffline = useOffline();
 
   return (
-    <header className="sticky top-0 z-30 w-full glass-card border-b border-white/10 px-4 py-2.5">
-      <div className="mx-auto flex max-w-5xl items-center justify-between">
+    <header className="sticky top-0 z-30 w-full glass-card border-b border-white/10 px-4 py-2.5" suppressHydrationWarning>
+      <div className="mx-auto flex max-w-5xl items-center justify-between" suppressHydrationWarning>
         {/* Brand & Org Switcher */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-2 sm:gap-3" suppressHydrationWarning>
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 font-bold text-white shadow-lg shadow-blue-500/25 shrink-0">
             <Sparkles className="h-4 w-4" />
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2" suppressHydrationWarning>
             <h1 className="hidden xs:inline text-base font-bold tracking-tight text-white">
               Foundry
             </h1>
@@ -31,7 +31,7 @@ export function Navbar({ onOpenCommand }: NavbarProps) {
         </div>
 
         {/* Search & Actions */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2" suppressHydrationWarning>
           {/* Spotlight Search trigger */}
           <button
             onClick={onOpenCommand}
@@ -58,6 +58,7 @@ export function Navbar({ onOpenCommand }: NavbarProps) {
               src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80"
               alt="Alex Founder"
               fill
+              sizes="32px"
               className="object-cover"
             />
           </div>

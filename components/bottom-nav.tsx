@@ -22,9 +22,9 @@ export function BottomNav({ onOpenQuickAdd }: BottomNavProps) {
   ];
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 pb-safe">
-      <div className="mx-auto max-w-lg px-3 pb-3">
-        <div className="glass-card flex items-center justify-around rounded-2xl py-1.5 shadow-2xl border border-white/10 backdrop-blur-xl">
+    <nav className="fixed bottom-0 left-0 right-0 z-40 pb-safe" suppressHydrationWarning>
+      <div className="mx-auto max-w-lg px-3 pb-3" suppressHydrationWarning>
+        <div className="glass-card flex items-center justify-around rounded-2xl py-1.5 shadow-2xl border border-white/10 backdrop-blur-xl" suppressHydrationWarning>
           {items.map((item) => {
             const Icon = item.icon;
             if (item.isAction) {
