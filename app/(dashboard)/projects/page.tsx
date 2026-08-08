@@ -4,16 +4,21 @@ import { useState } from "react";
 import { MockStore } from "@/lib/mock-store";
 import { formatCurrency } from "@/lib/utils";
 import { Project, Transaction } from "@/types";
-import { Layers, Plus, ChevronRight, FolderCheck } from "lucide-react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { Layers, Plus, ChevronRight, Archive, RotateCcw, Trash2, MoreVertical, Edit3 } from "lucide-react";
 import Link from "next/link";
 
 export default function ProjectsPage() {
-  const projects: Project[] = MockStore.getProjects();
+  const [showArchived, setShowArchived] = useState(false);
+  const projects: Project[] = MockStore.getProjects(undefined, showArchived);
   const transactions: Transaction[] = MockStore.getTransactions();
 
   const [newProjectName, setNewProjectName] = useState("");
   const [newEmoji, setNewEmoji] = useState("🚀");
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
+
+  const [deletingProject, setDeletingProject] = useState<Project | null>(null);
 
   const calculateProjectCost = (projId: string) => {
     return transactions
@@ -29,16 +34,34 @@ export default function ProjectsPage() {
       emoji: newEmoji || "🚀",
       color: "#3b82f6",
       is_active: true,
+      is_archived: false,
     });
     setNewProjectName("");
     setIsCreateOpen(false);
     window.location.reload();
   };
 
+  const handleArchiveProject = (projId: string) => {
+    MockStore.archiveProject(projId);
+    window.location.reload();
+  };
+
+  const handleRestoreProject = (projId: string) => {
+    MockStore.restoreProject(projId);
+    window.location.reload();
+  };
+
+  const handleConfirmPermanentDelete = () => {
+    if (!deletingProject) return;
+    MockStore.deleteProject(deletingProject.id);
+    setDeletingProject(null);
+    window.location.reload();
+  };
+
   return (
     <div className="space-y-6 animate-fade-in pb-16">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
             <Layers className="h-5 w-5 text-primary" /> Product Ventures
@@ -46,12 +69,24 @@ export default function ProjectsPage() {
           <p className="text-xs text-muted-foreground">Track financial burn, tasks, and notes by product</p>
         </div>
 
-        <button
-          onClick={() => setIsCreateOpen(true)}
-          className="flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground shadow hover:bg-blue-600 transition-all"
-        >
-          <Plus className="h-4 w-4" /> New Project
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowArchived(!showArchived)}
+            className={`flex items-center gap-1 rounded-xl px-3 py-2 text-xs font-semibold border transition-all ${
+              showArchived ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20" : "bg-surface-muted text-muted-foreground border-border"
+            }`}
+          >
+            <Archive className="h-3.5 w-3.5" />
+            <span>{showArchived ? "Showing Archived" : "Show Archived"}</span>
+          </button>
+
+          <button
+            onClick={() => setIsCreateOpen(true)}
+            className="flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground shadow hover:bg-blue-600 transition-all"
+          >
+            <Plus className="h-4 w-4" /> New Project
+          </button>
+        </div>
       </div>
 
       {/* Projects Grid */}
@@ -62,15 +97,16 @@ export default function ProjectsPage() {
           const notes = MockStore.getNotes(undefined, p.id);
 
           return (
-            <Link
+            <div
               key={p.id}
-              href={`/projects/${p.id}`}
-              className="glass-card group rounded-2xl p-5 border border-border hover:border-primary/50 transition-all space-y-4"
+              className={`glass-card relative rounded-2xl p-5 border transition-all space-y-4 ${
+                p.is_archived ? "border-amber-500/30 opacity-75" : "border-border hover:border-primary/50"
+              }`}
             >
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
+                <Link href={`/projects/${p.id}`} className="flex items-center gap-3 group flex-1">
                   <div
-                    className="flex h-11 w-11 items-center justify-center rounded-2xl text-xl shadow"
+                    className="flex h-11 w-11 items-center justify-center rounded-2xl text-xl shadow shrink-0"
                     style={{ backgroundColor: `${p.color}20`, borderColor: `${p.color}40` }}
                   >
                     {p.emoji}
@@ -78,14 +114,62 @@ export default function ProjectsPage() {
                   <div>
                     <h3 className="text-base font-bold text-foreground group-hover:text-primary transition-colors flex items-center gap-1.5">
                       {p.name}
+                      {p.is_archived && (
+                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-600 dark:text-amber-400">
+                          Archived
+                        </span>
+                      )}
                     </h3>
                     <div className="text-xs text-muted-foreground">
                       {tasks.length} Tasks • {notes.length} Notes
                     </div>
                   </div>
-                </div>
+                </Link>
 
-                <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5 transition-all" />
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setActiveMenuId(activeMenuId === p.id ? null : p.id)}
+                    className="rounded-lg p-1.5 text-muted-foreground hover:bg-surface-muted hover:text-foreground transition-colors"
+                  >
+                    <MoreVertical className="h-4 w-4" />
+                  </button>
+
+                  {activeMenuId === p.id && (
+                    <div className="absolute right-4 top-12 z-30 w-44 rounded-xl bg-surface border border-border shadow-2xl p-1 text-xs space-y-0.5 animate-fade-in">
+                      {p.is_archived ? (
+                        <button
+                          onClick={() => {
+                            setActiveMenuId(null);
+                            handleRestoreProject(p.id);
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 font-semibold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 transition-colors"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" /> Restore Project
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            setActiveMenuId(null);
+                            handleArchiveProject(p.id);
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 font-semibold text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 transition-colors"
+                        >
+                          <Archive className="h-3.5 w-3.5" /> Archive Project
+                        </button>
+                      )}
+
+                      <button
+                        onClick={() => {
+                          setActiveMenuId(null);
+                          setDeletingProject(p);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Permanent Delete
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="flex items-center justify-between pt-2 border-t border-border text-xs">
@@ -94,7 +178,7 @@ export default function ProjectsPage() {
                   {formatCurrency(totalSpent)}
                 </span>
               </div>
-            </Link>
+            </div>
           );
         })}
       </div>
@@ -149,6 +233,27 @@ export default function ProjectsPage() {
           </div>
         </div>
       )}
+
+      {/* Permanent Delete Confirmation Dialog with Typed Project Name */}
+      <ConfirmDialog
+        isOpen={deletingProject !== null}
+        title="Permanently Delete Project?"
+        description={
+          deletingProject ? (
+            <div>
+              <p className="font-bold text-foreground">{deletingProject.emoji} {deletingProject.name}</p>
+              <p className="mt-1 text-rose-600 dark:text-rose-400">
+                Permanently deleting this project will remove all associated tasks, notes, and attachments. Historical financial records will be unlinked.
+              </p>
+            </div>
+          ) : ""
+        }
+        confirmLabel="Permanent Delete"
+        variant="destructive"
+        requireMatchText={deletingProject?.name}
+        onConfirm={handleConfirmPermanentDelete}
+        onClose={() => setDeletingProject(null)}
+      />
     </div>
   );
 }

@@ -61,6 +61,7 @@ export interface Project {
   emoji: string;
   color: string;
   is_active: boolean;
+  is_archived?: boolean;
   created_at?: string;
   updated_at?: string;
 }
@@ -92,6 +93,7 @@ export interface Transaction {
   sync_state: SyncState;
   transaction_date: string;
   created_by: string;
+  updated_by?: string;
   created_at?: string;
   updated_at?: string;
 }
@@ -142,6 +144,7 @@ export interface ProjectNote {
   author_name?: string;
   title: string;
   content: string;
+  updated_by?: string;
   created_at: string;
   updated_at?: string;
 }
@@ -158,6 +161,7 @@ export interface Task {
   assignee_id: string | null;
   assignee_name?: string;
   created_by: string;
+  updated_by?: string;
   due_date?: string | null;
   completed_at?: string | null;
   created_at: string;
@@ -171,6 +175,7 @@ export interface CalendarEvent {
   project_id?: string | null;
   task_id?: string | null;
   created_by: string;
+  updated_by?: string;
   title: string;
   description?: string | null;
   start_at: string;
@@ -210,6 +215,7 @@ export interface ActivityItem {
 
 export interface Attachment {
   id: string;
+  organization_id?: string;
   transaction_id: string;
   file_url: string;
   file_name: string;

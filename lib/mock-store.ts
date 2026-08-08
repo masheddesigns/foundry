@@ -110,6 +110,7 @@ const INITIAL_PROJECTS: Project[] = [
     emoji: "⚡",
     color: "#3b82f6",
     is_active: true,
+    is_archived: false,
     created_at: new Date().toISOString(),
   },
   {
@@ -119,6 +120,7 @@ const INITIAL_PROJECTS: Project[] = [
     emoji: "💳",
     color: "#10b981",
     is_active: true,
+    is_archived: false,
     created_at: new Date().toISOString(),
   },
   {
@@ -128,6 +130,7 @@ const INITIAL_PROJECTS: Project[] = [
     emoji: "🎬",
     color: "#8b5cf6",
     is_active: true,
+    is_archived: false,
     created_at: new Date().toISOString(),
   },
   {
@@ -137,6 +140,7 @@ const INITIAL_PROJECTS: Project[] = [
     emoji: "🏍️",
     color: "#f59e0b",
     is_active: true,
+    is_archived: false,
     created_at: new Date().toISOString(),
   },
 ];
@@ -273,6 +277,18 @@ export class MockStore {
     return JSON.parse(stored);
   }
 
+  static updateProfile(profileId: string, updates: Partial<Profile>): Profile | null {
+    if (!this.isClient()) return null;
+    const profiles = this.getProfiles();
+    const index = profiles.findIndex((p) => p.id === profileId);
+    if (index === -1) return null;
+
+    const updated = { ...profiles[index], ...updates };
+    profiles[index] = updated;
+    localStorage.setItem(STORAGE_KEYS.PROFILES, JSON.stringify(profiles));
+    return updated;
+  }
+
   static getOrganizations(): Organization[] {
     if (!this.isClient()) return INITIAL_ORGS;
     const stored = localStorage.getItem(STORAGE_KEYS.ORGS);
@@ -284,11 +300,12 @@ export class MockStore {
   }
 
   static getSelectedOrgId(): string {
-    if (!this.isClient()) return INITIAL_ORGS[0].id;
+    if (!this.isClient()) return INITIAL_ORGS[0]?.id || "";
     const stored = localStorage.getItem(STORAGE_KEYS.SELECTED_ORG);
     if (!stored) {
-      localStorage.setItem(STORAGE_KEYS.SELECTED_ORG, INITIAL_ORGS[0].id);
-      return INITIAL_ORGS[0].id;
+      const defaultId = INITIAL_ORGS[0]?.id || "";
+      localStorage.setItem(STORAGE_KEYS.SELECTED_ORG, defaultId);
+      return defaultId;
     }
     return stored;
   }
@@ -311,11 +328,72 @@ export class MockStore {
       created_at: new Date().toISOString(),
     };
     orgs.unshift(newOrg);
+
+    const members = this.getOrgMembers(newOrg.id);
+    members.push({
+      id: `om_${Date.now()}`,
+      organization_id: newOrg.id,
+      user_id: "usr_1",
+      user_name: "Alex Founder",
+      user_email: "alex@foundry.app",
+      role: "owner",
+      status: "active",
+      joined_at: new Date().toISOString(),
+    });
+
     if (this.isClient()) {
       localStorage.setItem(STORAGE_KEYS.ORGS, JSON.stringify(orgs));
+      localStorage.setItem(STORAGE_KEYS.ORG_MEMBERS, JSON.stringify(members));
       this.setSelectedOrgId(newOrg.id);
     }
     return newOrg;
+  }
+
+  static deleteOrganization(orgId: string): void {
+    if (!this.isClient()) return;
+    let orgs = this.getOrganizations().filter((o) => o.id !== orgId);
+    localStorage.setItem(STORAGE_KEYS.ORGS, JSON.stringify(orgs));
+
+    // Cleanup cascading records
+    let members = JSON.parse(localStorage.getItem(STORAGE_KEYS.ORG_MEMBERS) || "[]").filter((m: any) => m.organization_id !== orgId);
+    localStorage.setItem(STORAGE_KEYS.ORG_MEMBERS, JSON.stringify(members));
+
+    let projects = JSON.parse(localStorage.getItem(STORAGE_KEYS.PROJECTS) || "[]").filter((p: any) => p.organization_id !== orgId);
+    localStorage.setItem(STORAGE_KEYS.PROJECTS, JSON.stringify(projects));
+
+    let transactions = JSON.parse(localStorage.getItem(STORAGE_KEYS.TRANSACTIONS) || "[]").filter((t: any) => t.organization_id !== orgId);
+    localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(transactions));
+
+    if (orgs.length > 0) {
+      this.setSelectedOrgId(orgs[0].id);
+    } else {
+      localStorage.removeItem(STORAGE_KEYS.SELECTED_ORG);
+    }
+  }
+
+  static leaveOrganization(orgId: string, userId: string): boolean {
+    if (!this.isClient()) return false;
+    const members = this.getOrgMembers(orgId);
+    const member = members.find((m) => m.user_id === userId);
+
+    if (member?.role === "owner") {
+      const owners = members.filter((m) => m.role === "owner");
+      if (owners.length <= 1) {
+        alert("You cannot leave this organization while you are its only owner. Please transfer ownership or delete the organization.");
+        return false;
+      }
+    }
+
+    const updatedMembers = members.filter((m) => m.user_id !== userId);
+    localStorage.setItem(STORAGE_KEYS.ORG_MEMBERS, JSON.stringify(updatedMembers));
+
+    const remainingOrgs = this.getOrganizations().filter((o) => o.id !== orgId);
+    if (remainingOrgs.length > 0) {
+      this.setSelectedOrgId(remainingOrgs[0].id);
+    } else {
+      localStorage.removeItem(STORAGE_KEYS.SELECTED_ORG);
+    }
+    return true;
   }
 
   static getOrgMembers(orgId: string): OrganizationMember[] {
@@ -328,6 +406,14 @@ export class MockStore {
       localStorage.setItem(STORAGE_KEYS.ORG_MEMBERS, JSON.stringify(INITIAL_ORG_MEMBERS));
     }
     return allMembers.filter((m) => m.organization_id === orgId);
+  }
+
+  static removeOrgMember(memberId: string): void {
+    if (!this.isClient()) return;
+    const stored = localStorage.getItem(STORAGE_KEYS.ORG_MEMBERS);
+    const members: OrganizationMember[] = stored ? JSON.parse(stored) : INITIAL_ORG_MEMBERS;
+    const updated = members.filter((m) => m.id !== memberId);
+    localStorage.setItem(STORAGE_KEYS.ORG_MEMBERS, JSON.stringify(updated));
   }
 
   static updateMemberRole(memberId: string, role: OrgRole): void {
@@ -358,9 +444,9 @@ export class MockStore {
     return invite;
   }
 
-  static getProjects(orgId?: string): Project[] {
+  static getProjects(orgId?: string, includeArchived: boolean = false): Project[] {
     const activeOrgId = orgId || this.getSelectedOrgId();
-    if (!this.isClient()) return INITIAL_PROJECTS.filter((p) => p.organization_id === activeOrgId);
+    if (!this.isClient()) return INITIAL_PROJECTS.filter((p) => p.organization_id === activeOrgId && (includeArchived || !p.is_archived));
     const stored = localStorage.getItem(STORAGE_KEYS.PROJECTS);
     let allProjects: Project[] = INITIAL_PROJECTS;
     if (stored) {
@@ -368,7 +454,7 @@ export class MockStore {
     } else {
       localStorage.setItem(STORAGE_KEYS.PROJECTS, JSON.stringify(INITIAL_PROJECTS));
     }
-    return allProjects.filter((p) => p.organization_id === activeOrgId);
+    return allProjects.filter((p) => p.organization_id === activeOrgId && (includeArchived || !p.is_archived));
   }
 
   static addProject(project: Omit<Project, "id" | "created_at" | "organization_id">): Project {
@@ -380,13 +466,54 @@ export class MockStore {
       ...project,
       id: `proj_${Date.now()}`,
       organization_id: activeOrgId,
+      is_archived: false,
       created_at: new Date().toISOString(),
     };
     projects.unshift(newProject);
     if (this.isClient()) {
       localStorage.setItem(STORAGE_KEYS.PROJECTS, JSON.stringify(projects));
+      this.addActivity({
+        organization_id: activeOrgId,
+        project_id: newProject.id,
+        actor_id: "usr_1",
+        actor_name: "Alex Founder",
+        type: "project.created",
+        description: `created venture project ${newProject.name}`,
+      });
     }
     return newProject;
+  }
+
+  static archiveProject(projectId: string): void {
+    if (!this.isClient()) return;
+    const stored = localStorage.getItem(STORAGE_KEYS.PROJECTS);
+    const projects: Project[] = stored ? JSON.parse(stored) : INITIAL_PROJECTS;
+    const updated = projects.map((p) => (p.id === projectId ? { ...p, is_archived: true, is_active: false } : p));
+    localStorage.setItem(STORAGE_KEYS.PROJECTS, JSON.stringify(updated));
+  }
+
+  static restoreProject(projectId: string): void {
+    if (!this.isClient()) return;
+    const stored = localStorage.getItem(STORAGE_KEYS.PROJECTS);
+    const projects: Project[] = stored ? JSON.parse(stored) : INITIAL_PROJECTS;
+    const updated = projects.map((p) => (p.id === projectId ? { ...p, is_archived: false, is_active: true } : p));
+    localStorage.setItem(STORAGE_KEYS.PROJECTS, JSON.stringify(updated));
+  }
+
+  static deleteProject(projectId: string): void {
+    if (!this.isClient()) return;
+    let projects: Project[] = JSON.parse(localStorage.getItem(STORAGE_KEYS.PROJECTS) || "[]");
+    projects = projects.filter((p) => p.id !== projectId);
+    localStorage.setItem(STORAGE_KEYS.PROJECTS, JSON.stringify(projects));
+
+    // Cleanup cascading tasks & notes
+    let tasks: Task[] = JSON.parse(localStorage.getItem(STORAGE_KEYS.TASKS) || "[]");
+    tasks = tasks.filter((t) => t.project_id !== projectId);
+    localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
+
+    let notes: ProjectNote[] = JSON.parse(localStorage.getItem(STORAGE_KEYS.NOTES) || "[]");
+    notes = notes.filter((n) => n.project_id !== projectId);
+    localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(notes));
   }
 
   static getTransactions(orgId?: string): Transaction[] {
@@ -423,20 +550,66 @@ export class MockStore {
     transactions.unshift(newTx);
     if (this.isClient()) {
       localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(transactions));
+      this.addActivity({
+        organization_id: activeOrgId,
+        project_id: newTx.project_id || undefined,
+        actor_id: newTx.paid_by,
+        actor_name: "Alex Founder",
+        type: "transaction.created",
+        description: `logged ${newTx.type} of $${newTx.amount.toLocaleString()} (${newTx.category})`,
+      });
     }
     return newTx;
+  }
+
+  static updateTransaction(id: string, updates: Partial<Transaction>): Transaction | null {
+    if (!this.isClient()) return null;
+    const stored = localStorage.getItem(STORAGE_KEYS.TRANSACTIONS);
+    const transactions: Transaction[] = stored ? JSON.parse(stored) : INITIAL_TRANSACTIONS;
+    const index = transactions.findIndex((t) => t.id === id);
+    if (index === -1) return null;
+
+    const updated: Transaction = {
+      ...transactions[index],
+      ...updates,
+      updated_by: "usr_1",
+      updated_at: new Date().toISOString(),
+    };
+
+    transactions[index] = updated;
+    localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(transactions));
+    this.addActivity({
+      organization_id: updated.organization_id,
+      project_id: updated.project_id || undefined,
+      actor_id: "usr_1",
+      actor_name: "Alex Founder",
+      type: "transaction.updated",
+      description: `updated transaction ${updated.description || updated.category} ($${updated.amount.toLocaleString()})`,
+    });
+    return updated;
   }
 
   static deleteTransaction(id: string): void {
     const stored = localStorage.getItem(STORAGE_KEYS.TRANSACTIONS);
     let transactions: Transaction[] = stored ? JSON.parse(stored) : INITIAL_TRANSACTIONS;
+    const tx = transactions.find((t) => t.id === id);
     transactions = transactions.filter((t) => t.id !== id);
     if (this.isClient()) {
       localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(transactions));
+      if (tx) {
+        this.addActivity({
+          organization_id: tx.organization_id,
+          project_id: tx.project_id || undefined,
+          actor_id: "usr_1",
+          actor_name: "Alex Founder",
+          type: "transaction.deleted",
+          description: `deleted transaction ${tx.description || tx.category} ($${tx.amount.toLocaleString()})`,
+        });
+      }
     }
   }
 
-  // ZOHO ACCOUNT MAPPINGS & EXPORT BATCHES (Phase 6)
+  // ZOHO ACCOUNT MAPPINGS & EXPORT BATCHES
   static getAccountMappings(orgId?: string): AccountMapping[] {
     const activeOrgId = orgId || this.getSelectedOrgId();
     if (!this.isClient()) return INITIAL_ACCOUNT_MAPPINGS.filter((m) => m.organization_id === activeOrgId);
@@ -598,7 +771,7 @@ export class MockStore {
     return newEvent;
   }
 
-  static deleteCalendarEvent(id: string): void {
+  static deleteCalendarEvent(id: string, deleteGoogleEvent: boolean = false): void {
     const stored = localStorage.getItem(STORAGE_KEYS.EVENTS);
     let events: CalendarEvent[] = stored ? JSON.parse(stored) : [];
     events = events.filter((e) => e.id !== id);
@@ -660,6 +833,13 @@ export class MockStore {
     return newNote;
   }
 
+  static deleteNote(id: string): void {
+    if (!this.isClient()) return;
+    let notes: ProjectNote[] = JSON.parse(localStorage.getItem(STORAGE_KEYS.NOTES) || "[]");
+    notes = notes.filter((n) => n.id !== id);
+    localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(notes));
+  }
+
   static getTasks(orgId?: string, projectId?: string): Task[] {
     const activeOrgId = orgId || this.getSelectedOrgId();
     if (!this.isClient()) return [];
@@ -695,6 +875,23 @@ export class MockStore {
       localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
     }
     return newTask;
+  }
+
+  static deleteTask(taskId: string): void {
+    if (!this.isClient()) return;
+    let tasks: Task[] = JSON.parse(localStorage.getItem(STORAGE_KEYS.TASKS) || "[]");
+
+    const filterTree = (items: Task[]): Task[] => {
+      return items
+        .filter((t) => t.id !== taskId)
+        .map((t) => ({
+          ...t,
+          subtasks: t.subtasks ? filterTree(t.subtasks) : [],
+        }));
+    };
+
+    tasks = filterTree(tasks);
+    localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
   }
 
   static updateTaskStatus(taskId: string, status: "todo" | "in_progress" | "done"): void {
@@ -742,16 +939,15 @@ export class MockStore {
     return newActivity;
   }
 
-  static calculateMetrics(): DashboardMetrics {
-    return FinancialEngine.calculateMetrics(this.getTransactions());
-  }
-
-  static calculateDebts(): DebtOwed[] {
-    return FinancialEngine.calculateDebts(this.getTransactions(), this.getProfiles());
-  }
-
-  static calculateProductCosts(): ProductCostSummary[] {
-    return FinancialEngine.calculateProductCosts(this.getTransactions(), this.getProjects());
+  static signOut(): void {
+    if (!this.isClient()) return;
+    localStorage.removeItem(STORAGE_KEYS.SELECTED_ORG);
+    localStorage.removeItem(STORAGE_KEYS.TRANSACTIONS);
+    localStorage.removeItem(STORAGE_KEYS.NOTES);
+    localStorage.removeItem(STORAGE_KEYS.TASKS);
+    localStorage.removeItem(STORAGE_KEYS.EVENTS);
+    localStorage.removeItem(STORAGE_KEYS.EXPORT_BATCHES);
+    localStorage.removeItem(STORAGE_KEYS.ACTIVITY);
   }
 
   static clearDemoData(): void {
@@ -762,5 +958,17 @@ export class MockStore {
     localStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify([]));
     localStorage.setItem(STORAGE_KEYS.EXPORT_BATCHES, JSON.stringify([]));
     localStorage.setItem(STORAGE_KEYS.ACTIVITY, JSON.stringify([]));
+  }
+
+  static calculateMetrics(): DashboardMetrics {
+    return FinancialEngine.calculateMetrics(this.getTransactions());
+  }
+
+  static calculateDebts(): DebtOwed[] {
+    return FinancialEngine.calculateDebts(this.getTransactions(), this.getProfiles());
+  }
+
+  static calculateProductCosts(): ProductCostSummary[] {
+    return FinancialEngine.calculateProductCosts(this.getTransactions(), this.getProjects());
   }
 }

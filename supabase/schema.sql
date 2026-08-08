@@ -1,4 +1,4 @@
--- FOUNDRY V1 DATABASE SCHEMA & STRENGTHENED RLS POLICIES (IDEMPOTENT RE-RUNNABLE)
+-- FOUNDRY PHASE 7 DATABASE SCHEMA, FUNCTIONS & ENFORCED RLS POLICIES
 
 -- Enable UUID extension
 create extension if not exists "uuid-ossp";
@@ -52,7 +52,7 @@ create table if not exists public.organization_invites (
   created_at timestamptz default now()
 );
 
--- 5. Projects Table
+-- 5. Projects Table (Supports Archiving & Lifecycle)
 create table if not exists public.projects (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid references public.organizations(id) on delete cascade not null,
@@ -60,6 +60,7 @@ create table if not exists public.projects (
   emoji text default '🚀',
   color text default '#3b82f6',
   is_active boolean default true,
+  is_archived boolean default false,
   created_at timestamptz default now(),
   updated_at timestamptz default now()
 );
@@ -80,6 +81,7 @@ create table if not exists public.transactions (
   sync_state text default 'synced' check (sync_state in ('synced', 'pending_sync', 'offline', 'sync_failed')),
   transaction_date timestamptz not null default now(),
   created_by uuid references public.profiles(id),
+  updated_by uuid references public.profiles(id),
   created_at timestamptz default now(),
   updated_at timestamptz default now()
 );
@@ -103,6 +105,7 @@ create table if not exists public.project_notes (
   author_id uuid references public.profiles(id) on delete cascade not null,
   title text not null,
   content text default '',
+  updated_by uuid references public.profiles(id),
   created_at timestamptz default now(),
   updated_at timestamptz default now()
 );
@@ -119,6 +122,7 @@ create table if not exists public.tasks (
   priority text not null default 'medium' check (priority in ('low', 'medium', 'high', 'urgent')),
   assignee_id uuid references public.profiles(id) on delete set null,
   created_by uuid references public.profiles(id) on delete set null,
+  updated_by uuid references public.profiles(id),
   due_date timestamptz,
   completed_at timestamptz,
   created_at timestamptz default now(),
@@ -241,6 +245,22 @@ begin
 end;
 $$ language plpgsql security definer;
 
+-- ATOMIC ORGANIZATION DELETION FUNCTION (Owner Secured)
+create or replace function public.delete_organization(target_org_id uuid)
+returns boolean as $$
+declare
+  caller_role text;
+begin
+  select public.get_user_org_role(target_org_id) into caller_role;
+  if caller_role != 'owner' then
+    raise exception 'Unauthorized: Only the organization owner can permanently delete an organization.';
+  end if;
+
+  delete from public.organizations where id = target_org_id;
+  return true;
+end;
+$$ language plpgsql security definer;
+
 -- Enable RLS Across All Tables
 alter table public.profiles enable row level security;
 alter table public.organizations enable row level security;
@@ -258,7 +278,7 @@ alter table public.export_batches enable row level security;
 alter table public.activity enable row level security;
 alter table public.attachments enable row level security;
 
--- STRICT ADVERSARIAL RLS POLICIES (DROP IF EXISTS THEN CREATE)
+-- STRICT ADVERSARIAL RLS POLICIES (IDEMPOTENT)
 
 -- 1. Profiles
 drop policy if exists "View shared profiles" on public.profiles;
@@ -274,12 +294,18 @@ create policy "Org members select org" on public.organizations for select using 
 drop policy if exists "Owners/Admins update org" on public.organizations;
 create policy "Owners/Admins update org" on public.organizations for update using (public.is_org_member(id) and public.get_user_org_role(id) in ('owner', 'admin'));
 
+drop policy if exists "Owners delete org" on public.organizations;
+create policy "Owners delete org" on public.organizations for delete using (public.is_org_member(id) and public.get_user_org_role(id) = 'owner');
+
 -- 3. Organization Memberships
 drop policy if exists "Org members view members" on public.organization_members;
 create policy "Org members view members" on public.organization_members for select using (public.is_org_member(organization_id));
 
 drop policy if exists "Owners/Admins manage members" on public.organization_members;
 create policy "Owners/Admins manage members" on public.organization_members for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) in ('owner', 'admin'));
+
+drop policy if exists "Members leave org" on public.organization_members;
+create policy "Members leave org" on public.organization_members for delete using (user_id = auth.uid());
 
 -- 4. Organization Invitations
 drop policy if exists "Org members view invites" on public.organization_invites;
@@ -294,6 +320,9 @@ create policy "Org members view projects" on public.projects for select using (p
 
 drop policy if exists "Non-viewers insert/update projects" on public.projects;
 create policy "Non-viewers insert/update projects" on public.projects for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
+
+drop policy if exists "Owners/Admins delete projects" on public.projects;
+create policy "Owners/Admins delete projects" on public.projects for delete using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) in ('owner', 'admin'));
 
 -- 6. Transactions
 drop policy if exists "Org members view transactions" on public.transactions;

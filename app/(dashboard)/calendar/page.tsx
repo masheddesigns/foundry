@@ -3,12 +3,14 @@
 import { useState, useEffect } from "react";
 import { MockStore } from "@/lib/mock-store";
 import { EventDrawer } from "@/features/calendar/components/event-drawer";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CalendarEvent, CalendarViewMode, Project } from "@/types";
 import { Calendar, Plus, Trash2, Clock, CheckCircle2, CalendarDays, ListFilter } from "lucide-react";
 
 export default function CalendarPage() {
   const [viewMode, setViewMode] = useState<CalendarViewMode>("agenda");
   const [isEventOpen, setIsEventOpen] = useState(false);
+  const [deletingEvent, setDeletingEvent] = useState<CalendarEvent | null>(null);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -19,8 +21,10 @@ export default function CalendarPage() {
   const projects: Project[] = MockStore.getProjects();
   const projectMap = new Map(projects.map((p) => [p.id, p]));
 
-  const handleDeleteEvent = (id: string) => {
-    MockStore.deleteCalendarEvent(id);
+  const handleConfirmDeleteEvent = () => {
+    if (!deletingEvent) return;
+    MockStore.deleteCalendarEvent(deletingEvent.id, true);
+    setDeletingEvent(null);
     window.location.reload();
   };
 
@@ -145,7 +149,7 @@ export default function CalendarPage() {
                     </div>
 
                     <button
-                      onClick={() => handleDeleteEvent(evt.id)}
+                      onClick={() => setDeletingEvent(evt)}
                       className="rounded-lg p-1.5 text-muted-foreground hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
                       title="Delete event"
                     >
@@ -192,6 +196,27 @@ export default function CalendarPage() {
         isOpen={isEventOpen}
         onClose={() => setIsEventOpen(false)}
         onSaved={() => window.location.reload()}
+      />
+
+      <ConfirmDialog
+        isOpen={deletingEvent !== null}
+        title="Delete Calendar Event?"
+        description={
+          deletingEvent ? (
+            <div>
+              <p className="font-bold text-foreground">{deletingEvent.title}</p>
+              {deletingEvent.google_event_id && (
+                <p className="mt-1 text-blue-600 dark:text-blue-400">
+                  This event is connected to Google Calendar. Deleting will remove it from Foundry and update Google Calendar.
+                </p>
+              )}
+            </div>
+          ) : ""
+        }
+        confirmLabel="Delete Event"
+        variant="destructive"
+        onConfirm={handleConfirmDeleteEvent}
+        onClose={() => setDeletingEvent(null)}
       />
     </div>
   );

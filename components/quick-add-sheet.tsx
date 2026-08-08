@@ -2,15 +2,17 @@
 
 import { useState, useRef, useEffect } from "react";
 import { MockStore } from "@/lib/mock-store";
-import { TransactionType, Profile, Project } from "@/types";
-import { X, DollarSign, ArrowUpRight, TrendingDown, Handshake, RefreshCw, Camera, Check } from "lucide-react";
+import { Transaction, TransactionType, Profile, Project } from "@/types";
+import { X, DollarSign, ArrowUpRight, TrendingDown, RefreshCw, Check } from "lucide-react";
 
 interface QuickAddSheetProps {
   isOpen: boolean;
   onClose: () => void;
+  transactionToEdit?: Transaction | null;
+  onSaved?: () => void;
 }
 
-export function QuickAddSheet({ isOpen, onClose }: QuickAddSheetProps) {
+export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: QuickAddSheetProps) {
   const amountInputRef = useRef<HTMLInputElement>(null);
   const profiles: Profile[] = MockStore.getProfiles();
   const projects: Project[] = MockStore.getProjects();
@@ -26,9 +28,26 @@ export function QuickAddSheet({ isOpen, onClose }: QuickAddSheetProps) {
 
   useEffect(() => {
     if (isOpen) {
+      if (transactionToEdit) {
+        setType(transactionToEdit.type);
+        setAmount(transactionToEdit.amount.toString());
+        setCategory(transactionToEdit.category);
+        setDescription(transactionToEdit.description || "");
+        setPaidBy(transactionToEdit.paid_by);
+        setProjectId(transactionToEdit.project_id || "");
+        setEnableSplit(transactionToEdit.splits && transactionToEdit.splits.length > 0);
+      } else {
+        setType("expense");
+        setAmount("");
+        setCategory("Cloud Infrastructure");
+        setDescription("");
+        setPaidBy(profiles[0]?.id || "");
+        setProjectId(projects[0]?.id || "");
+        setEnableSplit(true);
+      }
       setTimeout(() => amountInputRef.current?.focus(), 150);
     }
-  }, [isOpen]);
+  }, [isOpen, transactionToEdit]);
 
   if (!isOpen) return null;
 
@@ -48,24 +67,37 @@ export function QuickAddSheet({ isOpen, onClose }: QuickAddSheetProps) {
       is_settled: p.id === paidBy,
     }));
 
-    MockStore.addTransaction({
-      type,
-      amount: parsedAmount,
-      currency: "USD",
-      category,
-      description: description || null,
-      paid_by: paidBy,
-      project_id: projectId || null,
-      payment_method: "card",
-      sync_state: "synced",
-      transaction_date: new Date().toISOString(),
-      splits,
-      created_by: paidBy,
-    });
+    if (transactionToEdit) {
+      MockStore.updateTransaction(transactionToEdit.id, {
+        type,
+        amount: parsedAmount,
+        category,
+        description: description || null,
+        paid_by: paidBy,
+        project_id: projectId || null,
+        splits,
+      });
+    } else {
+      MockStore.addTransaction({
+        type,
+        amount: parsedAmount,
+        currency: "USD",
+        category,
+        description: description || null,
+        paid_by: paidBy,
+        project_id: projectId || null,
+        payment_method: "card",
+        sync_state: "synced",
+        transaction_date: new Date().toISOString(),
+        splits,
+        created_by: paidBy,
+      });
+    }
 
     setAmount("");
     setDescription("");
     setIsSaving(false);
+    if (onSaved) onSaved();
     onClose();
     window.location.reload();
   };
@@ -75,7 +107,7 @@ export function QuickAddSheet({ isOpen, onClose }: QuickAddSheetProps) {
       <div className="glass-card w-full max-w-lg rounded-t-3xl sm:rounded-3xl border border-border p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between border-b border-border pb-3">
           <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-            <DollarSign className="h-5 w-5 text-rose-600 dark:text-rose-400" /> Log Transaction
+            <DollarSign className="h-5 w-5 text-rose-600 dark:text-rose-400" /> {transactionToEdit ? "Edit Transaction" : "Log Transaction"}
           </h3>
           <button onClick={onClose} className="rounded-lg p-1 text-muted-foreground hover:text-foreground">
             <X className="h-5 w-5" />
@@ -111,7 +143,7 @@ export function QuickAddSheet({ isOpen, onClose }: QuickAddSheetProps) {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 pt-1">
-          {/* Dominant Amount Input (<3s Entry) */}
+          {/* Dominant Amount Input */}
           <div className="rounded-2xl bg-surface-muted p-4 border border-border text-center space-y-1">
             <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Amount ($ USD)</label>
             <div className="flex items-center justify-center gap-1">
@@ -142,6 +174,7 @@ export function QuickAddSheet({ isOpen, onClose }: QuickAddSheetProps) {
                 <option value="Legal & Advisory">Legal & Advisory</option>
                 <option value="Marketing & Ads">Marketing & Ads</option>
                 <option value="Angel Investment">Angel Investment</option>
+                <option value="SaaS Subscriptions">SaaS Subscriptions</option>
                 <option value="Other Operating Expense">Other Operating Expense</option>
               </select>
             </div>
@@ -210,7 +243,7 @@ export function QuickAddSheet({ isOpen, onClose }: QuickAddSheetProps) {
             disabled={isSaving}
             className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-tr from-rose-600 to-pink-500 py-3.5 text-xs font-bold text-white shadow-lg shadow-rose-500/30 hover:opacity-95 transition-all"
           >
-            <Check className="h-4 w-4 stroke-[3]" /> Save Transaction
+            <Check className="h-4 w-4 stroke-[3]" /> {transactionToEdit ? "Update Transaction" : "Save Transaction"}
           </button>
         </form>
       </div>

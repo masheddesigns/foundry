@@ -6,15 +6,16 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 import { TaskDrawer } from "@/features/tasks/components/task-drawer";
 import { NoteEditorModal } from "@/features/notes/components/note-editor-modal";
 import { ActivityFeed } from "@/features/activity/components/activity-feed";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Project, Task, ProjectNote, Transaction, ActivityItem } from "@/types";
-import { Layers, DollarSign, CheckSquare, FileText, Activity, Plus, Check, Calendar, ArrowLeft } from "lucide-react";
+import { Layers, DollarSign, CheckSquare, FileText, Activity, Plus, Check, Trash2, ArrowLeft } from "lucide-react";
 import Link from "next/link";
 
 export default function ProjectDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
   const projectId = resolvedParams.id;
 
-  const projects = MockStore.getProjects();
+  const projects = MockStore.getProjects(undefined, true);
   const project = projects.find((p) => p.id === projectId) || projects[0];
 
   const [activeTab, setActiveTab] = useState<"overview" | "finance" | "tasks" | "notes" | "activity">("overview");
@@ -22,6 +23,9 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
   const [isTaskOpen, setIsTaskOpen] = useState(false);
   const [isNoteOpen, setIsNoteOpen] = useState(false);
   const [parentTaskId, setParentTaskId] = useState<string | null>(null);
+
+  const [deletingTask, setDeletingTask] = useState<Task | null>(null);
+  const [deletingNote, setDeletingNote] = useState<ProjectNote | null>(null);
 
   const transactions: Transaction[] = MockStore.getTransactions().filter((t) => t.project_id === project.id);
   const notes: ProjectNote[] = MockStore.getNotes(undefined, project.id);
@@ -45,6 +49,20 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
     window.location.reload();
   };
 
+  const handleConfirmDeleteTask = () => {
+    if (!deletingTask) return;
+    MockStore.deleteTask(deletingTask.id);
+    setDeletingTask(null);
+    window.location.reload();
+  };
+
+  const handleConfirmDeleteNote = () => {
+    if (!deletingNote) return;
+    MockStore.deleteNote(deletingNote.id);
+    setDeletingNote(null);
+    window.location.reload();
+  };
+
   return (
     <div className="space-y-6 animate-fade-in pb-16">
       {/* Back button & Header */}
@@ -56,7 +74,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div
-              className="flex h-12 w-12 items-center justify-center rounded-2xl text-2xl shadow"
+              className="flex h-12 w-12 items-center justify-center rounded-2xl text-2xl shadow shrink-0"
               style={{ backgroundColor: `${project.color}20`, borderColor: `${project.color}40` }}
             >
               {project.emoji}
@@ -159,20 +177,21 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
               </div>
               <div className="space-y-1.5 pt-1">
                 {notes.slice(0, 2).map((n) => (
-                  <div key={n.id} className="rounded-xl bg-surface-muted p-2.5 text-xs border border-border">
-                    <div className="font-bold text-foreground">{n.title}</div>
-                    <div className="text-[11px] text-muted-foreground truncate mt-0.5">{n.content}</div>
+                  <div key={n.id} className="rounded-xl bg-surface-muted p-2.5 text-xs border border-border flex items-start justify-between">
+                    <div>
+                      <div className="font-bold text-foreground">{n.title}</div>
+                      <div className="text-[11px] text-muted-foreground truncate mt-0.5">{n.content}</div>
+                    </div>
+                    <button
+                      onClick={() => setDeletingNote(n)}
+                      className="rounded p-1 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 ))}
               </div>
             </div>
-          </div>
-
-          <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
-            <h3 className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
-              <Activity className="h-4 w-4 text-primary" /> Recent Venture Activity
-            </h3>
-            <ActivityFeed items={activity} />
           </div>
         </div>
       )}
@@ -201,7 +220,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
       {activeTab === "tasks" && (
         <div className="space-y-4 animate-fade-in">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-foreground">Project Tasks & 2-Level Subtasks</h3>
+            <h3 className="text-sm font-bold text-foreground">Project Tasks & Subtasks</h3>
             <button
               onClick={() => {
                 setParentTaskId(null);
@@ -234,32 +253,21 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                     </div>
                   </div>
 
-                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
-                    task.priority === "urgent" ? "bg-rose-500/20 text-rose-600 dark:text-rose-300" : "bg-blue-500/20 text-primary"
-                  }`}>
-                    {task.priority}
-                  </span>
-                </div>
+                  <div className="flex items-center gap-2">
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                      task.priority === "urgent" ? "bg-rose-500/20 text-rose-600 dark:text-rose-300" : "bg-blue-500/20 text-primary"
+                    }`}>
+                      {task.priority}
+                    </span>
 
-                {task.subtasks && task.subtasks.length > 0 && (
-                  <div className="pl-6 pt-2 space-y-1.5 border-t border-border">
-                    {task.subtasks.map((st) => (
-                      <div key={st.id} className="flex items-center justify-between text-xs text-foreground">
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => handleToggleTaskStatus(st.id, st.status)}
-                            className={`flex h-3.5 w-3.5 items-center justify-center rounded border ${
-                              st.status === "done" ? "bg-emerald-500 border-emerald-500 text-white" : "border-border"
-                            }`}
-                          >
-                            {st.status === "done" && <Check className="h-2.5 w-2.5 stroke-[3]" />}
-                          </button>
-                          <span className={st.status === "done" ? "line-through text-muted-foreground" : ""}>{st.title}</span>
-                        </div>
-                      </div>
-                    ))}
+                    <button
+                      onClick={() => setDeletingTask(task)}
+                      className="rounded p-1 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
-                )}
+                </div>
               </div>
             ))}
           </div>
@@ -282,7 +290,12 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {notes.map((n) => (
               <div key={n.id} className="glass-card rounded-2xl p-5 border border-border space-y-2">
-                <div className="text-sm font-bold text-foreground">{n.title}</div>
+                <div className="flex items-start justify-between">
+                  <div className="text-sm font-bold text-foreground">{n.title}</div>
+                  <button onClick={() => setDeletingNote(n)} className="rounded p-1 text-muted-foreground hover:text-rose-600">
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
                 <div className="text-xs text-muted-foreground whitespace-pre-wrap font-mono">{n.content}</div>
                 <div className="text-[10px] text-muted-foreground pt-2 border-t border-border">
                   By {n.author_name} • {formatDate(n.created_at)}
@@ -313,6 +326,26 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         projectId={project.id}
         onClose={() => setIsNoteOpen(false)}
         onSaved={() => window.location.reload()}
+      />
+
+      <ConfirmDialog
+        isOpen={deletingTask !== null}
+        title="Delete Task?"
+        description={deletingTask ? `Are you sure you want to delete task "${deletingTask.title}"?` : ""}
+        confirmLabel="Delete Task"
+        variant="destructive"
+        onConfirm={handleConfirmDeleteTask}
+        onClose={() => setDeletingTask(null)}
+      />
+
+      <ConfirmDialog
+        isOpen={deletingNote !== null}
+        title="Delete Note?"
+        description={deletingNote ? `Are you sure you want to delete note "${deletingNote.title}"?` : ""}
+        confirmLabel="Delete Note"
+        variant="destructive"
+        onConfirm={handleConfirmDeleteNote}
+        onClose={() => setDeletingNote(null)}
       />
     </div>
   );

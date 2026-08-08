@@ -4,11 +4,16 @@ import { useState } from "react";
 import { MockStore } from "@/lib/mock-store";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { Transaction, TransactionType } from "@/types";
-import { DollarSign, Search, Filter, Trash2, CheckCircle2, Clock, WifiOff, FileText } from "lucide-react";
+import { QuickAddSheet } from "@/components/quick-add-sheet";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { Search, Trash2, CheckCircle2, Clock, WifiOff, MoreVertical, Edit3 } from "lucide-react";
 
 export default function TransactionsPage() {
   const [filterType, setFilterType] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
+  const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
+  const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
 
   const transactions: Transaction[] = MockStore.getTransactions();
 
@@ -20,11 +25,11 @@ export default function TransactionsPage() {
     return matchesType && matchesSearch;
   });
 
-  const handleDelete = (id: string) => {
-    if (confirm("Are you sure you want to delete this transaction?")) {
-      MockStore.deleteTransaction(id);
-      window.location.reload();
-    }
+  const handleConfirmDelete = () => {
+    if (!deletingTransaction) return;
+    MockStore.deleteTransaction(deletingTransaction.id);
+    setDeletingTransaction(null);
+    window.location.reload();
   };
 
   const renderTypeBadge = (type: TransactionType) => {
@@ -114,7 +119,7 @@ export default function TransactionsPage() {
         ) : (
           <div className="divide-y divide-border">
             {filtered.map((tx) => (
-              <div key={tx.id} className="py-3.5 flex items-start justify-between">
+              <div key={tx.id} className="py-3.5 flex items-start justify-between relative">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-bold text-foreground">
@@ -145,19 +150,73 @@ export default function TransactionsPage() {
                     {tx.type === "expense" ? "-" : "+"}{formatCurrency(tx.amount)}
                   </div>
 
-                  <button
-                    onClick={() => handleDelete(tx.id)}
-                    className="rounded-lg p-1 text-muted-foreground hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
-                    title="Delete transaction"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  <div className="relative">
+                    <button
+                      onClick={() => setActiveMenuId(activeMenuId === tx.id ? null : tx.id)}
+                      className="rounded-lg p-1 text-muted-foreground hover:bg-surface-muted hover:text-foreground transition-colors"
+                      title="Transaction options"
+                    >
+                      <MoreVertical className="h-4 w-4" />
+                    </button>
+
+                    {activeMenuId === tx.id && (
+                      <div className="absolute right-0 top-7 z-30 w-36 rounded-xl bg-surface border border-border shadow-xl p-1 text-xs space-y-0.5 animate-fade-in">
+                        <button
+                          onClick={() => {
+                            setActiveMenuId(null);
+                            setEditingTransaction(tx);
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 font-semibold text-foreground hover:bg-surface-muted transition-colors"
+                        >
+                          <Edit3 className="h-3.5 w-3.5 text-primary" /> Edit
+                        </button>
+                        <button
+                          onClick={() => {
+                            setActiveMenuId(null);
+                            setDeletingTransaction(tx);
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> Delete
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}
           </div>
         )}
       </div>
+
+      {/* Edit Transaction Drawer */}
+      <QuickAddSheet
+        isOpen={editingTransaction !== null}
+        transactionToEdit={editingTransaction}
+        onClose={() => setEditingTransaction(null)}
+        onSaved={() => window.location.reload()}
+      />
+
+      {/* Delete Transaction Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={deletingTransaction !== null}
+        title="Delete Transaction?"
+        description={
+          deletingTransaction ? (
+            <div>
+              <p className="font-bold text-foreground">{deletingTransaction.description || deletingTransaction.category}</p>
+              <p className="mt-1">Amount: ${deletingTransaction.amount.toLocaleString()}</p>
+              <p className="mt-1 text-rose-600 dark:text-rose-400">
+                This will permanently delete this transaction and update treasury cash, burn rate, and co-founder split settlements.
+              </p>
+            </div>
+          ) : ""
+        }
+        confirmLabel="Delete Transaction"
+        variant="destructive"
+        onConfirm={handleConfirmDelete}
+        onClose={() => setDeletingTransaction(null)}
+      />
     </div>
   );
 }
