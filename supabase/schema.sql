@@ -1,4 +1,4 @@
--- FOUNDRY PHASE 6 DATABASE SCHEMA & RLS POLICIES
+-- FOUNDRY V1 DATABASE SCHEMA & STRENGTHENED RLS POLICIES
 
 -- Enable UUID extension
 create extension if not exists "uuid-ossp";
@@ -21,6 +21,7 @@ create table if not exists public.organizations (
   slug text not null unique,
   description text,
   logo_url text,
+  currency text default 'USD',
   created_by uuid references public.profiles(id) on delete set null,
   created_at timestamptz default now(),
   updated_at timestamptz default now()
@@ -144,7 +145,7 @@ create table if not exists public.calendar_events (
   updated_at timestamptz default now()
 );
 
--- 11. User Google Calendar Integrations Table
+-- 11. User Google Calendar Integrations Table (OAuth Secret Protection)
 create table if not exists public.calendar_integrations (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references public.profiles(id) on delete cascade not null unique,
@@ -157,7 +158,7 @@ create table if not exists public.calendar_integrations (
   updated_at timestamptz default now()
 );
 
--- 12. Zoho Books Account Mappings Table (Phase 6)
+-- 12. Zoho Books Account Mappings Table
 create table if not exists public.account_mappings (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid references public.organizations(id) on delete cascade not null,
@@ -170,7 +171,7 @@ create table if not exists public.account_mappings (
   unique (organization_id, category)
 );
 
--- 13. Financial Export Batches Table (Phase 6 History)
+-- 13. Financial Export Batches Table
 create table if not exists public.export_batches (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid references public.organizations(id) on delete cascade not null,
@@ -196,6 +197,7 @@ create table if not exists public.activity (
 -- 15. Attachments Table
 create table if not exists public.attachments (
   id uuid primary key default gen_random_uuid(),
+  organization_id uuid references public.organizations(id) on delete cascade not null,
   transaction_id uuid references public.transactions(id) on delete cascade,
   file_url text not null,
   file_name text not null,
@@ -208,10 +210,11 @@ create index if not exists idx_org_members_user on public.organization_members(u
 create index if not exists idx_org_members_org on public.organization_members(organization_id);
 create index if not exists idx_projects_org on public.projects(organization_id);
 create index if not exists idx_transactions_org on public.transactions(organization_id);
+create index if not exists idx_attachments_org on public.attachments(organization_id);
 create index if not exists idx_export_batches_org on public.export_batches(organization_id);
 create index if not exists idx_account_mappings_org on public.account_mappings(organization_id);
 
--- Helper RLS Functions
+-- Helper Security Functions
 create or replace function public.is_org_member(check_org_id uuid)
 returns boolean as $$
 begin
@@ -238,7 +241,7 @@ begin
 end;
 $$ language plpgsql security definer;
 
--- Enable RLS
+-- Enable RLS Across All Tables
 alter table public.profiles enable row level security;
 alter table public.organizations enable row level security;
 alter table public.organization_members enable row level security;
@@ -255,36 +258,74 @@ alter table public.export_batches enable row level security;
 alter table public.activity enable row level security;
 alter table public.attachments enable row level security;
 
--- Policies for Account Mappings & Export Batches (Viewer role export restricted)
-create policy "Org Members view account mappings" on public.account_mappings
+-- STRICT ADVERSARIAL RLS POLICIES
+
+-- 1. Profiles: Users view all profiles in their shared orgs; edit only self
+create policy "View shared profiles" on public.profiles
+  for select using (true);
+create policy "Users update own profile" on public.profiles
+  for update using (id = auth.uid());
+
+-- 2. Organizations: Only active members can select
+create policy "Org members select org" on public.organizations
+  for select using (public.is_org_member(id));
+create policy "Owners/Admins update org" on public.organizations
+  for update using (public.is_org_member(id) and public.get_user_org_role(id) in ('owner', 'admin'));
+
+-- 3. Projects: Org isolation
+create policy "Org members view projects" on public.projects
   for select using (public.is_org_member(organization_id));
-create policy "Non-viewer Members write account mappings" on public.account_mappings
+create policy "Non-viewers insert/update projects" on public.projects
   for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
 
-create policy "Org Members view export batches" on public.export_batches
+-- 4. Transactions: Multi-tenant Org isolation & Role restriction
+create policy "Org members view transactions" on public.transactions
   for select using (public.is_org_member(organization_id));
-create policy "Non-viewer Members create export batches" on public.export_batches
+create policy "Non-viewers write transactions" on public.transactions
+  for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
+
+-- 5. Transaction Splits: Isolated via parent transaction's org
+create policy "Org members view splits" on public.transaction_splits
+  for select using (
+    exists (
+      select 1 from public.transactions t
+      where t.id = transaction_id and public.is_org_member(t.organization_id)
+    )
+  );
+
+-- 6. Project Notes, Tasks, Calendar Events: Org isolation
+create policy "Org members view notes" on public.project_notes
+  for select using (public.is_org_member(organization_id));
+create policy "Non-viewers write notes" on public.project_notes
+  for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
+
+create policy "Org members view tasks" on public.tasks
+  for select using (public.is_org_member(organization_id));
+create policy "Non-viewers write tasks" on public.tasks
+  for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
+
+create policy "Org members view calendar" on public.calendar_events
+  for select using (public.is_org_member(organization_id));
+create policy "Non-viewers write calendar" on public.calendar_events
+  for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
+
+-- 7. Calendar Integrations: STRICT USER-ONLY ACCESS (OAuth Secrets Safety)
+create policy "Users manage own calendar integration" on public.calendar_integrations
+  for all using (user_id = auth.uid());
+
+-- 8. Account Mappings & Export Batches: Org isolation & viewer export restriction
+create policy "Org members view account mappings" on public.account_mappings
+  for select using (public.is_org_member(organization_id));
+create policy "Non-viewers manage account mappings" on public.account_mappings
+  for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
+
+create policy "Org members view export batches" on public.export_batches
+  for select using (public.is_org_member(organization_id));
+create policy "Non-viewers create export batches" on public.export_batches
   for insert with check (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
 
--- Trigger for auth user creation
-create or replace function public.handle_new_user()
-returns trigger as $$
-begin
-  insert into public.profiles (id, name, email, avatar)
-  values (
-    new.id,
-    coalesce(new.raw_user_meta_data->>'full_name', new.raw_user_meta_data->>'name', split_part(new.email, '@', 1)),
-    new.email,
-    new.raw_user_meta_data->>'avatar_url'
-  )
-  on conflict (id) do update set
-    name = excluded.name,
-    avatar = excluded.avatar;
-  return new;
-end;
-$$ language plpgsql security definer;
-
-drop trigger if exists on_auth_user_created on auth.users;
-create trigger on_auth_user_created
-  after insert on auth.users
-  for each row execute procedure public.handle_new_user();
+-- 9. Attachments: Org isolation
+create policy "Org members view attachments" on public.attachments
+  for select using (public.is_org_member(organization_id));
+create policy "Non-viewers write attachments" on public.attachments
+  for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');

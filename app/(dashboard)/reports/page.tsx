@@ -8,7 +8,7 @@ import { exportTransactionsToCSV, exportFounderSettlementsToCSV } from "@/featur
 import { exportTransactionsToExcel } from "@/features/reports/utils/excel-exporter";
 import { exportFinancialPDFReport, exportFounderSettlementsPDF } from "@/features/reports/utils/pdf-exporter";
 import { ExportBatch, FounderSettlementSummary, OrgRole } from "@/types";
-import { BarChart3, Download, FileSpreadsheet, FileText, CheckCircle2, Handshake, Layers, Clock, AlertTriangle, Eye, ShieldAlert } from "lucide-react";
+import { BarChart3, Download, FileSpreadsheet, FileText, CheckCircle2, Handshake, Clock, Eye, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 
 export default function ReportsPage() {
@@ -48,7 +48,7 @@ export default function ReportsPage() {
     exportTransactionsToExcel(transactions, projects, profiles, metrics, settlements, mappings, currentOrg.name);
     MockStore.recordExportBatch("excel", transactions.length, metrics.totalExpense);
     setIsExporting(null);
-    showSuccess("6-Tab Excel workbook exported!");
+    showSuccess("7-Tab Excel workbook exported!");
   };
 
   const handleExportPDF = async () => {
@@ -91,7 +91,7 @@ export default function ReportsPage() {
           <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
             <BarChart3 className="h-5 w-5 text-primary" /> Reports & Financial Exports
           </h2>
-          <p className="text-xs text-muted-foreground">Reconcile Zoho Books, co-founder debt splits & investor statements for {currentOrg.name}</p>
+          <p className="text-xs text-muted-foreground">Export for Zoho Books, co-founder debt splits & investor statements for {currentOrg.name}</p>
         </div>
       </div>
 
@@ -234,7 +234,7 @@ export default function ReportsPage() {
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-foreground">Excel Workbook (.xlsx)</h3>
-                  <p className="text-xs text-muted-foreground">6 multi-tab worksheets</p>
+                  <p className="text-xs text-muted-foreground">7 multi-tab worksheets</p>
                 </div>
               </div>
 
@@ -243,7 +243,7 @@ export default function ReportsPage() {
                 disabled={isViewer || isExporting !== null}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 dark:bg-emerald-500 py-2.5 text-xs font-bold text-white shadow hover:bg-emerald-500 transition-all disabled:opacity-50"
               >
-                <Download className="h-4 w-4" /> Download Excel
+                <Download className="h-4 w-4" /> Download Excel (7 Sheets)
               </button>
             </div>
 

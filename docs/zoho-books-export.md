@@ -5,6 +5,8 @@ Foundry's **Zoho Books Export 2.0** provides an accounting-aware financial CSV e
 
 > [!IMPORTANT]
 > **Key Architecture Rule**: Project management data (Tasks, Notes, and Calendar events) remain strictly inside Foundry. Accounting exports convert Expenses, Income, Founder Funding, and Transfers into accounting-compatible ledger entries enriched with Project Name & ID metadata.
+>
+> **Integration Model**: Current architecture is **Export for Zoho Books** (generating a standard pre-formatted CSV file for manual import into Zoho Books). Direct OAuth API synchronization is reserved for future phases.
 
 ---
 
@@ -49,32 +51,37 @@ Legal & Advisory         → Legal Expense
 Marketing & Ads          → Advertising & Marketing
 ```
 
-### Payment Accounts
-```
-Foundry Method           → Zoho Payment Account
-------------------------------------------------------
-Card                     → Corporate Credit Card
-Wire / Transfer          → Primary Operating Bank
-Stripe                   → Stripe Clearing Account
-```
+---
+
+## 4. Multi-Tab Excel Workbook (7 Worksheets)
+
+The Excel exporter ([`features/reports/utils/excel-exporter.ts`](file:///Users/sivek/Documents/Daily%20Usable%20X/features/reports/utils/excel-exporter.ts)) outputs **exactly 7 worksheets**:
+
+1. `Executive Summary`: High-level metrics, cash balance, and monthly burn rate.
+2. `All Ledger Entries`: Complete transaction log.
+3. `Expenses`: Itemized operating expenses.
+4. `Income & Revenue`: Revenue and SaaS subscriptions.
+5. `Founder Funding`: Founder capital contributions.
+6. `Transfers`: Internal account transfers.
+7. `Founder Settlements`: Monthly pairwise co-founder debt reconciliation matrix.
 
 ---
 
-## 4. Founder Settlements vs. Accounting Exports
+## 5. Testing Import in Zoho Books (Step-by-Step)
+
+To verify the CSV in a test Zoho Books organization:
+1. Log in to [Zoho Books](https://books.zoho.com).
+2. Go to **Purchases $\rightarrow$ Expenses**.
+3. Click the top-right **Configure / Import** menu and choose **Import Expenses**.
+4. Select the downloaded `Foundry_ZohoBooks_DailyUsable_YYYY-MM-DD.csv` file.
+5. Map CSV headers (`Date`, `Expense Account`, `Paid Through`, `Amount`, `Vendor`, `Reference#`, `Project Name`).
+6. Click **Next** and complete the import.
+
+---
+
+## 6. Founder Settlements vs. Accounting Exports
 
 Foundry separates **Internal Co-Founder Debt Reconciliation** from **External Accounting Exports**:
 
 1. **Zoho Books CSV**: Exports total transaction expenses (e.g. AWS $2,400 paid by Alex).
 2. **Founder Settlement Report (CSV / PDF)**: Calculates net pairwise settlements across co-founders (`Sivek receives $4,200`, `Arjun pays $2,100`).
-
----
-
-## 5. Security & Export Batches
-- **Role Policy**: Export actions are allowed for `owner`, `admin`, and `member` roles (`viewer` role is restricted).
-- **Audit Logging**: Every generated export batch is logged with timestamp, record count, total amount, and downloader ID in `export_batches` and the Activity Timeline.
-
----
-
-## 6. Future Integration Roadmap
-- **Phase 6 (Current)**: Zoho-compatible CSV export & account mapping.
-- **Phase 7 (Future)**: Direct Zoho Books OAuth 2.0 integration & API auto-sync.

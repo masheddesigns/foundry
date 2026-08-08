@@ -17,7 +17,7 @@ export function exportTransactionsToExcel(
 
   const workbook = XLSX.utils.book_new();
 
-  // Sheet 1: Executive Financial Summary & Metadata
+  // Sheet 1: Executive Summary
   const summaryRows = [
     { Metric: "Organization Name", Value: orgName },
     { Metric: "Report Generated Date", Value: new Date().toLocaleDateString() },
@@ -31,7 +31,7 @@ export function exportTransactionsToExcel(
   const summarySheet = XLSX.utils.json_to_sheet(summaryRows);
   XLSX.utils.book_append_sheet(workbook, summarySheet, "Executive Summary");
 
-  // Sheet 2: All Ledger Transactions
+  // Sheet 2: All Ledger Entries
   const allTxRows = transactions.map((t) => ({
     "Reference#": getStableReference(t),
     Date: new Date(t.transaction_date).toLocaleDateString(),
@@ -90,7 +90,21 @@ export function exportTransactionsToExcel(
   const fndSheet = XLSX.utils.json_to_sheet(fndRows);
   XLSX.utils.book_append_sheet(workbook, fndSheet, "Founder Funding");
 
-  // Sheet 6: Founder Monthly Settlements
+  // Sheet 6: Transfers (Internal Account Movements)
+  const transfers = transactions.filter((t) => t.type === "transfer");
+  const trnRows = transfers.map((t) => ({
+    "Reference#": getStableReference(t),
+    Date: new Date(t.transaction_date).toLocaleDateString(),
+    Amount: t.amount,
+    Category: t.category,
+    Description: t.description || "",
+    "Transfer Method": t.payment_method,
+    "Initiated By": profileMap.get(t.paid_by) || "Founder",
+  }));
+  const trnSheet = XLSX.utils.json_to_sheet(trnRows);
+  XLSX.utils.book_append_sheet(workbook, trnSheet, "Transfers");
+
+  // Sheet 7: Founder Monthly Settlements
   const setRows = settlements.map((s) => ({
     "Co-Founder": s.profileName,
     "Total Expenses Paid ($)": s.totalPaid,
