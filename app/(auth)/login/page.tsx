@@ -41,7 +41,11 @@ function LoginContent() {
     try {
       const { error } = await signInWithEmailOtp(email.trim(), nextUrl);
       if (error) {
-        setErrorMessage(error.message || "Failed to send verification code.");
+        if (error.message?.includes("API key")) {
+          setErrorMessage("Supabase API key not configured yet. Add NEXT_PUBLIC_SUPABASE_ANON_KEY in Vercel / .env.local.");
+        } else {
+          setErrorMessage(error.message || "Failed to send verification code.");
+        }
       } else {
         setStep("otp");
         setSuccessMessage(`We sent a 6-digit verification code to ${email}`);
