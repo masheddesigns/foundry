@@ -28,6 +28,27 @@ function LoginContent() {
     return () => clearInterval(timer);
   }, [cooldownSeconds]);
 
+  // Check active session on mount & listen to auth state changes (e.g. hash fragment / magic link)
+  useEffect(() => {
+    const { supabase, getCurrentSession } = require("@/lib/supabase-client");
+    
+    // Check initial session
+    getCurrentSession().then((session: any) => {
+      if (session) {
+        router.push(nextUrl);
+      }
+    });
+
+    // Listen to magic link / OAuth auth state change
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event: string, session: any) => {
+      if (event === "SIGNED_IN" && session) {
+        router.push(nextUrl);
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, [nextUrl, router]);
+
   useEffect(() => {
     let pollInterval: NodeJS.Timeout;
     if (step === "otp") {
@@ -37,7 +58,7 @@ function LoginContent() {
         if (session) {
           router.push(nextUrl);
         }
-      }, 2000);
+      }, 1500);
     }
     return () => clearInterval(pollInterval);
   }, [step, nextUrl, router]);
