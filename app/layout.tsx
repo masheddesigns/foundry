@@ -4,7 +4,7 @@ import { Providers } from "@/components/providers";
 
 export const metadata: Metadata = {
   title: "Foundry - Founders Ledger PWA",
-  description: "Fast startup financial tracking, expense splits, and product costs in under 10 seconds.",
+  description: "Fast startup financial tracking, expense splits, tasks, calendar, and product costs in under 10 seconds.",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
@@ -27,8 +27,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
-      <body className="bg-background text-foreground antialiased font-sans">
+    <html lang="en" className="dark" suppressHydrationWarning>
+      <body className="bg-background text-foreground antialiased font-sans" suppressHydrationWarning>
         <Providers>{children}</Providers>
       </body>
     </html>

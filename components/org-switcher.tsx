@@ -13,6 +13,7 @@ export function OrgSwitcher({ onOrgChange }: OrgSwitcherProps) {
   const [orgs, setOrgs] = useState<Organization[]>([]);
   const [selectedOrgId, setSelectedOrgId] = useState<string>("");
   const [isOpen, setIsOpen] = useState<boolean>(false);
+  const [mounted, setMounted] = useState<boolean>(false);
 
   const [isCreateOpen, setIsCreateOpen] = useState<boolean>(false);
   const [isJoinOpen, setIsJoinOpen] = useState<boolean>(false);
@@ -23,6 +24,7 @@ export function OrgSwitcher({ onOrgChange }: OrgSwitcherProps) {
   const [joinSuccess, setJoinSuccess] = useState(false);
 
   useEffect(() => {
+    setMounted(true);
     const list = MockStore.getOrganizations();
     setOrgs(list);
     setSelectedOrgId(MockStore.getSelectedOrgId());
@@ -60,6 +62,12 @@ export function OrgSwitcher({ onOrgChange }: OrgSwitcherProps) {
       setInviteToken("");
     }, 2000);
   };
+
+  if (!mounted) {
+    return (
+      <div className="h-8 w-28 rounded-xl bg-slate-900/80 animate-pulse border border-white/10" />
+    );
+  }
 
   return (
     <div className="relative">
