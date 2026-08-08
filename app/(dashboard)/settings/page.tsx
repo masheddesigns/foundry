@@ -237,6 +237,27 @@ export default function SettingsPage() {
             </form>
           </div>
 
+          {/* Authentication Methods Status */}
+          <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
+            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" /> Authentication Methods
+            </h3>
+            <div className="space-y-2 text-xs">
+              <div className="flex items-center justify-between p-2.5 rounded-xl bg-surface-muted border border-border">
+                <span className="font-semibold text-foreground">Passwordless Email OTP</span>
+                <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">Verified</span>
+              </div>
+              <div className="flex items-center justify-between p-2.5 rounded-xl bg-surface-muted border border-border">
+                <span className="font-semibold text-foreground">Google OAuth 2.0</span>
+                <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">Connected</span>
+              </div>
+              <div className="flex items-center justify-between p-2.5 rounded-xl bg-surface-muted border border-border">
+                <span className="font-semibold text-muted-foreground">Mobile Phone SMS OTP</span>
+                <span className="rounded bg-surface px-2 py-0.5 text-[10px] font-bold text-muted-foreground border border-border">Coming later</span>
+              </div>
+            </div>
+          </div>
+
           <div className="glass-card rounded-2xl p-5 border border-border flex items-center justify-between">
             <div>
               <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
