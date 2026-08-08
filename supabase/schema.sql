@@ -145,7 +145,7 @@ create table if not exists public.calendar_events (
   updated_at timestamptz default now()
 );
 
--- 11. User Google Calendar Integrations Table (OAuth Secret Protection)
+-- 11. User Google Calendar Integrations Table
 create table if not exists public.calendar_integrations (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references public.profiles(id) on delete cascade not null unique,
@@ -258,33 +258,45 @@ alter table public.export_batches enable row level security;
 alter table public.activity enable row level security;
 alter table public.attachments enable row level security;
 
--- STRICT ADVERSARIAL RLS POLICIES
+-- STRICT ADVERSARIAL RLS POLICIES FOR ALL TABLES
 
--- 1. Profiles: Users view all profiles in their shared orgs; edit only self
+-- 1. Profiles
 create policy "View shared profiles" on public.profiles
   for select using (true);
 create policy "Users update own profile" on public.profiles
   for update using (id = auth.uid());
 
--- 2. Organizations: Only active members can select
+-- 2. Organizations
 create policy "Org members select org" on public.organizations
   for select using (public.is_org_member(id));
 create policy "Owners/Admins update org" on public.organizations
   for update using (public.is_org_member(id) and public.get_user_org_role(id) in ('owner', 'admin'));
 
--- 3. Projects: Org isolation
+-- 3. Organization Memberships
+create policy "Org members view members" on public.organization_members
+  for select using (public.is_org_member(organization_id));
+create policy "Owners/Admins manage members" on public.organization_members
+  for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) in ('owner', 'admin'));
+
+-- 4. Organization Invitations
+create policy "Org members view invites" on public.organization_invites
+  for select using (public.is_org_member(organization_id));
+create policy "Owners/Admins manage invites" on public.organization_invites
+  for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) in ('owner', 'admin'));
+
+-- 5. Projects
 create policy "Org members view projects" on public.projects
   for select using (public.is_org_member(organization_id));
 create policy "Non-viewers insert/update projects" on public.projects
   for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
 
--- 4. Transactions: Multi-tenant Org isolation & Role restriction
+-- 6. Transactions
 create policy "Org members view transactions" on public.transactions
   for select using (public.is_org_member(organization_id));
 create policy "Non-viewers write transactions" on public.transactions
   for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
 
--- 5. Transaction Splits: Isolated via parent transaction's org
+-- 7. Transaction Splits
 create policy "Org members view splits" on public.transaction_splits
   for select using (
     exists (
@@ -293,7 +305,7 @@ create policy "Org members view splits" on public.transaction_splits
     )
   );
 
--- 6. Project Notes, Tasks, Calendar Events: Org isolation
+-- 8. Project Notes, Tasks, Calendar Events
 create policy "Org members view notes" on public.project_notes
   for select using (public.is_org_member(organization_id));
 create policy "Non-viewers write notes" on public.project_notes
@@ -309,11 +321,11 @@ create policy "Org members view calendar" on public.calendar_events
 create policy "Non-viewers write calendar" on public.calendar_events
   for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
 
--- 7. Calendar Integrations: STRICT USER-ONLY ACCESS (OAuth Secrets Safety)
+-- 9. Calendar Integrations (OAuth Secrets Safety)
 create policy "Users manage own calendar integration" on public.calendar_integrations
   for all using (user_id = auth.uid());
 
--- 8. Account Mappings & Export Batches: Org isolation & viewer export restriction
+-- 10. Account Mappings & Export Batches
 create policy "Org members view account mappings" on public.account_mappings
   for select using (public.is_org_member(organization_id));
 create policy "Non-viewers manage account mappings" on public.account_mappings
@@ -324,7 +336,13 @@ create policy "Org members view export batches" on public.export_batches
 create policy "Non-viewers create export batches" on public.export_batches
   for insert with check (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
 
--- 9. Attachments: Org isolation
+-- 11. Activity Feed
+create policy "Org members view activity" on public.activity
+  for select using (public.is_org_member(organization_id));
+create policy "Non-viewers write activity" on public.activity
+  for insert with check (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
+
+-- 12. Attachments
 create policy "Org members view attachments" on public.attachments
   for select using (public.is_org_member(organization_id));
 create policy "Non-viewers write attachments" on public.attachments
