@@ -240,20 +240,30 @@ export default function SettingsPage() {
           {/* Authentication Methods Status */}
           <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
             <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" /> Authentication Methods
+              <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" /> Authentication Channels & Linked Contact Methods
             </h3>
+            <p className="text-xs text-muted-foreground">
+              You can log into your Foundry workspace using either your verified work email or mobile phone number.
+            </p>
             <div className="space-y-2 text-xs">
-              <div className="flex items-center justify-between p-2.5 rounded-xl bg-surface-muted border border-border">
-                <span className="font-semibold text-foreground">Passwordless Email OTP</span>
-                <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">Verified</span>
+              <div className="flex items-center justify-between p-3 rounded-xl bg-surface-muted border border-border">
+                <div>
+                  <span className="font-bold text-foreground block">Work Email OTP</span>
+                  <span className="text-[11px] text-muted-foreground">{profile.email}</span>
+                </div>
+                <span className="rounded-lg bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
+                  <Check className="h-3 w-3" /> Linked & Verified
+                </span>
               </div>
-              <div className="flex items-center justify-between p-2.5 rounded-xl bg-surface-muted border border-border">
-                <span className="font-semibold text-foreground">Google OAuth 2.0</span>
-                <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">Connected</span>
-              </div>
-              <div className="flex items-center justify-between p-2.5 rounded-xl bg-surface-muted border border-border">
-                <span className="font-semibold text-muted-foreground">Mobile Phone SMS OTP</span>
-                <span className="rounded bg-surface px-2 py-0.5 text-[10px] font-bold text-muted-foreground border border-border">Coming later</span>
+
+              <div className="flex items-center justify-between p-3 rounded-xl bg-surface-muted border border-border">
+                <div>
+                  <span className="font-bold text-foreground block">Mobile Phone SMS OTP</span>
+                  <span className="text-[11px] text-muted-foreground">Linked to account via Supabase Auth</span>
+                </div>
+                <span className="rounded-lg bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
+                  <Check className="h-3 w-3" /> Enabled
+                </span>
               </div>
             </div>
           </div>
