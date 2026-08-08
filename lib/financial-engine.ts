@@ -1,0 +1,150 @@
+import { Transaction, Project, Profile, DebtOwed, DashboardMetrics, ProductCostSummary } from "@/types";
+
+export class FinancialEngine {
+  /**
+   * Calculate Available Cash: Funding + Income - Expense
+   */
+  static calculateAvailableCash(transactions: Transaction[]): number {
+    let funding = 0;
+    let income = 0;
+    let expense = 0;
+
+    transactions.forEach((t) => {
+      if (t.type === "funding") funding += t.amount;
+      if (t.type === "income") income += t.amount;
+      if (t.type === "expense") expense += t.amount;
+    });
+
+    return funding + income - expense;
+  }
+
+  /**
+   * Calculate overall dashboard metrics
+   */
+  static calculateMetrics(transactions: Transaction[], currentUserId: string = "usr_1"): DashboardMetrics {
+    let totalIncome = 0;
+    let totalExpense = 0;
+    let totalFunding = 0;
+    let pendingSplitTotal = 0;
+
+    transactions.forEach((t) => {
+      if (t.type === "income") totalIncome += t.amount;
+      if (t.type === "expense") totalExpense += t.amount;
+      if (t.type === "funding") totalFunding += t.amount;
+
+      // Pending split calculations for current user
+      if (t.type === "expense" && t.splits && t.splits.length > 0) {
+        if (t.paid_by === currentUserId) {
+          // Others owe current user for their unsettled share
+          t.splits.forEach((s) => {
+            if (s.profile_id !== currentUserId && !s.is_settled) {
+              pendingSplitTotal += s.amount;
+            }
+          });
+        }
+      }
+    });
+
+    const availableCash = totalFunding + totalIncome - totalExpense;
+    const monthlyBurnRate = totalExpense; // V1 monthly expense rate
+
+    return {
+      availableCash,
+      totalIncome,
+      totalExpense,
+      totalFunding,
+      pendingSplitTotal,
+      monthlyBurnRate,
+    };
+  }
+
+  /**
+   * Exact Net Debt Matrix Settlement Calculation ("Who owes whom?")
+   */
+  static calculateDebts(transactions: Transaction[], profiles: Profile[]): DebtOwed[] {
+    const profileMap = new Map(profiles.map((p) => [p.id, p.name]));
+
+    // Matrix: debtorId -> creditorId -> amount
+    const matrix: Record<string, Record<string, number>> = {};
+
+    transactions.forEach((t) => {
+      if (t.type === "expense" && t.paid_by && t.splits && t.splits.length > 0) {
+        const payerId = t.paid_by;
+
+        t.splits.forEach((s) => {
+          if (s.profile_id !== payerId && s.amount > 0 && !s.is_settled) {
+            const debtor = s.profile_id;
+            const creditor = payerId;
+
+            if (!matrix[debtor]) matrix[debtor] = {};
+            matrix[debtor][creditor] = (matrix[debtor][creditor] || 0) + s.amount;
+          }
+        });
+      }
+    });
+
+    // Simplify net balances between pairs of founders
+    const debtList: DebtOwed[] = [];
+    const processedPairs = new Set<string>();
+
+    Object.keys(matrix).forEach((userA) => {
+      Object.keys(matrix[userA]).forEach((userB) => {
+        const pairKey = [userA, userB].sort().join(":");
+        if (processedPairs.has(pairKey)) return;
+        processedPairs.add(pairKey);
+
+        const aOwesB = matrix[userA]?.[userB] || 0;
+        const bOwesA = matrix[userB]?.[userA] || 0;
+        const netDifference = aOwesB - bOwesA;
+
+        if (netDifference > 0) {
+          debtList.push({
+            from_id: userA,
+            from_name: profileMap.get(userA) || "Teammate",
+            to_id: userB,
+            to_name: profileMap.get(userB) || "Teammate",
+            amount: Math.round(netDifference * 100) / 100,
+          });
+        } else if (netDifference < 0) {
+          debtList.push({
+            from_id: userB,
+            from_name: profileMap.get(userB) || "Teammate",
+            to_id: userA,
+            to_name: profileMap.get(userA) || "Teammate",
+            amount: Math.round(Math.abs(netDifference) * 100) / 100,
+          });
+        }
+      });
+    });
+
+    return debtList;
+  }
+
+  /**
+   * Product Cost Breakdown
+   */
+  static calculateProductCosts(transactions: Transaction[], projects: Project[]): ProductCostSummary[] {
+    const projectCostMap = new Map<string, number>();
+    let totalExpenses = 0;
+
+    transactions.forEach((t) => {
+      if (t.type === "expense" && t.project_id) {
+        const current = projectCostMap.get(t.project_id) || 0;
+        projectCostMap.set(t.project_id, current + t.amount);
+        totalExpenses += t.amount;
+      }
+    });
+
+    return projects.map((p) => {
+      const exp = projectCostMap.get(p.id) || 0;
+      return {
+        projectId: p.id,
+        projectName: p.name,
+        emoji: p.emoji,
+        color: p.color,
+        totalExpense: exp,
+        percentage: totalExpenses > 0 ? Math.round((exp / totalExpenses) * 100) : 0,
+      };
+    }).sort((a, b) => b.totalExpense - a.totalExpense);
+  }
+}
