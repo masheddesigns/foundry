@@ -28,6 +28,20 @@ function LoginContent() {
     return () => clearInterval(timer);
   }, [cooldownSeconds]);
 
+  useEffect(() => {
+    let pollInterval: NodeJS.Timeout;
+    if (step === "otp") {
+      pollInterval = setInterval(async () => {
+        const { getCurrentSession } = await import("@/lib/supabase-client");
+        const session = await getCurrentSession();
+        if (session) {
+          router.push(nextUrl);
+        }
+      }, 2000);
+    }
+    return () => clearInterval(pollInterval);
+  }, [step, nextUrl, router]);
+
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !email.includes("@")) {
@@ -48,13 +62,13 @@ function LoginContent() {
         }
       } else {
         setStep("otp");
-        setSuccessMessage(`We sent a 6-digit verification code to ${email}`);
+        setSuccessMessage(`We sent a sign-in link to ${email}. Click the link in your email or enter your code below.`);
         setCooldownSeconds(45);
         setTimeout(() => inputRefs.current[0]?.focus(), 150);
       }
     } catch {
       setStep("otp");
-      setSuccessMessage(`We sent a 6-digit code to ${email} (Dev Mode: enter 123456)`);
+      setSuccessMessage(`We sent a code to ${email} (Dev Mode: enter 123456)`);
       setCooldownSeconds(45);
       setTimeout(() => inputRefs.current[0]?.focus(), 150);
     } finally {
