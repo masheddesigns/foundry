@@ -1,4 +1,4 @@
--- FOUNDRY V1 DATABASE SCHEMA & STRENGTHENED RLS POLICIES
+-- FOUNDRY V1 DATABASE SCHEMA & STRENGTHENED RLS POLICIES (IDEMPOTENT RE-RUNNABLE)
 
 -- Enable UUID extension
 create extension if not exists "uuid-ossp";
@@ -258,92 +258,105 @@ alter table public.export_batches enable row level security;
 alter table public.activity enable row level security;
 alter table public.attachments enable row level security;
 
--- STRICT ADVERSARIAL RLS POLICIES FOR ALL TABLES
+-- STRICT ADVERSARIAL RLS POLICIES (DROP IF EXISTS THEN CREATE)
 
 -- 1. Profiles
-create policy "View shared profiles" on public.profiles
-  for select using (true);
-create policy "Users update own profile" on public.profiles
-  for update using (id = auth.uid());
+drop policy if exists "View shared profiles" on public.profiles;
+create policy "View shared profiles" on public.profiles for select using (true);
+
+drop policy if exists "Users update own profile" on public.profiles;
+create policy "Users update own profile" on public.profiles for update using (id = auth.uid());
 
 -- 2. Organizations
-create policy "Org members select org" on public.organizations
-  for select using (public.is_org_member(id));
-create policy "Owners/Admins update org" on public.organizations
-  for update using (public.is_org_member(id) and public.get_user_org_role(id) in ('owner', 'admin'));
+drop policy if exists "Org members select org" on public.organizations;
+create policy "Org members select org" on public.organizations for select using (public.is_org_member(id));
+
+drop policy if exists "Owners/Admins update org" on public.organizations;
+create policy "Owners/Admins update org" on public.organizations for update using (public.is_org_member(id) and public.get_user_org_role(id) in ('owner', 'admin'));
 
 -- 3. Organization Memberships
-create policy "Org members view members" on public.organization_members
-  for select using (public.is_org_member(organization_id));
-create policy "Owners/Admins manage members" on public.organization_members
-  for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) in ('owner', 'admin'));
+drop policy if exists "Org members view members" on public.organization_members;
+create policy "Org members view members" on public.organization_members for select using (public.is_org_member(organization_id));
+
+drop policy if exists "Owners/Admins manage members" on public.organization_members;
+create policy "Owners/Admins manage members" on public.organization_members for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) in ('owner', 'admin'));
 
 -- 4. Organization Invitations
-create policy "Org members view invites" on public.organization_invites
-  for select using (public.is_org_member(organization_id));
-create policy "Owners/Admins manage invites" on public.organization_invites
-  for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) in ('owner', 'admin'));
+drop policy if exists "Org members view invites" on public.organization_invites;
+create policy "Org members view invites" on public.organization_invites for select using (public.is_org_member(organization_id));
+
+drop policy if exists "Owners/Admins manage invites" on public.organization_invites;
+create policy "Owners/Admins manage invites" on public.organization_invites for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) in ('owner', 'admin'));
 
 -- 5. Projects
-create policy "Org members view projects" on public.projects
-  for select using (public.is_org_member(organization_id));
-create policy "Non-viewers insert/update projects" on public.projects
-  for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
+drop policy if exists "Org members view projects" on public.projects;
+create policy "Org members view projects" on public.projects for select using (public.is_org_member(organization_id));
+
+drop policy if exists "Non-viewers insert/update projects" on public.projects;
+create policy "Non-viewers insert/update projects" on public.projects for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
 
 -- 6. Transactions
-create policy "Org members view transactions" on public.transactions
-  for select using (public.is_org_member(organization_id));
-create policy "Non-viewers write transactions" on public.transactions
-  for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
+drop policy if exists "Org members view transactions" on public.transactions;
+create policy "Org members view transactions" on public.transactions for select using (public.is_org_member(organization_id));
+
+drop policy if exists "Non-viewers write transactions" on public.transactions;
+create policy "Non-viewers write transactions" on public.transactions for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
 
 -- 7. Transaction Splits
-create policy "Org members view splits" on public.transaction_splits
-  for select using (
-    exists (
-      select 1 from public.transactions t
-      where t.id = transaction_id and public.is_org_member(t.organization_id)
-    )
-  );
+drop policy if exists "Org members view splits" on public.transaction_splits;
+create policy "Org members view splits" on public.transaction_splits for select using (
+  exists (
+    select 1 from public.transactions t
+    where t.id = transaction_id and public.is_org_member(t.organization_id)
+  )
+);
 
 -- 8. Project Notes, Tasks, Calendar Events
-create policy "Org members view notes" on public.project_notes
-  for select using (public.is_org_member(organization_id));
-create policy "Non-viewers write notes" on public.project_notes
-  for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
+drop policy if exists "Org members view notes" on public.project_notes;
+create policy "Org members view notes" on public.project_notes for select using (public.is_org_member(organization_id));
 
-create policy "Org members view tasks" on public.tasks
-  for select using (public.is_org_member(organization_id));
-create policy "Non-viewers write tasks" on public.tasks
-  for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
+drop policy if exists "Non-viewers write notes" on public.project_notes;
+create policy "Non-viewers write notes" on public.project_notes for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
 
-create policy "Org members view calendar" on public.calendar_events
-  for select using (public.is_org_member(organization_id));
-create policy "Non-viewers write calendar" on public.calendar_events
-  for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
+drop policy if exists "Org members view tasks" on public.tasks;
+create policy "Org members view tasks" on public.tasks for select using (public.is_org_member(organization_id));
+
+drop policy if exists "Non-viewers write tasks" on public.tasks;
+create policy "Non-viewers write tasks" on public.tasks for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
+
+drop policy if exists "Org members view calendar" on public.calendar_events;
+create policy "Org members view calendar" on public.calendar_events for select using (public.is_org_member(organization_id));
+
+drop policy if exists "Non-viewers write calendar" on public.calendar_events;
+create policy "Non-viewers write calendar" on public.calendar_events for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
 
 -- 9. Calendar Integrations (OAuth Secrets Safety)
-create policy "Users manage own calendar integration" on public.calendar_integrations
-  for all using (user_id = auth.uid());
+drop policy if exists "Users manage own calendar integration" on public.calendar_integrations;
+create policy "Users manage own calendar integration" on public.calendar_integrations for all using (user_id = auth.uid());
 
 -- 10. Account Mappings & Export Batches
-create policy "Org members view account mappings" on public.account_mappings
-  for select using (public.is_org_member(organization_id));
-create policy "Non-viewers manage account mappings" on public.account_mappings
-  for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
+drop policy if exists "Org members view account mappings" on public.account_mappings;
+create policy "Org members view account mappings" on public.account_mappings for select using (public.is_org_member(organization_id));
 
-create policy "Org members view export batches" on public.export_batches
-  for select using (public.is_org_member(organization_id));
-create policy "Non-viewers create export batches" on public.export_batches
-  for insert with check (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
+drop policy if exists "Non-viewers manage account mappings" on public.account_mappings;
+create policy "Non-viewers manage account mappings" on public.account_mappings for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
+
+drop policy if exists "Org members view export batches" on public.export_batches;
+create policy "Org members view export batches" on public.export_batches for select using (public.is_org_member(organization_id));
+
+drop policy if exists "Non-viewers create export batches" on public.export_batches;
+create policy "Non-viewers create export batches" on public.export_batches for insert with check (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
 
 -- 11. Activity Feed
-create policy "Org members view activity" on public.activity
-  for select using (public.is_org_member(organization_id));
-create policy "Non-viewers write activity" on public.activity
-  for insert with check (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
+drop policy if exists "Org members view activity" on public.activity;
+create policy "Org members view activity" on public.activity for select using (public.is_org_member(organization_id));
+
+drop policy if exists "Non-viewers write activity" on public.activity;
+create policy "Non-viewers write activity" on public.activity for insert with check (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
 
 -- 12. Attachments
-create policy "Org members view attachments" on public.attachments
-  for select using (public.is_org_member(organization_id));
-create policy "Non-viewers write attachments" on public.attachments
-  for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
+drop policy if exists "Org members view attachments" on public.attachments;
+create policy "Org members view attachments" on public.attachments for select using (public.is_org_member(organization_id));
+
+drop policy if exists "Non-viewers write attachments" on public.attachments;
+create policy "Non-viewers write attachments" on public.attachments for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
