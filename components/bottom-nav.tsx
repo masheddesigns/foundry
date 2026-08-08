@@ -24,7 +24,7 @@ export function BottomNav({ onOpenQuickAdd }: BottomNavProps) {
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-40 pb-safe" suppressHydrationWarning>
       <div className="mx-auto max-w-lg px-3 pb-3" suppressHydrationWarning>
-        <div className="glass-card flex items-center justify-around rounded-2xl py-1.5 shadow-2xl border border-white/10 backdrop-blur-xl" suppressHydrationWarning>
+        <div className="glass-dock flex items-center justify-around rounded-2xl py-1.5 shadow-2xl border" suppressHydrationWarning>
           {items.map((item) => {
             const Icon = item.icon;
             if (item.isAction) {
@@ -49,11 +49,11 @@ export function BottomNav({ onOpenQuickAdd }: BottomNavProps) {
                 className={cn(
                   "flex flex-col items-center gap-0.5 py-1 px-2 text-[10px] font-medium transition-colors",
                   isActive
-                    ? "text-blue-400 font-semibold"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "text-primary font-semibold"
+                    : "text-muted-foreground hover:text-foreground"
                 )}
               >
-                <Icon className={cn("h-4.5 w-4.5", isActive ? "text-blue-400" : "text-slate-400")} />
+                <Icon className={cn("h-4.5 w-4.5", isActive ? "text-primary" : "text-muted-foreground")} />
                 <span>{item.label}</span>
               </Link>
             );
