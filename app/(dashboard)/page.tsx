@@ -30,7 +30,7 @@ export default function DashboardPage() {
             <span className="text-[11px] font-semibold uppercase tracking-wider">Available Cash</span>
             <DollarSign className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
           </div>
-          <div className="mt-2 text-xl font-extrabold text-foreground font-numeric">
+          <div suppressHydrationWarning className="mt-2 text-xl font-extrabold text-foreground font-numeric">
             {formatCurrency(metrics.availableCash)}
           </div>
           <div className="mt-1 text-[10px] text-muted-foreground font-medium">
@@ -44,7 +44,7 @@ export default function DashboardPage() {
             <span className="text-[11px] font-semibold uppercase tracking-wider">Monthly Burn</span>
             <TrendingDown className="h-4 w-4 text-rose-600 dark:text-rose-400" />
           </div>
-          <div className="mt-2 text-xl font-extrabold text-rose-600 dark:text-rose-400 font-numeric">
+          <div suppressHydrationWarning className="mt-2 text-xl font-extrabold text-rose-600 dark:text-rose-400 font-numeric">
             {formatCurrency(metrics.monthlyBurnRate)}
           </div>
           <div className="mt-1 text-[10px] text-muted-foreground font-medium">
@@ -58,7 +58,7 @@ export default function DashboardPage() {
             <span className="text-[11px] font-semibold uppercase tracking-wider">Total Income</span>
             <ArrowUpRight className="h-4 w-4 text-blue-600 dark:text-blue-400" />
           </div>
-          <div className="mt-2 text-xl font-extrabold text-blue-600 dark:text-blue-400 font-numeric">
+          <div suppressHydrationWarning className="mt-2 text-xl font-extrabold text-blue-600 dark:text-blue-400 font-numeric">
             {formatCurrency(metrics.totalIncome)}
           </div>
           <div className="mt-1 text-[10px] text-muted-foreground font-medium">
