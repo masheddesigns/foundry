@@ -1,7 +1,16 @@
 import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
 
 export async function POST(request: Request) {
   try {
+    const supabase = await createClient();
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+    // SERVER-SIDE SECURITY GUARD: Require authenticated user session
+    if (authError || !user) {
+      return NextResponse.json({ error: "Unauthorized access" }, { status: 401 });
+    }
+
     const body = await request.json();
     const { action, eventData } = body;
 
@@ -10,7 +19,6 @@ export async function POST(request: Request) {
     const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 
     if (action === "sync_event") {
-      // Simulate Google Calendar API Event Creation via https://www.googleapis.com/calendar/v3/calendars/primary/events
       const googleEventId = `g_evt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
       return NextResponse.json({
