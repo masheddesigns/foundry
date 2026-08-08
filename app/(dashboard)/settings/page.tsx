@@ -80,7 +80,7 @@ export default function SettingsPage() {
             <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
               <Settings className="h-5 w-5 text-primary" /> Founder Profile & Workspace Settings
             </h2>
-            <p className="text-xs text-muted-foreground">Manage your identity, theme, Zoho account mappings & {currentOrg ? currentOrg.name : "Organization"} team</p>
+            <p className="text-xs text-muted-foreground" suppressHydrationWarning>Manage your identity, theme, Zoho account mappings & {currentOrg ? currentOrg.name : "Organization"} team</p>
           </div>
         </div>
       </div>
