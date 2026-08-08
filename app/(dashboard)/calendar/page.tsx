@@ -1,0 +1,194 @@
+"use client";
+
+import { useState } from "react";
+import { MockStore } from "@/lib/mock-store";
+import { EventDrawer } from "@/features/calendar/components/event-drawer";
+import { CalendarEvent, CalendarViewMode, Project } from "@/types";
+import { formatDate } from "@/lib/utils";
+import { Calendar, Plus, Trash2, Clock, CheckCircle2, AlertTriangle, Layers, CalendarDays, ListFilter } from "lucide-react";
+
+export default function CalendarPage() {
+  const [viewMode, setViewMode] = useState<CalendarViewMode>("agenda");
+  const [isEventOpen, setIsEventOpen] = useState(false);
+
+  const events: CalendarEvent[] = MockStore.getCalendarEvents();
+  const projects: Project[] = MockStore.getProjects();
+  const projectMap = new Map(projects.map((p) => [p.id, p]));
+
+  const handleDeleteEvent = (id: string) => {
+    MockStore.deleteCalendarEvent(id);
+    window.location.reload();
+  };
+
+  const renderSyncBadge = (status: string) => {
+    switch (status) {
+      case "synced":
+        return (
+          <span className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-400 border border-emerald-500/20">
+            <CheckCircle2 className="h-3 w-3" /> Synced to Google
+          </span>
+        );
+      case "pending_sync":
+        return (
+          <span className="flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-400 border border-amber-500/20">
+            <Clock className="h-3 w-3 animate-spin" /> Pending Sync
+          </span>
+        );
+      default:
+        return (
+          <span className="flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-400 border border-white/10">
+            Foundry Only
+          </span>
+        );
+    }
+  };
+
+  return (
+    <div className="space-y-5 animate-fade-in pb-12">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-xl font-bold text-white flex items-center gap-2">
+            <Calendar className="h-5 w-5 text-blue-400" /> Venture Calendar & Schedule
+          </h2>
+          <p className="text-xs text-slate-400">One-way sync (Foundry → Google Calendar)</p>
+        </div>
+
+        <button
+          onClick={() => setIsEventOpen(true)}
+          className="flex items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white shadow-md shadow-blue-500/20 hover:bg-blue-500 transition-all"
+        >
+          <Plus className="h-4 w-4" /> Add Event
+        </button>
+      </div>
+
+      {/* View Mode Toggles */}
+      <div className="flex items-center gap-1.5 rounded-2xl bg-slate-900/90 p-1 border border-white/10 w-fit">
+        {[
+          { id: "agenda", label: "Agenda / List", icon: ListFilter },
+          { id: "week", label: "Week View", icon: CalendarDays },
+          { id: "month", label: "Month View", icon: Calendar },
+        ].map((mode) => {
+          const Icon = mode.icon;
+          return (
+            <button
+              key={mode.id}
+              onClick={() => setViewMode(mode.id as CalendarViewMode)}
+              className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
+                viewMode === mode.id
+                  ? "bg-blue-600 text-white shadow-md shadow-blue-500/20"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span>{mode.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Agenda / List View */}
+      {viewMode === "agenda" && (
+        <div className="glass-card rounded-2xl p-5 border border-white/10 space-y-4">
+          <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+            Upcoming Venture Schedule
+          </div>
+
+          {events.length === 0 ? (
+            <div className="py-8 text-center text-xs text-slate-400">
+              No calendar events scheduled yet.
+            </div>
+          ) : (
+            <div className="divide-y divide-white/5">
+              {events.map((evt) => {
+                const project = evt.project_id ? projectMap.get(evt.project_id) : null;
+                const startDate = new Date(evt.start_at);
+
+                return (
+                  <div key={evt.id} className="py-3.5 flex items-start justify-between">
+                    <div className="flex items-start gap-3">
+                      <div className="flex flex-col items-center justify-center rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-center min-w-[54px]">
+                        <span className="text-[10px] uppercase font-bold text-blue-400">
+                          {startDate.toLocaleString("default", { month: "short" })}
+                        </span>
+                        <span className="text-base font-extrabold text-white">
+                          {startDate.getDate()}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="text-sm font-bold text-white flex items-center gap-2">
+                          {evt.title}
+                          {renderSyncBadge(evt.sync_status)}
+                        </div>
+
+                        {evt.description && (
+                          <p className="text-xs text-slate-300">{evt.description}</p>
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                          {project && (
+                            <span className="flex items-center gap-1 text-slate-300 font-medium">
+                              {project.emoji} {project.name}
+                            </span>
+                          )}
+                          <span>•</span>
+                          <span>
+                            {startDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={() => handleDeleteEvent(evt.id)}
+                      className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-500/10 hover:text-rose-400 transition-colors"
+                      title="Delete event"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Week / Month Grid Visual Placeholders */}
+      {(viewMode === "week" || viewMode === "month") && (
+        <div className="glass-card rounded-2xl p-5 border border-white/10 space-y-4 text-center">
+          <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+            {viewMode === "week" ? "Current Week Schedule" : "Month Matrix"}
+          </div>
+          <div className="grid grid-cols-7 gap-1 py-4">
+            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
+              <div key={day} className="text-[11px] font-bold text-slate-400 py-1 border-b border-white/5">
+                {day}
+              </div>
+            ))}
+            {Array.from({ length: 31 }).map((_, i) => (
+              <div
+                key={i}
+                className="h-14 rounded-xl bg-slate-900/40 p-1 border border-white/5 text-[10px] text-slate-500 flex flex-col justify-between"
+              >
+                <span>{i + 1}</span>
+                {i === 10 || i === 12 ? (
+                  <span className="rounded bg-blue-500/20 px-1 py-0.5 text-[9px] font-semibold text-blue-300 truncate">
+                    Foundry Event
+                  </span>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <EventDrawer
+        isOpen={isEventOpen}
+        onClose={() => setIsEventOpen(false)}
+        onSaved={() => window.location.reload()}
+      />
+    </div>
+  );
+}

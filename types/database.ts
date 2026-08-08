@@ -3,6 +3,8 @@ export type SyncState = "synced" | "pending_sync" | "offline" | "sync_failed";
 export type OrgRole = "owner" | "admin" | "member" | "viewer";
 export type TaskStatus = "todo" | "in_progress" | "done";
 export type TaskPriority = "low" | "medium" | "high" | "urgent";
+export type CalendarSyncStatus = "synced" | "pending_sync" | "not_synced" | "sync_error";
+export type CalendarViewMode = "month" | "week" | "agenda";
 
 export interface Profile {
   id: string;
@@ -121,6 +123,37 @@ export interface Task {
   created_at: string;
   updated_at?: string;
   subtasks?: Task[];
+}
+
+export interface CalendarEvent {
+  id: string;
+  organization_id: string;
+  project_id?: string | null;
+  task_id?: string | null;
+  created_by: string;
+  title: string;
+  description?: string | null;
+  start_at: string;
+  end_at: string;
+  timezone?: string;
+  location?: string | null;
+  google_calendar_id?: string | null;
+  google_event_id?: string | null;
+  sync_status: CalendarSyncStatus;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface CalendarIntegration {
+  id: string;
+  user_id: string;
+  provider: "google";
+  access_token?: string | null;
+  refresh_token?: string | null;
+  expires_at?: string | null;
+  is_connected: boolean;
+  created_at: string;
+  updated_at?: string;
 }
 
 export interface ActivityItem {

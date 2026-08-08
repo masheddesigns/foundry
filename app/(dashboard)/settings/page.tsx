@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { MockStore } from "@/lib/mock-store";
-import { Profile, OrganizationMember, OrgRole } from "@/types";
-import { Settings, ShieldCheck, Mail, UserPlus, Download, CheckCircle2, Building2, Shield, Trash2 } from "lucide-react";
+import { OrganizationMember, OrgRole, CalendarIntegration } from "@/types";
+import { Settings, ShieldCheck, Mail, UserPlus, Download, CheckCircle2, Calendar, Link2, Unlink } from "lucide-react";
 import Image from "next/image";
 
 export default function SettingsPage() {
@@ -12,9 +12,17 @@ export default function SettingsPage() {
   const currentOrg = orgs.find((o) => o.id === currentOrgId) || orgs[0];
 
   const [members, setMembers] = useState<OrganizationMember[]>(() => MockStore.getOrgMembers(currentOrgId));
+  const [integration, setIntegration] = useState<CalendarIntegration>(() => MockStore.getCalendarIntegration("usr_1"));
+
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<OrgRole>("member");
   const [invited, setInvited] = useState(false);
+
+  const handleToggleGoogleCalendar = () => {
+    const nextState = !integration.is_connected;
+    const updated = MockStore.setCalendarIntegration("usr_1", nextState);
+    setIntegration(updated);
+  };
 
   const handleRoleChange = (memberId: string, role: OrgRole) => {
     MockStore.updateMemberRole(memberId, role);
@@ -36,9 +44,9 @@ export default function SettingsPage() {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold text-white flex items-center gap-2">
-            <Settings className="h-5 w-5 text-blue-400" /> Settings & Organization Workspace
+            <Settings className="h-5 w-5 text-blue-400" /> Settings & Workspace Management
           </h2>
-          <p className="text-xs text-slate-400">Manage {currentOrg ? currentOrg.name : "Organization"} members, roles, security & PWA</p>
+          <p className="text-xs text-slate-400">Manage {currentOrg ? currentOrg.name : "Organization"} members, integrations & PWA</p>
         </div>
       </div>
 
@@ -69,6 +77,48 @@ export default function SettingsPage() {
         </div>
       </div>
 
+      {/* Google Calendar Integration Card (Phase 4) */}
+      <div className="glass-card rounded-2xl p-5 border border-blue-500/20 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/20">
+              <Calendar className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
+                Google Calendar Integration
+              </h3>
+              <p className="text-xs text-slate-400">One-way sync (Foundry events → Google Calendar)</p>
+            </div>
+          </div>
+
+          <button
+            onClick={handleToggleGoogleCalendar}
+            className={`flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-all ${
+              integration.is_connected
+                ? "bg-rose-500/10 text-rose-400 border border-rose-500/20 hover:bg-rose-500/20"
+                : "bg-blue-600 text-white shadow-md shadow-blue-500/20 hover:bg-blue-500"
+            }`}
+          >
+            {integration.is_connected ? (
+              <>
+                <Unlink className="h-3.5 w-3.5" /> Disconnect
+              </>
+            ) : (
+              <>
+                <Link2 className="h-3.5 w-3.5" /> Connect Google Calendar
+              </>
+            )}
+          </button>
+        </div>
+
+        {integration.is_connected && (
+          <div className="rounded-xl bg-emerald-500/10 p-2.5 text-xs font-semibold text-emerald-400 border border-emerald-500/20 flex items-center gap-2">
+            <CheckCircle2 className="h-3.5 w-3.5" /> Connected! Foundry calendar events will automatically push to your primary Google Calendar.
+          </div>
+        )}
+      </div>
+
       {/* Member Management & Roles */}
       <div className="glass-card rounded-2xl p-5 border border-white/10 space-y-4">
         <div className="flex items-center justify-between">
@@ -80,7 +130,6 @@ export default function SettingsPage() {
           </span>
         </div>
 
-        {/* Invite Form */}
         <form onSubmit={handleInvite} className="flex flex-col sm:flex-row gap-2">
           <div className="relative flex-1">
             <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />

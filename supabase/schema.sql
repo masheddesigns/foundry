@@ -1,4 +1,4 @@
--- FOUNDRY PHASE 3 MULTI-TENANT DATABASE SCHEMA & RLS SECURITY POLICIES
+-- FOUNDRY PHASE 4 DATABASE SCHEMA & RLS POLICIES
 
 -- Enable UUID extension
 create extension if not exists "uuid-ossp";
@@ -106,7 +106,7 @@ create table if not exists public.project_notes (
   updated_at timestamptz default now()
 );
 
--- 9. Project Tasks Table (Nested 2-level via parent_task_id)
+-- 9. Project Tasks Table
 create table if not exists public.tasks (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid references public.organizations(id) on delete cascade not null,
@@ -124,19 +124,52 @@ create table if not exists public.tasks (
   updated_at timestamptz default now()
 );
 
--- 10. Activity Feed Table
+-- 10. Calendar Events Table (Phase 4)
+create table if not exists public.calendar_events (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid references public.organizations(id) on delete cascade not null,
+  project_id uuid references public.projects(id) on delete cascade,
+  task_id uuid references public.tasks(id) on delete cascade,
+  created_by uuid references public.profiles(id) on delete set null not null,
+  title text not null,
+  description text,
+  start_at timestamptz not null,
+  end_at timestamptz not null,
+  timezone text default 'UTC',
+  location text,
+  google_calendar_id text,
+  google_event_id text,
+  sync_status text default 'not_synced' check (sync_status in ('synced', 'pending_sync', 'not_synced', 'sync_error')),
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+-- 11. User Google Calendar Integrations Table (User-Level OAuth)
+create table if not exists public.calendar_integrations (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references public.profiles(id) on delete cascade not null unique,
+  provider text not null default 'google',
+  access_token text,
+  refresh_token text,
+  expires_at timestamptz,
+  is_connected boolean default false,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+-- 12. Activity Feed Table
 create table if not exists public.activity (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid references public.organizations(id) on delete cascade not null,
   project_id uuid references public.projects(id) on delete set null,
   actor_id uuid references public.profiles(id) on delete cascade not null,
-  type text not null, -- e.g., 'transaction_created', 'task_completed', 'note_added'
+  type text not null,
   description text not null,
   metadata jsonb default '{}'::jsonb,
   created_at timestamptz default now()
 );
 
--- 11. Attachments Table
+-- 13. Attachments Table
 create table if not exists public.attachments (
   id uuid primary key default gen_random_uuid(),
   transaction_id uuid references public.transactions(id) on delete cascade,
@@ -146,17 +179,15 @@ create table if not exists public.attachments (
   created_at timestamptz default now()
 );
 
--- High Performance Indexing
+-- Indexing for Performance
 create index if not exists idx_org_members_user on public.organization_members(user_id);
 create index if not exists idx_org_members_org on public.organization_members(organization_id);
 create index if not exists idx_projects_org on public.projects(organization_id);
 create index if not exists idx_transactions_org on public.transactions(organization_id);
-create index if not exists idx_transactions_project on public.transactions(project_id);
-create index if not exists idx_tasks_org_project on public.tasks(organization_id, project_id);
-create index if not exists idx_notes_org_project on public.project_notes(organization_id, project_id);
-create index if not exists idx_activity_org on public.activity(organization_id);
+create index if not exists idx_calendar_events_org on public.calendar_events(organization_id);
+create index if not exists idx_calendar_events_start on public.calendar_events(start_at desc);
 
--- RLS Helper Security Functions
+-- Helper RLS Functions
 create or replace function public.is_org_member(check_org_id uuid)
 returns boolean as $$
 begin
@@ -183,7 +214,7 @@ begin
 end;
 $$ language plpgsql security definer;
 
--- Enable Row Level Security (RLS) across all tenant tables
+-- Enable RLS
 alter table public.profiles enable row level security;
 alter table public.organizations enable row level security;
 alter table public.organization_members enable row level security;
@@ -193,10 +224,21 @@ alter table public.transactions enable row level security;
 alter table public.transaction_splits enable row level security;
 alter table public.project_notes enable row level security;
 alter table public.tasks enable row level security;
+alter table public.calendar_events enable row level security;
+alter table public.calendar_integrations enable row level security;
 alter table public.activity enable row level security;
 alter table public.attachments enable row level security;
 
--- Strict Multi-Tenant RLS Policies
+-- Policies for Calendar Events & Integrations
+create policy "Org Members view calendar events" on public.calendar_events
+  for select using (public.is_org_member(organization_id));
+create policy "Non-viewer Members write calendar events" on public.calendar_events
+  for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
+
+create policy "Users manage self calendar integrations" on public.calendar_integrations
+  for all using (auth.uid() = user_id);
+
+-- Other RLS Policies
 create policy "Read public profiles" on public.profiles for select using (true);
 create policy "Update self profile" on public.profiles for update using (auth.uid() = id);
 
@@ -261,7 +303,7 @@ create policy "Org Members view activity" on public.activity
 create policy "Members insert activity" on public.activity
   for insert with check (public.is_org_member(organization_id));
 
--- Trigger to auto-create profile on Supabase Auth Sign Up
+-- Trigger for auth user creation
 create or replace function public.handle_new_user()
 returns trigger as $$
 begin

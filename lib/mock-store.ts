@@ -8,6 +8,8 @@ import {
   ProjectNote,
   Task,
   ActivityItem,
+  CalendarEvent,
+  CalendarIntegration,
   DebtOwed,
   DashboardMetrics,
   ProductCostSummary,
@@ -133,199 +135,47 @@ const INITIAL_PROJECTS: Project[] = [
   },
 ];
 
-const INITIAL_TRANSACTIONS: Transaction[] = [
+const INITIAL_EVENTS: CalendarEvent[] = [
   {
-    id: "tx_1",
+    id: "evt_1",
     organization_id: "org_1",
-    type: "funding",
     project_id: "proj_1",
-    amount: 50000,
-    currency: "USD",
-    category: "Angel Investment",
-    description: "Pre-seed funding check from Tech Ventures",
-    paid_by: "usr_1",
-    splits: [],
-    payment_method: "wire",
-    sync_state: "synced",
-    transaction_date: new Date(Date.now() - 86400000 * 5).toISOString(),
+    task_id: "task_1",
     created_by: "usr_1",
-    created_at: new Date(Date.now() - 86400000 * 5).toISOString(),
+    title: "Finish DailyUsable V1 Landing Page",
+    description: "Finalize mobile responsive hero section and quick add sheet.",
+    start_at: new Date(Date.now() + 86400000 * 2).toISOString(),
+    end_at: new Date(Date.now() + 86400000 * 2 + 3600000 * 2).toISOString(),
+    timezone: "UTC",
+    google_event_id: "g_evt_101",
+    sync_status: "synced",
+    created_at: new Date().toISOString(),
   },
   {
-    id: "tx_2",
+    id: "evt_2",
     organization_id: "org_1",
-    type: "expense",
-    project_id: "proj_1",
-    amount: 2400,
-    currency: "USD",
-    category: "Cloud Infrastructure",
-    description: "Vercel Enterprise & AWS Annual Server Billing",
-    paid_by: "usr_1",
-    splits: [
-      { id: "s_1", transaction_id: "tx_2", profile_id: "usr_1", amount: 1200, is_settled: true },
-      { id: "s_2", transaction_id: "tx_2", profile_id: "usr_2", amount: 1200, is_settled: false },
-    ],
-    payment_method: "card",
-    receipt: "https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=600&auto=format&fit=crop&q=80",
-    sync_state: "synced",
-    transaction_date: new Date(Date.now() - 86400000 * 3).toISOString(),
-    created_by: "usr_1",
-    created_at: new Date(Date.now() - 86400000 * 3).toISOString(),
-  },
-  {
-    id: "tx_3",
-    organization_id: "org_2",
-    type: "expense",
-    project_id: "proj_4",
-    amount: 850,
-    currency: "USD",
-    category: "Software Subscriptions",
-    description: "Figma Teams & Cursor AI annual licenses",
-    paid_by: "usr_2",
-    splits: [
-      { id: "s_3", transaction_id: "tx_3", profile_id: "usr_1", amount: 425, is_settled: false },
-      { id: "s_4", transaction_id: "tx_3", profile_id: "usr_2", amount: 425, is_settled: true },
-    ],
-    payment_method: "card",
-    sync_state: "synced",
-    transaction_date: new Date(Date.now() - 86400000 * 2).toISOString(),
+    project_id: "proj_2",
+    task_id: "task_2",
     created_by: "usr_2",
-    created_at: new Date(Date.now() - 86400000 * 2).toISOString(),
-  },
-  {
-    id: "tx_4",
-    organization_id: "org_1",
-    type: "income",
-    project_id: "proj_2",
-    amount: 3200,
-    currency: "USD",
-    category: "SaaS Subscriptions",
-    description: "Stripe Monthly Payout for SpendX Pro Subscribers",
-    paid_by: "usr_1",
-    splits: [],
-    payment_method: "stripe",
-    sync_state: "synced",
-    transaction_date: new Date(Date.now() - 86400000 * 1).toISOString(),
-    created_by: "usr_1",
-    created_at: new Date(Date.now() - 86400000 * 1).toISOString(),
-  },
-];
-
-const INITIAL_NOTES: ProjectNote[] = [
-  {
-    id: "note_1",
-    organization_id: "org_1",
-    project_id: "proj_1",
-    author_id: "usr_1",
-    author_name: "Alex Founder",
-    title: "V1 Launch Priorities & Roadmap",
-    content: "Keep core loop rock-solid: Add money → record expense → split → see balance → export → reconcile. No heavy Jira/Notion bloat.",
-    created_at: new Date(Date.now() - 86400000 * 2).toISOString(),
-  },
-  {
-    id: "note_2",
-    organization_id: "org_1",
-    project_id: "proj_1",
-    author_id: "usr_2",
-    author_name: "Sam Partner",
-    title: "Zoho Books Expense Sync Spec",
-    content: "Export format requires Date, Expense Account, Paid Through, Amount, Description, Reference#, and Project Name.",
-    created_at: new Date(Date.now() - 86400000 * 1).toISOString(),
-  },
-];
-
-const INITIAL_TASKS: Task[] = [
-  {
-    id: "task_1",
-    organization_id: "org_1",
-    project_id: "proj_1",
-    parent_task_id: null,
-    title: "Launch Foundry V1 Workspace",
-    description: "Verify PWA installability, dark mode, and multi-tenant org switcher.",
-    status: "in_progress",
-    priority: "high",
-    assignee_id: "usr_1",
-    assignee_name: "Alex Founder",
-    created_by: "usr_1",
-    due_date: new Date(Date.now() + 86400000 * 3).toISOString(),
+    title: "Submit App Store & Zoho Export Review",
+    description: "Verify Zoho Books CSV headers and accounting reconciliation.",
+    start_at: new Date(Date.now() + 86400000 * 3).toISOString(),
+    end_at: new Date(Date.now() + 86400000 * 3 + 3600000).toISOString(),
+    timezone: "UTC",
+    sync_status: "pending_sync",
     created_at: new Date().toISOString(),
-    subtasks: [
-      {
-        id: "task_1_1",
-        organization_id: "org_1",
-        project_id: "proj_1",
-        parent_task_id: "task_1",
-        title: "Test multi-tenant RLS isolation",
-        status: "done",
-        priority: "urgent",
-        assignee_id: "usr_1",
-        assignee_name: "Alex Founder",
-        created_by: "usr_1",
-        completed_at: new Date().toISOString(),
-        created_at: new Date().toISOString(),
-      },
-      {
-        id: "task_1_2",
-        organization_id: "org_1",
-        project_id: "proj_1",
-        parent_task_id: "task_1",
-        title: "Test mobile drawer navigation & quick add",
-        status: "todo",
-        priority: "medium",
-        assignee_id: "usr_2",
-        assignee_name: "Sam Partner",
-        created_by: "usr_1",
-        created_at: new Date().toISOString(),
-      },
-    ],
   },
   {
-    id: "task_2",
+    id: "evt_3",
     organization_id: "org_1",
-    project_id: "proj_2",
-    parent_task_id: null,
-    title: "Configure Zoho Books CSV Export",
-    description: "Validate header fields for instant accounting import.",
-    status: "done",
-    priority: "urgent",
-    assignee_id: "usr_2",
-    assignee_name: "Sam Partner",
+    project_id: "proj_1",
     created_by: "usr_1",
-    completed_at: new Date().toISOString(),
-    created_at: new Date().toISOString(),
-    subtasks: [],
-  },
-];
-
-const INITIAL_ACTIVITY: ActivityItem[] = [
-  {
-    id: "act_1",
-    organization_id: "org_1",
-    project_id: "proj_1",
-    actor_id: "usr_1",
-    actor_name: "Alex Founder",
-    type: "transaction_created",
-    description: "added expense AWS & Vercel ($2,400)",
-    created_at: new Date(Date.now() - 86400000 * 3).toISOString(),
-  },
-  {
-    id: "act_2",
-    organization_id: "org_1",
-    project_id: "proj_1",
-    actor_id: "usr_2",
-    actor_name: "Sam Partner",
-    type: "note_added",
-    description: "added note: 'Zoho Books Expense Sync Spec'",
-    created_at: new Date(Date.now() - 86400000 * 1).toISOString(),
-  },
-  {
-    id: "act_3",
-    organization_id: "org_1",
-    project_id: "proj_1",
-    actor_id: "usr_1",
-    actor_name: "Alex Founder",
-    type: "task_completed",
-    description: "completed subtask: 'Test multi-tenant RLS isolation'",
+    title: "Foundry V1 Co-founder Strategy Review",
+    description: "Review treasury balance, AWS server costs, and pending splits.",
+    start_at: new Date(Date.now() + 86400000 * 4).toISOString(),
+    end_at: new Date(Date.now() + 86400000 * 4 + 3600000 * 1.5).toISOString(),
+    timezone: "UTC",
+    sync_status: "not_synced",
     created_at: new Date().toISOString(),
   },
 ];
@@ -338,6 +188,8 @@ const STORAGE_KEYS = {
   ORG_INVITES: "foundry_org_invites",
   PROJECTS: "foundry_projects",
   TRANSACTIONS: "foundry_transactions",
+  EVENTS: "foundry_calendar_events",
+  CALENDAR_INTEGRATION: "foundry_calendar_integration",
   NOTES: "foundry_notes",
   TASKS: "foundry_tasks",
   ACTIVITY: "foundry_activity",
@@ -399,25 +251,6 @@ export class MockStore {
       localStorage.setItem(STORAGE_KEYS.ORGS, JSON.stringify(orgs));
       this.setSelectedOrgId(newOrg.id);
     }
-
-    // Add creator as Owner
-    const members = this.getOrgMembers(newOrg.id);
-    members.push({
-      id: `om_${Date.now()}`,
-      organization_id: newOrg.id,
-      user_id: "usr_1",
-      user_name: "Alex Founder",
-      user_email: "alex@foundry.app",
-      role: "owner",
-      status: "active",
-      joined_at: new Date().toISOString(),
-    });
-    if (this.isClient()) {
-      const allMembers = JSON.parse(localStorage.getItem(STORAGE_KEYS.ORG_MEMBERS) || JSON.stringify(INITIAL_ORG_MEMBERS));
-      allMembers.push(...members);
-      localStorage.setItem(STORAGE_KEYS.ORG_MEMBERS, JSON.stringify(allMembers));
-    }
-
     return newOrg;
   }
 
@@ -494,21 +327,16 @@ export class MockStore {
 
   static getTransactions(orgId?: string): Transaction[] {
     const activeOrgId = orgId || this.getSelectedOrgId();
-    if (!this.isClient()) return INITIAL_TRANSACTIONS.filter((t) => t.organization_id === activeOrgId);
+    if (!this.isClient()) return [];
     const stored = localStorage.getItem(STORAGE_KEYS.TRANSACTIONS);
-    let allTx: Transaction[] = INITIAL_TRANSACTIONS;
-    if (stored) {
-      allTx = JSON.parse(stored);
-    } else {
-      localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(INITIAL_TRANSACTIONS));
-    }
+    const allTx: Transaction[] = stored ? JSON.parse(stored) : [];
     return allTx.filter((t) => t.organization_id === activeOrgId);
   }
 
   static addTransaction(tx: Omit<Transaction, "id" | "created_at" | "organization_id">): Transaction {
     const activeOrgId = this.getSelectedOrgId();
     const stored = localStorage.getItem(STORAGE_KEYS.TRANSACTIONS);
-    const transactions: Transaction[] = stored ? JSON.parse(stored) : INITIAL_TRANSACTIONS;
+    const transactions: Transaction[] = stored ? JSON.parse(stored) : [];
     const isOnline = typeof navigator !== "undefined" ? navigator.onLine : true;
 
     const newTx: Transaction = {
@@ -526,45 +354,113 @@ export class MockStore {
     transactions.unshift(newTx);
     if (this.isClient()) {
       localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(transactions));
-      this.addActivity({
-        organization_id: activeOrgId,
-        project_id: newTx.project_id,
-        actor_id: newTx.paid_by,
-        actor_name: "Alex Founder",
-        type: "transaction_created",
-        description: `added ${newTx.type} ${newTx.description || newTx.category} ($${newTx.amount.toLocaleString()})`,
-      });
     }
     return newTx;
   }
 
   static deleteTransaction(id: string): void {
     const stored = localStorage.getItem(STORAGE_KEYS.TRANSACTIONS);
-    let transactions: Transaction[] = stored ? JSON.parse(stored) : INITIAL_TRANSACTIONS;
+    let transactions: Transaction[] = stored ? JSON.parse(stored) : [];
     transactions = transactions.filter((t) => t.id !== id);
     if (this.isClient()) {
       localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(transactions));
     }
   }
 
+  // CALENDAR EVENTS & INTEGRATIONS (Phase 4)
+  static getCalendarEvents(orgId?: string): CalendarEvent[] {
+    const activeOrgId = orgId || this.getSelectedOrgId();
+    if (!this.isClient()) return INITIAL_EVENTS.filter((e) => e.organization_id === activeOrgId);
+    const stored = localStorage.getItem(STORAGE_KEYS.EVENTS);
+    let events: CalendarEvent[] = INITIAL_EVENTS;
+    if (stored) {
+      events = JSON.parse(stored);
+    } else {
+      localStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify(INITIAL_EVENTS));
+    }
+    return events.filter((e) => e.organization_id === activeOrgId);
+  }
+
+  static addCalendarEvent(event: Omit<CalendarEvent, "id" | "created_at" | "organization_id">): CalendarEvent {
+    const activeOrgId = this.getSelectedOrgId();
+    const stored = localStorage.getItem(STORAGE_KEYS.EVENTS);
+    const events: CalendarEvent[] = stored ? JSON.parse(stored) : INITIAL_EVENTS;
+
+    const integration = this.getCalendarIntegration("usr_1");
+    const isGoogleConnected = integration.is_connected;
+
+    const newEvent: CalendarEvent = {
+      ...event,
+      id: `evt_${Date.now()}`,
+      organization_id: activeOrgId,
+      google_event_id: isGoogleConnected ? `g_evt_${Date.now()}` : null,
+      sync_status: isGoogleConnected ? "synced" : "not_synced",
+      created_at: new Date().toISOString(),
+    };
+
+    events.unshift(newEvent);
+    if (this.isClient()) {
+      localStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify(events));
+      this.addActivity({
+        organization_id: activeOrgId,
+        project_id: newEvent.project_id,
+        actor_id: newEvent.created_by,
+        actor_name: "Alex Founder",
+        type: "calendar_event_created",
+        description: `scheduled calendar event: "${newEvent.title}"`,
+      });
+    }
+    return newEvent;
+  }
+
+  static deleteCalendarEvent(id: string): void {
+    const stored = localStorage.getItem(STORAGE_KEYS.EVENTS);
+    let events: CalendarEvent[] = stored ? JSON.parse(stored) : INITIAL_EVENTS;
+    events = events.filter((e) => e.id !== id);
+    if (this.isClient()) {
+      localStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify(events));
+    }
+  }
+
+  static getCalendarIntegration(userId: string = "usr_1"): CalendarIntegration {
+    if (!this.isClient()) {
+      return { id: "ci_1", user_id: userId, provider: "google", is_connected: true, created_at: new Date().toISOString() };
+    }
+    const stored = localStorage.getItem(STORAGE_KEYS.CALENDAR_INTEGRATION);
+    if (!stored) {
+      const initial = { id: "ci_1", user_id: userId, provider: "google" as const, is_connected: true, created_at: new Date().toISOString() };
+      localStorage.setItem(STORAGE_KEYS.CALENDAR_INTEGRATION, JSON.stringify(initial));
+      return initial;
+    }
+    return JSON.parse(stored);
+  }
+
+  static setCalendarIntegration(userId: string = "usr_1", isConnected: boolean): CalendarIntegration {
+    const integration: CalendarIntegration = {
+      id: `ci_${Date.now()}`,
+      user_id: userId,
+      provider: "google",
+      is_connected: isConnected,
+      created_at: new Date().toISOString(),
+    };
+    if (this.isClient()) {
+      localStorage.setItem(STORAGE_KEYS.CALENDAR_INTEGRATION, JSON.stringify(integration));
+    }
+    return integration;
+  }
+
   static getNotes(orgId?: string, projectId?: string): ProjectNote[] {
     const activeOrgId = orgId || this.getSelectedOrgId();
-    if (!this.isClient()) {
-      return INITIAL_NOTES.filter(
-        (n) => n.organization_id === activeOrgId && (!projectId || n.project_id === projectId)
-      );
-    }
+    if (!this.isClient()) return [];
     const stored = localStorage.getItem(STORAGE_KEYS.NOTES);
-    let notes: ProjectNote[] = stored ? JSON.parse(stored) : INITIAL_NOTES;
-    return notes.filter(
-      (n) => n.organization_id === activeOrgId && (!projectId || n.project_id === projectId)
-    );
+    const notes: ProjectNote[] = stored ? JSON.parse(stored) : [];
+    return notes.filter((n) => n.organization_id === activeOrgId && (!projectId || n.project_id === projectId));
   }
 
   static addNote(note: Omit<ProjectNote, "id" | "created_at" | "organization_id">): ProjectNote {
     const activeOrgId = this.getSelectedOrgId();
     const stored = localStorage.getItem(STORAGE_KEYS.NOTES);
-    const notes: ProjectNote[] = stored ? JSON.parse(stored) : INITIAL_NOTES;
+    const notes: ProjectNote[] = stored ? JSON.parse(stored) : [];
 
     const newNote: ProjectNote = {
       ...note,
@@ -575,36 +471,22 @@ export class MockStore {
     notes.unshift(newNote);
     if (this.isClient()) {
       localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(notes));
-      this.addActivity({
-        organization_id: activeOrgId,
-        project_id: newNote.project_id,
-        actor_id: newNote.author_id,
-        actor_name: newNote.author_name || "Alex Founder",
-        type: "note_added",
-        description: `added note: "${newNote.title}"`,
-      });
     }
     return newNote;
   }
 
   static getTasks(orgId?: string, projectId?: string): Task[] {
     const activeOrgId = orgId || this.getSelectedOrgId();
-    if (!this.isClient()) {
-      return INITIAL_TASKS.filter(
-        (t) => t.organization_id === activeOrgId && (!projectId || t.project_id === projectId)
-      );
-    }
+    if (!this.isClient()) return [];
     const stored = localStorage.getItem(STORAGE_KEYS.TASKS);
-    let tasks: Task[] = stored ? JSON.parse(stored) : INITIAL_TASKS;
-    return tasks.filter(
-      (t) => t.organization_id === activeOrgId && (!projectId || t.project_id === projectId)
-    );
+    const tasks: Task[] = stored ? JSON.parse(stored) : [];
+    return tasks.filter((t) => t.organization_id === activeOrgId && (!projectId || t.project_id === projectId));
   }
 
   static addTask(task: Omit<Task, "id" | "created_at" | "organization_id">): Task {
     const activeOrgId = this.getSelectedOrgId();
     const stored = localStorage.getItem(STORAGE_KEYS.TASKS);
-    const tasks: Task[] = stored ? JSON.parse(stored) : INITIAL_TASKS;
+    const tasks: Task[] = stored ? JSON.parse(stored) : [];
 
     const newTask: Task = {
       ...task,
@@ -615,7 +497,6 @@ export class MockStore {
     };
 
     if (newTask.parent_task_id) {
-      // Add as subtask to parent
       const parent = tasks.find((t) => t.id === newTask.parent_task_id);
       if (parent) {
         if (!parent.subtasks) parent.subtasks = [];
@@ -627,14 +508,6 @@ export class MockStore {
 
     if (this.isClient()) {
       localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
-      this.addActivity({
-        organization_id: activeOrgId,
-        project_id: newTask.project_id,
-        actor_id: newTask.created_by,
-        actor_name: "Alex Founder",
-        type: "task_created",
-        description: `created task: "${newTask.title}"`,
-      });
     }
     return newTask;
   }
@@ -642,20 +515,12 @@ export class MockStore {
   static updateTaskStatus(taskId: string, status: "todo" | "in_progress" | "done"): void {
     if (!this.isClient()) return;
     const stored = localStorage.getItem(STORAGE_KEYS.TASKS);
-    const tasks: Task[] = stored ? JSON.parse(stored) : INITIAL_TASKS;
-
-    let updatedTaskTitle = "";
-    let activeOrgId = this.getSelectedOrgId();
+    const tasks: Task[] = stored ? JSON.parse(stored) : [];
 
     const updateInTree = (items: Task[]): Task[] => {
       return items.map((t) => {
         if (t.id === taskId) {
-          updatedTaskTitle = t.title;
-          return {
-            ...t,
-            status,
-            completed_at: status === "done" ? new Date().toISOString() : null,
-          };
+          return { ...t, status, completed_at: status === "done" ? new Date().toISOString() : null };
         }
         if (t.subtasks && t.subtasks.length > 0) {
           return { ...t, subtasks: updateInTree(t.subtasks) };
@@ -666,35 +531,19 @@ export class MockStore {
 
     const updated = updateInTree(tasks);
     localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(updated));
-
-    if (status === "done" && updatedTaskTitle) {
-      this.addActivity({
-        organization_id: activeOrgId,
-        actor_id: "usr_1",
-        actor_name: "Alex Founder",
-        type: "task_completed",
-        description: `completed task: "${updatedTaskTitle}"`,
-      });
-    }
   }
 
   static getActivity(orgId?: string, projectId?: string): ActivityItem[] {
     const activeOrgId = orgId || this.getSelectedOrgId();
-    if (!this.isClient()) {
-      return INITIAL_ACTIVITY.filter(
-        (a) => a.organization_id === activeOrgId && (!projectId || a.project_id === projectId)
-      );
-    }
+    if (!this.isClient()) return [];
     const stored = localStorage.getItem(STORAGE_KEYS.ACTIVITY);
-    let items: ActivityItem[] = stored ? JSON.parse(stored) : INITIAL_ACTIVITY;
-    return items.filter(
-      (a) => a.organization_id === activeOrgId && (!projectId || a.project_id === projectId)
-    );
+    const items: ActivityItem[] = stored ? JSON.parse(stored) : [];
+    return items.filter((a) => a.organization_id === activeOrgId && (!projectId || a.project_id === projectId));
   }
 
   static addActivity(item: Omit<ActivityItem, "id" | "created_at">): ActivityItem {
     const stored = localStorage.getItem(STORAGE_KEYS.ACTIVITY);
-    const items: ActivityItem[] = stored ? JSON.parse(stored) : INITIAL_ACTIVITY;
+    const items: ActivityItem[] = stored ? JSON.parse(stored) : [];
 
     const newActivity: ActivityItem = {
       ...item,
