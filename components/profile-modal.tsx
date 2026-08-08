@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { MockStore } from "@/lib/mock-store";
 import { OrganizationMember, OrgRole, CalendarIntegration } from "@/types";
-import { Settings, ShieldCheck, Mail, UserPlus, Download, CheckCircle2, Calendar, Link2, Unlink, X, LogOut, Shield } from "lucide-react";
+import { Settings, ShieldCheck, Mail, UserPlus, Download, CheckCircle2, Calendar, Link2, Unlink, X } from "lucide-react";
 import Image from "next/image";
 
 interface ProfileModalProps {
@@ -17,7 +17,13 @@ export function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
   const currentOrg = orgs.find((o) => o.id === currentOrgId) || orgs[0];
 
   const [members, setMembers] = useState<OrganizationMember[]>([]);
-  const [integration, setIntegration] = useState<CalendarIntegration>(() => MockStore.getCalendarIntegration("usr_1"));
+  const [integration, setIntegration] = useState<CalendarIntegration>({
+    id: "ci_1",
+    user_id: "usr_1",
+    provider: "google",
+    is_connected: true,
+    created_at: new Date().toISOString(),
+  });
 
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<OrgRole>("member");
