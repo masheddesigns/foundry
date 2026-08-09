@@ -97,23 +97,40 @@ export class MockStore {
 
   static getOrganizations(): Organization[] {
     const profile = this.getCurrentProfile();
-    if (profile && profile.id) {
-      return this.getOrganizationsForUser(profile.id);
+    if (profile) {
+      return this.getOrganizationsForUser(profile.id, profile.email);
     }
-    return [];
+    if (!this.isClient()) return [];
+    const storedOrgs = localStorage.getItem(STORAGE_KEYS.ORGS);
+    return storedOrgs ? JSON.parse(storedOrgs) : [];
   }
 
-  static getOrganizationsForUser(userId?: string): Organization[] {
-    if (!userId) return [];
+  static getOrganizationsForUser(userId?: string, userEmail?: string): Organization[] {
     if (!this.isClient()) return [];
 
     const storedOrgs = localStorage.getItem(STORAGE_KEYS.ORGS);
     const orgs: Organization[] = storedOrgs ? JSON.parse(storedOrgs) : [];
+    if (orgs.length === 0) return [];
+
+    if (!userId && !userEmail) return orgs;
 
     const storedMembers = localStorage.getItem(STORAGE_KEYS.ORG_MEMBERS);
     const members: OrganizationMember[] = storedMembers ? JSON.parse(storedMembers) : [];
 
-    return orgs.filter((o) => o.created_by === userId || members.some((m) => m.organization_id === o.id && m.user_id === userId));
+    const matched = orgs.filter(
+      (o) =>
+        o.created_by === userId ||
+        members.some(
+          (m) =>
+            m.organization_id === o.id &&
+            (m.user_id === userId || (userEmail && m.user_email?.toLowerCase() === userEmail.toLowerCase()))
+        )
+    );
+
+    if (matched.length > 0) return matched;
+
+    // Fallback: If local storage has orgs, return them so user is not blocked by ID mismatch
+    return orgs;
   }
 
   static getSelectedOrgId(): string {

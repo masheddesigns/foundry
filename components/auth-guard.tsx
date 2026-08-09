@@ -59,16 +59,16 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
             resolvedProfile = currentLocalProfile;
           }
 
-          // Fetch organizations owned or joined by user.id ONLY
-          let userOrgs = MockStore.getOrganizationsForUser(user.id);
+          // Fetch organizations owned or joined by user (matching ID or Email)
+          let userOrgs = MockStore.getOrganizationsForUser(user.id, resolvedProfile?.email || user.email);
 
           // If no local orgs for a real Supabase user, pull from Supabase (cross-browser join case)
           if (userOrgs.length === 0 && session?.user) {
             const remoteOrgs = await fetchUserOrgsFromSupabase(user.id);
             for (const { org, role } of remoteOrgs) {
-              MockStore.addOrgFromInvite(org.id, org.name, org.currency || "INR", user.id, resolvedProfile?.name || "", resolvedProfile?.email || "", role);
+              MockStore.addOrgFromInvite(org.id, org.name, org.currency || "INR", user.id, resolvedProfile?.name || "", resolvedProfile?.email || user.email || "", role);
             }
-            userOrgs = MockStore.getOrganizationsForUser(user.id);
+            userOrgs = MockStore.getOrganizationsForUser(user.id, resolvedProfile?.email || user.email);
           }
 
           if (userOrgs.length === 0) {
