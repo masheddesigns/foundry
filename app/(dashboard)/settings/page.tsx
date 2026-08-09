@@ -486,29 +486,35 @@ export default function SettingsPage() {
               </span>
             </div>
 
-            {/* Shareable Invite Link Generator */}
-            <form onSubmit={handleGenerateInvite} className="flex flex-col sm:flex-row gap-2">
-              <div className="flex-1">
-                <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Select Role for Invite Link</label>
-                <select
-                  value={inviteRole}
-                  onChange={(e) => setInviteRole(e.target.value as OrgRole)}
-                  className="w-full rounded-xl bg-surface border border-border px-3 py-2.5 text-xs font-semibold text-foreground focus:border-accent focus:outline-none"
-                >
-                  <option value="member">Member (Can manage projects & transactions)</option>
-                  <option value="viewer">Viewer (Read-only access)</option>
-                </select>
-              </div>
+            {/* Shareable Invite Link Generator (Owners and Admins only) */}
+            {currentUserRole === "owner" || currentUserRole === "admin" ? (
+              <form onSubmit={handleGenerateInvite} className="flex flex-col sm:flex-row gap-2">
+                <div className="flex-1">
+                  <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Select Role for Invite Link</label>
+                  <select
+                    value={inviteRole}
+                    onChange={(e) => setInviteRole(e.target.value as OrgRole)}
+                    className="w-full rounded-xl bg-surface border border-border px-3 py-2.5 text-xs font-semibold text-foreground focus:border-accent focus:outline-none"
+                  >
+                    <option value="member">Member (Can manage projects & transactions)</option>
+                    <option value="viewer">Viewer (Read-only access)</option>
+                  </select>
+                </div>
 
-              <div className="flex items-end">
-                <button
-                  type="submit"
-                  className="w-full sm:w-auto rounded-xl bg-accent px-5 py-2.5 text-xs font-bold text-accent-foreground shadow hover:bg-indigo-600 transition-all flex items-center justify-center gap-1.5"
-                >
-                  <Plus className="h-4 w-4" /> Generate Invite Link
-                </button>
+                <div className="flex items-end">
+                  <button
+                    type="submit"
+                    className="w-full sm:w-auto rounded-xl bg-accent px-5 py-2.5 text-xs font-bold text-accent-foreground shadow hover:bg-indigo-600 transition-all flex items-center justify-center gap-1.5"
+                  >
+                    <Plus className="h-4 w-4" /> Generate Invite Link
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="rounded-xl bg-surface-muted p-3 text-xs text-muted-foreground border border-border font-medium">
+                Invite link generation is restricted to Organization Owners and Admins.
               </div>
-            </form>
+            )}
 
             {/* Pending Invitations Section */}
             {pendingInvites.length > 0 && (
@@ -615,7 +621,7 @@ export default function SettingsPage() {
                         onChange={(e) => handleRoleChange(m.id, e.target.value as OrgRole)}
                         className="rounded-lg bg-surface border border-border px-2 py-1 text-[11px] font-semibold text-primary capitalize focus:outline-none"
                       >
-                        <option value="owner">Owner</option>
+                        {currentUserRole === "owner" && <option value="owner">Owner</option>}
                         <option value="admin">Admin</option>
                         <option value="member">Member</option>
                         <option value="viewer">Viewer</option>

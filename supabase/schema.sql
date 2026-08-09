@@ -371,7 +371,7 @@ drop policy if exists "Org members view invites" on public.organization_invites;
 drop policy if exists "Owners/Admins manage invites" on public.organization_invites;
 
 create policy "Org members view invites" on public.organization_invites for select to authenticated using (invited_by::text = auth.uid()::text or public.is_org_member(organization_id));
-create policy "Owners/Admins manage invites" on public.organization_invites for all to authenticated using (invited_by::text = auth.uid()::text or public.is_org_member(organization_id));
+create policy "Owners/Admins manage invites" on public.organization_invites for all to authenticated using (invited_by::text = auth.uid()::text or public.get_user_org_role(organization_id) in ('owner', 'admin'));
 
 -- 5. Projects (Viewers explicitly blocked from write/delete)
 drop policy if exists "Org members view projects" on public.projects;
@@ -456,6 +456,7 @@ create or replace function public.accept_organization_invite(invite_token text)
 returns json
 language plpgsql
 security definer
+set search_path = public
 as $$
 declare
   inv_record record;

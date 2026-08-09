@@ -223,13 +223,14 @@ export async function pushOrgCreationToSupabase(
 }
 
 function generateSecureToken(): string {
-  if (typeof window !== "undefined" && window.crypto && window.crypto.getRandomValues) {
+  const cryptoObj = typeof window !== "undefined" ? window.crypto : (globalThis as any).crypto;
+  if (cryptoObj && cryptoObj.getRandomValues) {
     const bytes = new Uint8Array(24);
-    window.crypto.getRandomValues(bytes);
-    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-    return `INV_${hex}`;
+    cryptoObj.getRandomValues(bytes);
+    return `INV_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
   }
-  return `INV_${Date.now()}_${Math.random().toString(36).substring(2, 10)}${Math.random().toString(36).substring(2, 10)}`;
+  const nodeCrypto = require("crypto");
+  return `INV_${nodeCrypto.randomBytes(24).toString("hex")}`;
 }
 
 // ─── Organization Invites in Supabase ────────────────────────────────────────
@@ -573,28 +574,7 @@ export async function fetchAndMergeTransactions(orgId: string): Promise<Transact
   }
 }
 
-// ─── Push entire local state to Supabase (Initial Upload) ───────────────────
 
-export async function pushFullWorkspaceToSupabase(orgId: string, members: OrganizationMember[], projects: Project[], transactions: Transaction[]): Promise<void> {
-  if (!orgId) return;
-  try {
-    for (const m of members) {
-      if (m.organization_id === orgId) {
-        await pushMemberJoinToSupabase(orgId, "", "INR", m.user_id, m.user_name || "", m.user_email || "", m.user_avatar || "", m.role);
-      }
-    }
-    for (const p of projects) {
-      if (p.organization_id === orgId) {
-        await pushProjectToSupabase(p);
-      }
-    }
-    for (const t of transactions) {
-      if (t.organization_id === orgId) {
-        await pushTransactionToSupabase(t);
-      }
-    }
-  } catch {}
-}
 
 // ─── Fetch org from Supabase by ID ───────────────────────────────────────────
 

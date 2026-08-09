@@ -8,25 +8,6 @@ import { OrganizationInvite, Profile } from "@/types";
 import { UserPlus, ShieldCheck, AlertCircle, Loader2, CheckCircle2 } from "lucide-react";
 import { pushMemberJoinToSupabase, fetchInviteFromSupabase, acceptInviteInSupabase } from "@/lib/supabase-sync";
 
-function decodeInviteToken(token: string): any | null {
-  try {
-    const parts = token.split("-");
-    if (parts.length >= 3 && parts[0] === "FOUND") {
-      const payloadPart = parts.slice(2).join("-");
-      const base64 = payloadPart.replace(/-/g, "+").replace(/_/g, "/").replace(/~/g, "=");
-      let jsonStr = "";
-      try {
-        jsonStr = decodeURIComponent(atob(base64));
-      } catch {
-        jsonStr = atob(base64);
-      }
-      const decoded = JSON.parse(jsonStr);
-      if (decoded.orgId && decoded.role && decoded.expiresAt) return decoded;
-    }
-  } catch {}
-  return null;
-}
-
 function JoinContent() {
   const searchParams = useSearchParams();
   const token = searchParams.get("token");
