@@ -76,7 +76,7 @@ function LoginContent() {
       }
 
       try {
-        const { error } = await signInWithEmailOtp(email.trim(), nextUrl);
+        const { error } = await signInWithEmailOtp(email.trim());
         if (error) {
           if (error.message?.includes("API key")) {
             setErrorMessage("Supabase API key not configured yet. Add NEXT_PUBLIC_SUPABASE_ANON_KEY in Vercel / .env.local.");
@@ -89,7 +89,7 @@ function LoginContent() {
           }
         } else {
           setStep("otp");
-          setSuccessMessage(`We sent a 6-digit code / sign-in link to ${email}`);
+          setSuccessMessage(`We sent a 6-digit verification code to ${email}`);
           setCooldownSeconds(45);
           setTimeout(() => inputRefs.current[0]?.focus(), 150);
         }

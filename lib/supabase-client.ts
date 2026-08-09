@@ -32,15 +32,11 @@ export async function getCurrentSession() {
   }
 }
 
-export async function signInWithEmailOtp(email: string, redirectTo?: string) {
-  const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
-  const callbackUrl = redirectTo ? `${origin}/auth/callback?next=${encodeURIComponent(redirectTo)}` : `${origin}/auth/callback`;
-
+export async function signInWithEmailOtp(email: string) {
   return await supabase.auth.signInWithOtp({
     email,
     options: {
       shouldCreateUser: true,
-      emailRedirectTo: callbackUrl,
     },
   });
 }
