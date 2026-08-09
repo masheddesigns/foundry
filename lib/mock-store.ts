@@ -881,16 +881,6 @@ export class MockStore {
     localStorage.removeItem(STORAGE_KEYS.ACTIVITY);
   }
 
-  static clearDemoData(): void {
-    if (!this.isClient()) return;
-    localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify([]));
-    localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify([]));
-    localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify([]));
-    localStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify([]));
-    localStorage.setItem(STORAGE_KEYS.EXPORT_BATCHES, JSON.stringify([]));
-    localStorage.setItem(STORAGE_KEYS.ACTIVITY, JSON.stringify([]));
-  }
-
   static calculateMetrics(): DashboardMetrics {
     return FinancialEngine.calculateMetrics(this.getTransactions());
   }

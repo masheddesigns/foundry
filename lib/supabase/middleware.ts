@@ -28,10 +28,9 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  // Verify authenticated user or demo session cookie
+  // Verify real authenticated Supabase user
   const { data: { user } } = await supabase.auth.getUser();
-  const isDemoSession = request.cookies.get("foundry_demo_session")?.value === "true";
-  const isAuthenticated = !!user || isDemoSession;
+  const isAuthenticated = !!user;
 
   const pathname = request.nextUrl.pathname;
 

@@ -103,10 +103,7 @@ export async function signInWithGithub(redirectTo?: string) {
 export async function signOutUser() {
   try {
     if (typeof window !== "undefined") {
-      // 1. Delete demo session cookie
-      document.cookie = "foundry_demo_session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-
-      // 2. Clear session identity keys only (keep workspace database records intact)
+      // 1. Clear session identity keys only (keep workspace database records intact)
       const keysToRemove = [
         "foundry-active-org-id",
         "foundry_selected_org_id",

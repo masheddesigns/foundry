@@ -61,12 +61,8 @@ function JoinContent() {
 
       const session = await getCurrentSession();
       const user = session?.user;
-      const isDemoCookie = typeof window !== "undefined" && document.cookie.includes("foundry_demo_session=true");
-      const localProfile = MockStore.getCurrentProfile();
 
-      if (!user && isDemoCookie && localProfile) {
-        setCurrentUser(localProfile);
-      } else if (user) {
+      if (user) {
         const p = await resolveUserProfile(user);
         if (p) setCurrentUser(p);
       }
@@ -184,20 +180,7 @@ function JoinContent() {
     setTimeout(() => { window.location.href = "/"; }, 900);
   };
 
-  const handleInstantDemoJoin = () => {
-    if (!invite) return;
-    setIsJoining(true);
-    document.cookie = "foundry_demo_session=true; path=/; max-age=604800";
-    const id = `usr_demo_${Date.now()}`;
-    const demoProfile = {
-      id,
-      name: "New Member",
-      email: `member${Date.now()}@foundry.app`,
-      avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=member",
-    };
-    MockStore.setCurrentProfile(demoProfile as any);
-    completeJoin(id, demoProfile.name, demoProfile.email, demoProfile.avatar);
-  };
+
 
   const handleAcceptInvite = () => {
     if (!invite || !currentUser) return;
@@ -279,21 +262,6 @@ function JoinContent() {
                     <span>Continue with Google to Join</span>
                   </>
                 )}
-              </button>
-
-              <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
-                <div className="flex-1 h-px bg-border" />OR<div className="flex-1 h-px bg-border" />
-              </div>
-
-              <button
-                type="button"
-                onClick={handleInstantDemoJoin}
-                disabled={isJoining}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-surface-muted py-3 px-4 text-xs font-bold text-foreground border border-border hover:bg-surface transition-all disabled:opacity-50"
-              >
-                {isJoining
-                  ? <Loader2 className="h-4 w-4 animate-spin" />
-                  : <><ShieldCheck className="h-4 w-4 text-emerald-500" /><span>Instant Local Demo Join</span></>}
               </button>
             </div>
           )}
