@@ -270,10 +270,12 @@ function mergeMembersIntoLocalStorage(orgId: string, remoteMembers: any[]): Orga
 
 export async function pushProjectToSupabase(project: Project): Promise<void> {
   try {
+    const validId = ensureUuid(project.id);
+    const validOrgId = ensureUuid(project.organization_id);
     await supabase.from("projects").upsert(
       {
-        id: project.id,
-        organization_id: project.organization_id,
+        id: validId,
+        organization_id: validOrgId,
         name: project.name,
         emoji: project.emoji || "🚀",
         color: project.color || "#3b82f6",
@@ -283,6 +285,22 @@ export async function pushProjectToSupabase(project: Project): Promise<void> {
       },
       { onConflict: "id" }
     );
+  } catch {}
+}
+
+export async function deleteProjectFromSupabase(projectId: string): Promise<void> {
+  if (!projectId) return;
+  try {
+    const validId = ensureUuid(projectId);
+    await supabase.from("projects").delete().or(`id.eq.${projectId},id.eq.${validId}`);
+  } catch {}
+}
+
+export async function deleteTransactionFromSupabase(txId: string): Promise<void> {
+  if (!txId) return;
+  try {
+    const validId = ensureUuid(txId);
+    await supabase.from("transactions").delete().or(`id.eq.${txId},id.eq.${validId}`);
   } catch {}
 }
 

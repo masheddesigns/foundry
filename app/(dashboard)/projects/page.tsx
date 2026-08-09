@@ -8,6 +8,8 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Layers, Plus, ChevronRight, Archive, RotateCcw, Trash2, MoreVertical, Edit3 } from "lucide-react";
 import Link from "next/link";
 
+import { deleteProjectFromSupabase, pushProjectToSupabase } from "@/lib/supabase-sync";
+
 export default function ProjectsPage() {
   const currentOrgId = MockStore.getSelectedOrgId();
   const currentOrg = MockStore.getOrganizations().find((o) => o.id === currentOrgId);
@@ -31,7 +33,7 @@ export default function ProjectsPage() {
   const handleCreateProject = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newProjectName.trim()) return;
-    MockStore.addProject({
+    const proj = MockStore.addProject({
       name: newProjectName.trim(),
       emoji: newEmoji || "🚀",
       color: "#3b82f6",
@@ -45,16 +47,21 @@ export default function ProjectsPage() {
 
   const handleArchiveProject = (projId: string) => {
     MockStore.archiveProject(projId);
+    const updatedProj = MockStore.getProjects(currentOrgId, true).find((p) => p.id === projId);
+    if (updatedProj) pushProjectToSupabase(updatedProj);
     window.location.reload();
   };
 
   const handleRestoreProject = (projId: string) => {
     MockStore.restoreProject(projId);
+    const updatedProj = MockStore.getProjects(currentOrgId, true).find((p) => p.id === projId);
+    if (updatedProj) pushProjectToSupabase(updatedProj);
     window.location.reload();
   };
 
-  const handleConfirmPermanentDelete = () => {
+  const handleConfirmPermanentDelete = async () => {
     if (!deletingProject) return;
+    await deleteProjectFromSupabase(deletingProject.id);
     MockStore.deleteProject(deletingProject.id);
     setDeletingProject(null);
     window.location.reload();

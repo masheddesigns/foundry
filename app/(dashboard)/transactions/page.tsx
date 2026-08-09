@@ -7,6 +7,7 @@ import { Transaction, TransactionType } from "@/types";
 import { QuickAddSheet } from "@/components/quick-add-sheet";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Search, Trash2, CheckCircle2, Clock, WifiOff, MoreVertical, Edit3 } from "lucide-react";
+import { deleteTransactionFromSupabase } from "@/lib/supabase-sync";
 
 export default function TransactionsPage() {
   const [filterType, setFilterType] = useState<string>("all");
@@ -26,8 +27,9 @@ export default function TransactionsPage() {
     return matchesType && matchesSearch;
   });
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deletingTransaction) return;
+    await deleteTransactionFromSupabase(deletingTransaction.id);
     MockStore.deleteTransaction(deletingTransaction.id);
     setDeletingTransaction(null);
     window.location.reload();
