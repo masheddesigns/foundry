@@ -139,9 +139,9 @@ export class MockStore {
     }
   }
 
-  static addOrganization(name: string, description?: string): Organization {
+  static addOrganization(name: string, description?: string, creatorIdInput?: string): Organization {
     const profile = this.getCurrentProfile();
-    const creatorId = profile?.id || `usr_${Date.now()}`;
+    const creatorId = creatorIdInput || profile?.id || `usr_${Date.now()}`;
     const creatorName = profile?.name || "Founder Owner";
     const creatorEmail = profile?.email || "";
 
