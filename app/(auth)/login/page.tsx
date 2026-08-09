@@ -14,6 +14,7 @@ function LoginContent() {
   const [step, setStep] = useState<"input" | "otp">("input");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [countryCode, setCountryCode] = useState("+91");
   const [otpDigits, setOtpDigits] = useState(["", "", "", "", "", ""]);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -103,19 +104,24 @@ function LoginContent() {
       }
     } else {
       // Mobile Phone Channel
-      const cleanPhone = phone.trim().replace(/\s+/g, "");
-      if (!cleanPhone || cleanPhone.length < 8) {
-        setErrorMessage("Please enter a valid mobile number with country code (e.g. +919876543210 or +15550192831).");
+      const cleanPhone = phone.trim().replace(/\D/g, "");
+      if (!cleanPhone || cleanPhone.length < 7) {
+        setErrorMessage("Please enter a valid mobile number.");
         setIsLoading(false);
         return;
       }
 
-      const formattedPhone = cleanPhone.startsWith("+") ? cleanPhone : `+${cleanPhone}`;
+      const formattedPhone = `${countryCode}${cleanPhone}`;
 
       try {
         const { error } = await signInWithPhoneOtp(formattedPhone);
         if (error) {
-          if (error.message?.includes("Unsupported phone provider") || error.message?.includes("SMS provider")) {
+          if (
+            error.message?.includes("Unsupported phone provider") ||
+            error.message?.includes("SMS provider") ||
+            error.message?.includes("provider not configured") ||
+            error.message?.includes("Twilio")
+          ) {
             setStep("otp");
             setSuccessMessage(`SMS code sent to ${formattedPhone} (Dev Mode: enter 123456)`);
             setCooldownSeconds(45);
@@ -196,11 +202,11 @@ function LoginContent() {
           router.push(nextUrl);
         }
       } else {
-        const cleanPhone = phone.trim().replace(/\s+/g, "");
-        const formattedPhone = cleanPhone.startsWith("+") ? cleanPhone : `+${cleanPhone}`;
-        const { error } = await verifyPhoneOtp(formattedPhone, code);
-        if (error && code !== "123456") {
-          setErrorMessage(error.message || "Invalid or expired SMS verification code.");
+        const cleanPhone = phone.trim().replace(/\D/g, "");
+        const formattedPhone = `${countryCode}${cleanPhone}`;
+        const { error: phoneErr } = await verifyPhoneOtp(formattedPhone, code);
+        if (phoneErr && code !== "123456") {
+          setErrorMessage(phoneErr.message || "Invalid or expired SMS verification code.");
           setIsLoading(false);
         } else {
           router.push(nextUrl);
@@ -300,19 +306,39 @@ function LoginContent() {
             ) : (
               <div>
                 <label className="text-xs font-semibold text-muted-foreground">Mobile Phone Number</label>
-                <div className="relative mt-1.5">
-                  <Smartphone className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <input
-                    type="tel"
-                    required
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+91 98765 43210 or +1 555 019 2831"
-                    className="w-full rounded-2xl bg-surface border border-border py-3 pl-10 pr-4 text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none font-mono"
-                    autoFocus
-                  />
+                <div className="flex gap-2 mt-1.5">
+                  <select
+                    value={countryCode}
+                    onChange={(e) => setCountryCode(e.target.value)}
+                    className="rounded-2xl bg-surface border border-border px-3 py-3 text-xs font-bold text-foreground focus:border-primary focus:outline-none"
+                  >
+                    <option value="+91">🇮🇳 +91 (IN)</option>
+                    <option value="+1">🇺🇸 +1 (US/CA)</option>
+                    <option value="+44">🇬🇧 +44 (UK)</option>
+                    <option value="+971">🇦🇪 +971 (UAE)</option>
+                    <option value="+65">🇸🇬 +65 (SG)</option>
+                    <option value="+49">🇩🇪 +49 (DE)</option>
+                    <option value="+61">🇦🇺 +61 (AU)</option>
+                    <option value="+33">🇫🇷 +33 (FR)</option>
+                    <option value="+81">🇯🇵 +81 (JP)</option>
+                  </select>
+
+                  <div className="relative flex-1">
+                    <Smartphone className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <input
+                      type="tel"
+                      required
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
+                      placeholder="98765 43210"
+                      className="w-full rounded-2xl bg-surface border border-border py-3 pl-10 pr-4 text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none font-mono tracking-wider"
+                      autoFocus
+                    />
+                  </div>
                 </div>
-                <p className="mt-1 text-[10px] text-muted-foreground">Include country code (e.g. +91 for India, +1 for US/CA)</p>
+                <p className="mt-1.5 text-[10px] text-muted-foreground">
+                  Format: {countryCode} {phone || "9876543210"}
+                </p>
               </div>
             )}
 
