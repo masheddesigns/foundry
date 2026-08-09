@@ -122,16 +122,26 @@ export default function SettingsPage() {
 
   const handleGenerateInvite = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentOrgId) return;
+    const targetOrgId = currentOrg?.id || currentOrgId || MockStore.getSelectedOrgId();
+    if (!targetOrgId) return;
 
-    const token = `FOUND-${Math.random().toString(36).substring(2, 6).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+    const role = inviteRole === "owner" ? "member" : inviteRole;
+    const expiresAt = new Date(Date.now() + 86400000 * 7).toISOString();
+
+    // Encode org metadata into the token so it works cross-browser
+    const payload = btoa(JSON.stringify({ orgId: targetOrgId, role, expiresAt }));
+    // Make URL-safe by replacing + / = with - _ ~
+    const safePayload = payload.replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "~");
+    const shortCode = Math.random().toString(36).substring(2, 6).toUpperCase();
+    const token = `FOUND-${shortCode}-${safePayload}`;
+
     const newInvite: OrganizationInvite = {
       id: `inv_${Date.now()}`,
-      organization_id: currentOrgId,
-      email: "", // Shareable link - recipient verified on Google login
-      role: inviteRole === "owner" ? "member" : inviteRole,
+      organization_id: targetOrgId,
+      email: "",
+      role,
       token,
-      expires_at: new Date(Date.now() + 86400000 * 7).toISOString(),
+      expires_at: expiresAt,
       invited_by: profile.id,
       created_at: new Date().toISOString(),
     };
@@ -141,7 +151,7 @@ export default function SettingsPage() {
     allInvites.unshift(newInvite);
     localStorage.setItem("foundry_org_invites", JSON.stringify(allInvites));
 
-    loadPendingInvites(currentOrgId);
+    loadPendingInvites(targetOrgId);
   };
 
   const handleCopyInviteLink = (token: string) => {
