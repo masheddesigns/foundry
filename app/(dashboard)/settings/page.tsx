@@ -253,7 +253,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="space-y-6 animate-fade-in pb-16">
+    <div className="space-y-6 animate-fade-in pb-16 overflow-x-hidden min-w-0">
       {/* Header with Back Link */}
       <div className="space-y-3">
         <Link href="/" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors font-medium">
@@ -491,19 +491,21 @@ export default function SettingsPage() {
                     const inviteUrl = `${origin}/join?token=${inv.token}`;
                     const isCopied = copiedInviteToken === inv.token;
 
+                    // Show only the FOUND-XXXX prefix, not the full base64 payload
+                    const displayToken = inv.token.split("-").slice(0, 2).join("-");
                     return (
-                      <div key={inv.id} className="glass-card rounded-xl p-3 border border-border space-y-2">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs font-bold text-foreground bg-accent/10 px-2 py-0.5 rounded text-accent border border-accent/20">
-                              {inv.token}
+                      <div key={inv.id} className="glass-card rounded-xl p-3 border border-border space-y-2 overflow-hidden min-w-0">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="font-mono text-xs font-bold text-foreground bg-accent/10 px-2 py-0.5 rounded text-accent border border-accent/20 shrink-0">
+                              {displayToken}…
                             </span>
-                            <span className="rounded bg-surface-muted px-2 py-0.5 text-[10px] font-bold text-muted-foreground uppercase border border-border">
+                            <span className="rounded bg-surface-muted px-2 py-0.5 text-[10px] font-bold text-muted-foreground uppercase border border-border shrink-0">
                               {inv.role}
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
                               onClick={() => handleCopyInviteLink(inv.token)}
@@ -539,9 +541,9 @@ export default function SettingsPage() {
                           </div>
                         </div>
 
-                        <div className="flex items-center justify-between text-[10px] text-muted-foreground font-mono">
-                          <span className="truncate max-w-[240px]">{inviteUrl}</span>
-                          <span>Expires {new Date(inv.expires_at).toLocaleDateString()}</span>
+                        <div className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground min-w-0">
+                          <span className="truncate font-mono">{inviteUrl}</span>
+                          <span className="shrink-0">Expires {new Date(inv.expires_at).toLocaleDateString()}</span>
                         </div>
                       </div>
                     );

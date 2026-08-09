@@ -17,9 +17,9 @@ export default function DashboardLayout({
 
   return (
     <AuthGuard>
-      <div className="relative min-h-screen bg-background pb-28" suppressHydrationWarning>
+      <div className="relative min-h-screen bg-background pb-28 overflow-x-hidden" suppressHydrationWarning>
         <Navbar onOpenCommand={() => setIsCommandOpen(true)} />
-        <main className="mx-auto max-w-5xl px-4 pt-4">{children}</main>
+        <main className="mx-auto max-w-5xl px-4 pt-4 min-w-0 overflow-x-hidden">{children}</main>
         <BottomNav onOpenQuickAdd={() => setIsQuickAddOpen(true)} />
 
         <QuickAddSheet
