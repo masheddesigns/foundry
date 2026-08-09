@@ -46,32 +46,52 @@ export async function pushMemberJoinToSupabase(
     const validUserId = ensureUuid(userId);
 
     if (userId && userEmail) {
-      await supabase.from("profiles").upsert(
+      const profileRows = [
         {
-          id: validUserId,
+          id: userId,
           name: userName || "Member",
           email: userEmail,
           avatar: userAvatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${userId}`,
           updated_at: new Date().toISOString(),
         },
-        { onConflict: "id" }
-      );
+      ];
+      if (validUserId !== userId) {
+        profileRows.push({
+          id: validUserId,
+          name: userName || "Member",
+          email: userEmail,
+          avatar: userAvatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${userId}`,
+          updated_at: new Date().toISOString(),
+        });
+      }
+      await supabase.from("profiles").upsert(profileRows, { onConflict: "id" });
     }
 
-    await supabase.from("organizations").upsert(
+    const orgRows = [
       {
-        id: validOrgId,
+        id: orgId,
         name: orgName,
         slug: orgName.toLowerCase().replace(/[^a-z0-9]/g, "-"),
         description: "Joined via invitation",
         currency: orgCurrency || "INR",
-        created_by: validUserId,
+        created_by: userId,
         updated_at: new Date().toISOString(),
       },
-      { onConflict: "id" }
-    );
+    ];
+    if (validOrgId !== orgId) {
+      orgRows.push({
+        id: validOrgId,
+        name: orgName,
+        slug: (orgName + "-uuid").toLowerCase().replace(/[^a-z0-9]/g, "-"),
+        description: "Joined via invitation",
+        currency: orgCurrency || "INR",
+        created_by: validUserId,
+        updated_at: new Date().toISOString(),
+      });
+    }
+    await supabase.from("organizations").upsert(orgRows, { onConflict: "id" });
 
-    await supabase.from("organization_members").upsert(
+    const memberRows = [
       {
         id: `${orgId}_${userId}`,
         organization_id: orgId,
@@ -83,8 +103,21 @@ export async function pushMemberJoinToSupabase(
         status: "active",
         joined_at: new Date().toISOString(),
       },
-      { onConflict: "organization_id,user_id" }
-    );
+    ];
+    if (validOrgId !== orgId || validUserId !== userId) {
+      memberRows.push({
+        id: `${validOrgId}_${validUserId}`,
+        organization_id: validOrgId,
+        user_id: validUserId,
+        user_name: userName,
+        user_email: userEmail,
+        user_avatar: userAvatar,
+        role: role === "owner" ? "member" : role,
+        status: "active",
+        joined_at: new Date().toISOString(),
+      });
+    }
+    await supabase.from("organization_members").upsert(memberRows, { onConflict: "id" });
   } catch {
     // Silently continue — localStorage handles offline mode
   }
@@ -106,35 +139,68 @@ export async function pushOrgCreationToSupabase(
     const validUserId = ensureUuid(effectiveUserId);
 
     if (effectiveUserId && userEmail) {
-      await supabase.from("profiles").upsert(
+      const profileRows = [
         {
-          id: validUserId,
+          id: effectiveUserId,
           name: userName || "Owner",
           email: userEmail,
           avatar: userAvatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${effectiveUserId}`,
           updated_at: new Date().toISOString(),
         },
-        { onConflict: "id" }
-      );
+      ];
+      if (validUserId !== effectiveUserId) {
+        profileRows.push({
+          id: validUserId,
+          name: userName || "Owner",
+          email: userEmail,
+          avatar: userAvatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${effectiveUserId}`,
+          updated_at: new Date().toISOString(),
+        });
+      }
+      await supabase.from("profiles").upsert(profileRows, { onConflict: "id" });
     }
 
-    await supabase.from("organizations").upsert(
+    const orgRows = [
       {
-        id: validOrgId,
+        id: org.id,
         name: org.name,
         slug: org.slug || org.name.toLowerCase().replace(/[^a-z0-9]/g, "-"),
         description: org.description || "",
         currency: org.currency || "INR",
-        created_by: validUserId,
+        created_by: effectiveUserId,
         updated_at: new Date().toISOString(),
       },
-      { onConflict: "id" }
-    );
+    ];
+    if (validOrgId !== org.id) {
+      orgRows.push({
+        id: validOrgId,
+        name: org.name,
+        slug: (org.name + "-uuid").toLowerCase().replace(/[^a-z0-9]/g, "-"),
+        description: org.description || "",
+        currency: org.currency || "INR",
+        created_by: validUserId,
+        updated_at: new Date().toISOString(),
+      });
+    }
+    await supabase.from("organizations").upsert(orgRows, { onConflict: "id" });
 
     if (effectiveUserId) {
-      await supabase.from("organization_members").upsert(
+      const memberRows = [
         {
-          id: ensureUuid(`${org.id}_${effectiveUserId}`),
+          id: `${org.id}_${effectiveUserId}`,
+          organization_id: org.id,
+          user_id: effectiveUserId,
+          user_name: userName || "Owner",
+          user_email: userEmail || "",
+          user_avatar: userAvatar,
+          role: "owner",
+          status: "active",
+          joined_at: new Date().toISOString(),
+        },
+      ];
+      if (validOrgId !== org.id || validUserId !== effectiveUserId) {
+        memberRows.push({
+          id: `${validOrgId}_${validUserId}`,
           organization_id: validOrgId,
           user_id: validUserId,
           user_name: userName || "Owner",
@@ -143,9 +209,9 @@ export async function pushOrgCreationToSupabase(
           role: "owner",
           status: "active",
           joined_at: new Date().toISOString(),
-        },
-        { onConflict: "organization_id,user_id" }
-      );
+        });
+      }
+      await supabase.from("organization_members").upsert(memberRows, { onConflict: "id" });
     }
   } catch {
     // Silently continue
@@ -196,16 +262,17 @@ export async function deleteMemberFromSupabase(orgId: string, userId: string): P
 export async function fetchAndMergeOrgMembers(orgId: string): Promise<OrganizationMember[]> {
   if (!orgId) return [];
   try {
+    const validOrgId = ensureUuid(orgId);
     const { data: memberRows, error } = await supabase
       .from("organization_members")
       .select("*, profiles(*)")
-      .eq("organization_id", orgId);
+      .or(`organization_id.eq.${orgId},organization_id.eq.${validOrgId}`);
 
     if (error || !memberRows || memberRows.length === 0) {
       const { data: rawRows } = await supabase
         .from("organization_members")
         .select("*")
-        .eq("organization_id", orgId);
+        .or(`organization_id.eq.${orgId},organization_id.eq.${validOrgId}`);
 
       if (!rawRows || rawRows.length === 0) return [];
       return mergeMembersIntoLocalStorage(orgId, rawRows);
@@ -213,7 +280,7 @@ export async function fetchAndMergeOrgMembers(orgId: string): Promise<Organizati
 
     const formatted = memberRows.map((r: any) => ({
       id: r.id || `${orgId}_${r.user_id}`,
-      organization_id: r.organization_id || orgId,
+      organization_id: orgId,
       user_id: r.user_id,
       user_name: r.user_name || r.profiles?.name || "Team Member",
       user_email: r.user_email || r.profiles?.email || "",
@@ -307,10 +374,11 @@ export async function deleteTransactionFromSupabase(txId: string): Promise<void>
 export async function fetchAndMergeProjects(orgId: string): Promise<Project[]> {
   if (!orgId) return [];
   try {
+    const validOrgId = ensureUuid(orgId);
     const { data: remoteProjects } = await supabase
       .from("projects")
       .select("*")
-      .eq("organization_id", orgId);
+      .or(`organization_id.eq.${orgId},organization_id.eq.${validOrgId}`);
 
     if (!remoteProjects || remoteProjects.length === 0) return [];
 
@@ -322,9 +390,9 @@ export async function fetchAndMergeProjects(orgId: string): Promise<Project[]> {
     for (const remote of remoteProjects) {
       const idx = merged.findIndex((p) => p.id === remote.id);
       if (idx >= 0) {
-        merged[idx] = { ...merged[idx], ...remote };
+        merged[idx] = { ...merged[idx], ...remote, organization_id: orgId };
       } else {
-        merged.push(remote as Project);
+        merged.push({ ...(remote as Project), organization_id: orgId });
       }
     }
 
@@ -341,22 +409,24 @@ export async function fetchAndMergeProjects(orgId: string): Promise<Project[]> {
 
 export async function pushTransactionToSupabase(tx: Transaction): Promise<void> {
   try {
+    const validId = ensureUuid(tx.id);
+    const validOrgId = ensureUuid(tx.organization_id);
     await supabase.from("transactions").upsert(
       {
-        id: tx.id,
-        organization_id: tx.organization_id,
+        id: validId,
+        organization_id: validOrgId,
         type: tx.type,
-        project_id: tx.project_id || null,
+        project_id: tx.project_id ? ensureUuid(tx.project_id) : null,
         amount: tx.amount,
-        currency: tx.currency || "USD",
+        currency: tx.currency || "INR",
         category: tx.category,
         description: tx.description || "",
-        paid_by: tx.paid_by,
+        paid_by: tx.paid_by ? ensureUuid(tx.paid_by) : null,
         payment_method: tx.payment_method || "card",
         receipt: tx.receipt || null,
         sync_state: "synced",
         transaction_date: tx.transaction_date || new Date().toISOString(),
-        created_by: tx.created_by || tx.paid_by,
+        created_by: tx.created_by ? ensureUuid(tx.created_by) : null,
         updated_at: new Date().toISOString(),
       },
       { onConflict: "id" }
@@ -367,10 +437,11 @@ export async function pushTransactionToSupabase(tx: Transaction): Promise<void> 
 export async function fetchAndMergeTransactions(orgId: string): Promise<Transaction[]> {
   if (!orgId) return [];
   try {
+    const validOrgId = ensureUuid(orgId);
     const { data: remoteTxs } = await supabase
       .from("transactions")
       .select("*")
-      .eq("organization_id", orgId);
+      .or(`organization_id.eq.${orgId},organization_id.eq.${validOrgId}`);
 
     if (!remoteTxs || remoteTxs.length === 0) return [];
 
@@ -382,9 +453,9 @@ export async function fetchAndMergeTransactions(orgId: string): Promise<Transact
     for (const remote of remoteTxs) {
       const idx = merged.findIndex((t) => t.id === remote.id);
       if (idx >= 0) {
-        merged[idx] = { ...merged[idx], ...remote };
+        merged[idx] = { ...merged[idx], ...remote, organization_id: orgId };
       } else {
-        merged.push(remote as Transaction);
+        merged.push({ ...(remote as Transaction), organization_id: orgId });
       }
     }
 

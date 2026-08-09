@@ -134,6 +134,29 @@ export default function SettingsPage() {
     }
 
     loadUserData();
+
+    // Live polling & window focus sync so member list updates dynamically across devices
+    const intervalId = setInterval(() => {
+      if (currentOrgId) {
+        fetchAndMergeOrgMembers(currentOrgId).then((merged) => {
+          if (merged && merged.length > 0) setMembers(merged);
+        });
+      }
+    }, 4000);
+
+    const onFocus = () => {
+      if (currentOrgId) {
+        fetchAndMergeOrgMembers(currentOrgId).then((merged) => {
+          if (merged && merged.length > 0) setMembers(merged);
+        });
+      }
+    };
+    window.addEventListener("focus", onFocus);
+
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener("focus", onFocus);
+    };
   }, [currentOrgId]);
 
   const handleGenerateInvite = (e: React.FormEvent) => {
