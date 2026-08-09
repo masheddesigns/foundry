@@ -127,9 +127,11 @@ export default function SettingsPage() {
 
     const role = inviteRole === "owner" ? "member" : inviteRole;
     const expiresAt = new Date(Date.now() + 86400000 * 7).toISOString();
+    const orgName = currentOrg?.name || "Foundry Workspace";
+    const orgCurrency = currentOrg?.currency || "INR";
 
-    // Encode org metadata into the token so it works cross-browser
-    const payload = btoa(JSON.stringify({ orgId: targetOrgId, role, expiresAt }));
+    // Encode full org metadata into the token so it works cross-browser on any device
+    const payload = btoa(JSON.stringify({ orgId: targetOrgId, orgName, orgCurrency, role, expiresAt }));
     // Make URL-safe by replacing + / = with - _ ~
     const safePayload = payload.replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "~");
     const shortCode = Math.random().toString(36).substring(2, 6).toUpperCase();
