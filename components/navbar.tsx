@@ -98,6 +98,7 @@ export function Navbar({ onOpenCommand }: NavbarProps) {
               src={avatarUrl}
               alt={userName}
               fill
+              unoptimized
               sizes="32px"
               className="object-cover"
             />

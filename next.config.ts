@@ -14,6 +14,22 @@ const nextConfig: NextConfig = {
         protocol: "https",
         hostname: "images.unsplash.com",
       },
+      {
+        protocol: "https",
+        hostname: "api.dicebear.com",
+      },
+      {
+        protocol: "https",
+        hostname: "avatars.githubusercontent.com",
+      },
+      {
+        protocol: "https",
+        hostname: "unavatar.io",
+      },
+      {
+        protocol: "https",
+        hostname: "gravatar.com",
+      },
     ],
   },
   async headers() {
