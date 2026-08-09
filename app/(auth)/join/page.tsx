@@ -67,6 +67,11 @@ function JoinContent() {
 
   const handleAcceptInvite = () => {
     if (!invite || !currentUser) return;
+    if (invite.email && currentUser.email && invite.email.toLowerCase() !== currentUser.email.toLowerCase()) {
+      setErrorMessage(`This invitation was sent to ${invite.email}. You are logged in as ${currentUser.email}. Please log out and sign in with ${invite.email} to accept.`);
+      return;
+    }
+
     setIsAccepting(true);
 
     const members = MockStore.getOrgMembers(invite.organization_id);

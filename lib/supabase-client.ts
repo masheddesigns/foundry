@@ -118,13 +118,34 @@ export async function signInWithGithub(redirectTo?: string) {
 export async function signOutUser() {
   try {
     if (typeof window !== "undefined") {
-      localStorage.removeItem("foundry-active-org-id");
-      localStorage.removeItem("foundry-user-profile");
-      localStorage.removeItem("foundry-transactions");
-      localStorage.removeItem("foundry-projects");
-      localStorage.removeItem("foundry-tasks");
-      localStorage.removeItem("foundry-notes");
-      localStorage.removeItem("foundry-calendar");
+      // 1. Clear all user-scoped localStorage keys
+      const keysToRemove = [
+        "foundry-active-org-id",
+        "foundry_selected_org_id",
+        "foundry_current_user_profile",
+        "foundry_profiles",
+        "foundry_organizations",
+        "foundry_org_members",
+        "foundry_projects",
+        "foundry_transactions",
+        "foundry_tasks",
+        "foundry_notes",
+        "foundry_calendar_events",
+        "foundry_account_mappings",
+        "foundry_export_batches",
+        "foundry_activity",
+      ];
+      keysToRemove.forEach((key) => localStorage.removeItem(key));
+
+      // 2. Clear sessionStorage
+      sessionStorage.clear();
+
+      // 3. Delete PWA service worker caches
+      if ("caches" in window) {
+        caches.keys().then((names) => {
+          names.forEach((name) => caches.delete(name));
+        });
+      }
     }
     await supabase.auth.signOut();
   } catch {
