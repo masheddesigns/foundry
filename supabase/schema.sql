@@ -219,6 +219,13 @@ create index if not exists idx_export_batches_org on public.export_batches(organ
 create index if not exists idx_account_mappings_org on public.account_mappings(organization_id);
 
 -- Helper Security Functions (SECURITY INVOKER for clean security linter compliance)
+drop function if exists public.is_org_member(text) cascade;
+drop function if exists public.is_org_member(uuid) cascade;
+drop function if exists public.get_user_org_role(text) cascade;
+drop function if exists public.get_user_org_role(uuid) cascade;
+drop function if exists public.delete_organization(text) cascade;
+drop function if exists public.delete_organization(uuid) cascade;
+
 create or replace function public.is_org_member(check_org_id text)
 returns boolean
 language plpgsql
