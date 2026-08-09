@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { MockStore } from "@/lib/mock-store";
 import { getCurrentSession, resolveUserProfile } from "@/lib/supabase-client";
-import { fetchUserOrgsFromSupabase } from "@/lib/supabase-sync";
+import { fetchUserOrgsFromSupabase, fetchAndMergeOrgMembers, pushOrgCreationToSupabase } from "@/lib/supabase-sync";
 import { ShieldCheck, Loader2 } from "lucide-react";
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
@@ -42,11 +42,14 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
         if (user) {
           setIsAuthenticated(true);
 
+          let resolvedProfile = null;
           if (session?.user) {
-            const profile = await resolveUserProfile(session.user);
-            if (profile) {
-              MockStore.setCurrentProfile(profile);
+            resolvedProfile = await resolveUserProfile(session.user);
+            if (resolvedProfile) {
+              MockStore.setCurrentProfile(resolvedProfile);
             }
+          } else if (currentLocalProfile) {
+            resolvedProfile = currentLocalProfile;
           }
 
           // Fetch organizations owned or joined by user.id ONLY
@@ -54,7 +57,6 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
 
           // If no local orgs for a real Supabase user, pull from Supabase (cross-browser join case)
           if (userOrgs.length === 0 && session?.user) {
-            const resolvedProfile = await resolveUserProfile(session.user);
             const remoteOrgs = await fetchUserOrgsFromSupabase(user.id);
             for (const { org, role } of remoteOrgs) {
               MockStore.addOrgFromInvite(org.id, org.name, org.currency || "INR", user.id, resolvedProfile?.name || "", resolvedProfile?.email || "", role);
@@ -71,13 +73,19 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
             }
           } else {
             // Validate stored activeOrgId against user's actual memberships
-            const activeOrgId = MockStore.getSelectedOrgId();
+            const activeOrgId = MockStore.getSelectedOrgId() || userOrgs[0].id;
             const isValidMember = userOrgs.some((o) => o.id === activeOrgId);
 
+            const effectiveOrgId = isValidMember ? activeOrgId : userOrgs[0].id;
             if (!isValidMember) {
-              // Discard unauthorized org ID and select user's first legitimate org
-              MockStore.setActiveOrganization(userOrgs[0].id);
+              MockStore.setActiveOrganization(effectiveOrgId);
             }
+
+            const currentOrg = userOrgs.find((o) => o.id === effectiveOrgId) || userOrgs[0];
+            if (resolvedProfile && currentOrg) {
+              pushOrgCreationToSupabase(currentOrg, resolvedProfile.id, resolvedProfile.name, resolvedProfile.email, resolvedProfile.avatar || "");
+            }
+            fetchAndMergeOrgMembers(effectiveOrgId);
           }
         }
       } catch (err) {

@@ -14,6 +14,9 @@ interface DecodedToken {
   orgCurrency?: string;
   role: string;
   expiresAt: string;
+  members?: any[];
+  projects?: any[];
+  transactions?: any[];
 }
 
 function decodeInviteToken(token: string): DecodedToken | null {
@@ -22,7 +25,13 @@ function decodeInviteToken(token: string): DecodedToken | null {
     if (parts.length >= 3 && parts[0] === "FOUND") {
       const payloadPart = parts.slice(2).join("-");
       const base64 = payloadPart.replace(/-/g, "+").replace(/_/g, "/").replace(/~/g, "=");
-      const decoded = JSON.parse(atob(base64));
+      let jsonStr = "";
+      try {
+        jsonStr = decodeURIComponent(atob(base64));
+      } catch {
+        jsonStr = atob(base64);
+      }
+      const decoded = JSON.parse(jsonStr);
       if (decoded.orgId && decoded.role && decoded.expiresAt) return decoded;
     }
   } catch {}
@@ -125,13 +134,44 @@ function JoinContent() {
     const oName = decodedMeta?.orgName || orgName;
     const oCurrency = decodedMeta?.orgCurrency || "INR";
 
-    // 1. Write to localStorage using correct STORAGE_KEYS
+    // 1. Write org & member to localStorage using correct STORAGE_KEYS
     MockStore.addOrgFromInvite(oid, oName, oCurrency, userId, userName, userEmail, invite.role);
 
-    // 2. Push to Supabase so admin sees new member cross-browser
+    // 2. Seed token snapshot data (members, projects, transactions) into joiner's browser
+    if (decodedMeta?.members && Array.isArray(decodedMeta.members)) {
+      const storedMembers = JSON.parse(localStorage.getItem("foundry_org_members") || "[]");
+      for (const m of decodedMeta.members) {
+        if (!storedMembers.some((em: any) => em.user_id === m.user_id && em.organization_id === oid)) {
+          storedMembers.push(m);
+        }
+      }
+      localStorage.setItem("foundry_org_members", JSON.stringify(storedMembers));
+    }
+
+    if (decodedMeta?.projects && Array.isArray(decodedMeta.projects)) {
+      const storedProjects = JSON.parse(localStorage.getItem("foundry_projects") || "[]");
+      for (const p of decodedMeta.projects) {
+        if (!storedProjects.some((sp: any) => sp.id === p.id)) {
+          storedProjects.push(p);
+        }
+      }
+      localStorage.setItem("foundry_projects", JSON.stringify(storedProjects));
+    }
+
+    if (decodedMeta?.transactions && Array.isArray(decodedMeta.transactions)) {
+      const storedTxs = JSON.parse(localStorage.getItem("foundry_transactions") || "[]");
+      for (const t of decodedMeta.transactions) {
+        if (!storedTxs.some((st: any) => st.id === t.id)) {
+          storedTxs.push(t);
+        }
+      }
+      localStorage.setItem("foundry_transactions", JSON.stringify(storedTxs));
+    }
+
+    // 3. Push to Supabase so admin sees new member cross-browser
     await pushMemberJoinToSupabase(oid, oName, oCurrency, userId, userName, userEmail, userAvatar, invite.role);
 
-    // 3. Mark invite accepted in localStorage if present
+    // 4. Mark invite accepted in localStorage if present
     const stored = localStorage.getItem("foundry_org_invites");
     if (stored) {
       const all: OrganizationInvite[] = JSON.parse(stored);

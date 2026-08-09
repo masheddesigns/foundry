@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Settings, ShieldCheck, Mail, UserPlus, Download, CheckCircle2, Calendar, Link2, Unlink, ArrowLeft, Sun, Moon, Laptop, FileSpreadsheet, Plus, Check, Trash2, LogOut, User, Building, ShieldAlert } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { fetchAndMergeOrgMembers } from "@/lib/supabase-sync";
+import { fetchAndMergeOrgMembers, pushOrgCreationToSupabase } from "@/lib/supabase-sync";
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -95,6 +95,9 @@ export default function SettingsPage() {
         if (resolved) {
           setProfile(resolved);
           setEditingName(resolved.name || "");
+          if (currentOrg) {
+            pushOrgCreationToSupabase(currentOrg, resolved.id, resolved.name, resolved.email, resolved.avatar || "");
+          }
         }
 
         const providers: string[] = user.app_metadata?.providers || [];
@@ -108,6 +111,9 @@ export default function SettingsPage() {
         if (currentProf) {
           setProfile(currentProf);
           setEditingName(currentProf.name || "");
+          if (currentOrg) {
+            pushOrgCreationToSupabase(currentOrg, currentProf.id, currentProf.name, currentProf.email, currentProf.avatar || "");
+          }
         }
       }
 
@@ -139,8 +145,23 @@ export default function SettingsPage() {
     const orgName = currentOrg?.name || "Foundry Workspace";
     const orgCurrency = currentOrg?.currency || "INR";
 
-    // Encode full org metadata into the token so it works cross-browser on any device
-    const payload = btoa(JSON.stringify({ orgId: targetOrgId, orgName, orgCurrency, role, expiresAt }));
+    const currentMembers = MockStore.getOrgMembers(targetOrgId);
+    const currentProjects = MockStore.getProjects(targetOrgId, true);
+    const currentTransactions = MockStore.getTransactions(targetOrgId);
+
+    // Encode full workspace snapshot into the token so it works cross-browser & populates Dashboard + Team Members
+    const payloadObject = {
+      orgId: targetOrgId,
+      orgName,
+      orgCurrency,
+      role,
+      expiresAt,
+      members: currentMembers,
+      projects: currentProjects,
+      transactions: currentTransactions,
+    };
+
+    const payload = btoa(encodeURIComponent(JSON.stringify(payloadObject)));
     // Make URL-safe by replacing + / = with - _ ~
     const safePayload = payload.replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "~");
     const shortCode = Math.random().toString(36).substring(2, 6).toUpperCase();
