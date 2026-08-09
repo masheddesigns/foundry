@@ -5,7 +5,7 @@ create extension if not exists "uuid-ossp";
 
 -- 1. Profiles Table (Users)
 create table if not exists public.profiles (
-  id uuid primary key default gen_random_uuid(),
+  id text primary key,
   name text not null,
   email text not null unique,
   avatar text,
@@ -16,22 +16,22 @@ create table if not exists public.profiles (
 
 -- 2. Organizations Table
 create table if not exists public.organizations (
-  id uuid primary key default gen_random_uuid(),
+  id text primary key,
   name text not null,
   slug text not null unique,
   description text,
   logo_url text,
-  currency text default 'USD',
-  created_by uuid references public.profiles(id) on delete set null,
+  currency text default 'INR',
+  created_by text references public.profiles(id) on delete set null,
   created_at timestamptz default now(),
   updated_at timestamptz default now()
 );
 
 -- 3. Organization Memberships
 create table if not exists public.organization_members (
-  id uuid primary key default gen_random_uuid(),
-  organization_id uuid references public.organizations(id) on delete cascade not null,
-  user_id uuid references public.profiles(id) on delete cascade not null,
+  id text primary key,
+  organization_id text references public.organizations(id) on delete cascade not null,
+  user_id text references public.profiles(id) on delete cascade not null,
   role text not null default 'member' check (role in ('owner', 'admin', 'member', 'viewer')),
   status text not null default 'active' check (status in ('active', 'pending')),
   joined_at timestamptz default now(),
@@ -41,21 +41,21 @@ create table if not exists public.organization_members (
 
 -- 4. Organization Invitations
 create table if not exists public.organization_invites (
-  id uuid primary key default gen_random_uuid(),
-  organization_id uuid references public.organizations(id) on delete cascade not null,
+  id text primary key,
+  organization_id text references public.organizations(id) on delete cascade not null,
   email text not null,
   role text not null default 'member' check (role in ('owner', 'admin', 'member', 'viewer')),
   token text not null unique,
   expires_at timestamptz not null default (now() + interval '7 days'),
-  invited_by uuid references public.profiles(id) on delete set null,
+  invited_by text references public.profiles(id) on delete set null,
   accepted_at timestamptz,
   created_at timestamptz default now()
 );
 
 -- 5. Projects Table (Supports Archiving & Lifecycle)
 create table if not exists public.projects (
-  id uuid primary key default gen_random_uuid(),
-  organization_id uuid references public.organizations(id) on delete cascade not null,
+  id text primary key,
+  organization_id text references public.organizations(id) on delete cascade not null,
   name text not null,
   emoji text default '🚀',
   color text default '#3b82f6',
@@ -67,21 +67,21 @@ create table if not exists public.projects (
 
 -- 6. Transactions Table
 create table if not exists public.transactions (
-  id uuid primary key default gen_random_uuid(),
-  organization_id uuid references public.organizations(id) on delete cascade not null,
+  id text primary key,
+  organization_id text references public.organizations(id) on delete cascade not null,
   type text not null check (type in ('income', 'expense', 'funding', 'transfer')),
-  project_id uuid references public.projects(id) on delete set null,
+  project_id text references public.projects(id) on delete set null,
   amount numeric(12, 2) not null check (amount >= 0),
-  currency text default 'USD',
+  currency text default 'INR',
   category text not null,
   description text,
-  paid_by uuid references public.profiles(id) not null,
+  paid_by text references public.profiles(id),
   payment_method text default 'card',
   receipt text,
   sync_state text default 'synced' check (sync_state in ('synced', 'pending_sync', 'offline', 'sync_failed')),
   transaction_date timestamptz not null default now(),
-  created_by uuid references public.profiles(id),
-  updated_by uuid references public.profiles(id),
+  created_by text references public.profiles(id),
+  updated_by text references public.profiles(id),
   created_at timestamptz default now(),
   updated_at timestamptz default now()
 );
