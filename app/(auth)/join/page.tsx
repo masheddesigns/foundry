@@ -55,6 +55,8 @@ function JoinContent() {
           created_at: new Date().toISOString(),
         };
         setInvite(fallbackInvite);
+      } else if (found.accepted_at) {
+        setErrorMessage("This invitation link has already been used.");
       } else if (found.revoked_at) {
         setErrorMessage("This invitation link has been revoked by an organization administrator.");
       } else if (new Date(found.expires_at) < new Date()) {
