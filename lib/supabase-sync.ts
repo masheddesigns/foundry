@@ -8,6 +8,27 @@
 import { supabase } from "./supabase-client";
 import { Organization, OrganizationMember, Project, Transaction } from "@/types";
 
+export function ensureUuid(str: string): string {
+  if (!str) return "00000000-0000-4000-8000-000000000000";
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (uuidRegex.test(str)) return str;
+
+  let hash1 = 0;
+  let hash2 = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash1 = (hash1 << 5) - hash1 + str.charCodeAt(i);
+    hash1 |= 0;
+    hash2 = (hash2 << 7) - hash2 + str.charCodeAt(i);
+    hash2 |= 0;
+  }
+  const h1 = Math.abs(hash1).toString(16).padStart(8, "0").substring(0, 8);
+  const h2 = Math.abs(hash2).toString(16).padStart(4, "0").substring(0, 4);
+  const h3 = "4" + Math.abs(hash1 * 13).toString(16).padStart(3, "0").substring(0, 3);
+  const h4 = "8" + Math.abs(hash2 * 17).toString(16).padStart(3, "0").substring(0, 3);
+  const h5 = Math.abs(hash1 * 31).toString(16).padStart(12, "0").substring(0, 12);
+  return `${h1}-${h2}-${h3}-${h4}-${h5}`;
+}
+
 // ─── Push member join to Supabase ────────────────────────────────────────────
 
 export async function pushMemberJoinToSupabase(
@@ -21,10 +42,13 @@ export async function pushMemberJoinToSupabase(
   role: string
 ): Promise<void> {
   try {
+    const validOrgId = ensureUuid(orgId);
+    const validUserId = ensureUuid(userId);
+
     if (userId && userEmail) {
       await supabase.from("profiles").upsert(
         {
-          id: userId,
+          id: validUserId,
           name: userName || "Member",
           email: userEmail,
           avatar: userAvatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${userId}`,
@@ -36,12 +60,12 @@ export async function pushMemberJoinToSupabase(
 
     await supabase.from("organizations").upsert(
       {
-        id: orgId,
+        id: validOrgId,
         name: orgName,
         slug: orgName.toLowerCase().replace(/[^a-z0-9]/g, "-"),
         description: "Joined via invitation",
         currency: orgCurrency || "INR",
-        created_by: userId,
+        created_by: validUserId,
         updated_at: new Date().toISOString(),
       },
       { onConflict: "id" }
@@ -78,11 +102,13 @@ export async function pushOrgCreationToSupabase(
   if (!org || !org.id) return;
   try {
     const effectiveUserId = userId || org.created_by || "usr_owner";
+    const validOrgId = ensureUuid(org.id);
+    const validUserId = ensureUuid(effectiveUserId);
 
     if (effectiveUserId && userEmail) {
       await supabase.from("profiles").upsert(
         {
-          id: effectiveUserId,
+          id: validUserId,
           name: userName || "Owner",
           email: userEmail,
           avatar: userAvatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${effectiveUserId}`,
@@ -94,12 +120,12 @@ export async function pushOrgCreationToSupabase(
 
     await supabase.from("organizations").upsert(
       {
-        id: org.id,
+        id: validOrgId,
         name: org.name,
         slug: org.slug || org.name.toLowerCase().replace(/[^a-z0-9]/g, "-"),
         description: org.description || "",
         currency: org.currency || "INR",
-        created_by: effectiveUserId,
+        created_by: validUserId,
         updated_at: new Date().toISOString(),
       },
       { onConflict: "id" }
@@ -108,9 +134,9 @@ export async function pushOrgCreationToSupabase(
     if (effectiveUserId) {
       await supabase.from("organization_members").upsert(
         {
-          id: `${org.id}_${effectiveUserId}`,
-          organization_id: org.id,
-          user_id: effectiveUserId,
+          id: ensureUuid(`${org.id}_${effectiveUserId}`),
+          organization_id: validOrgId,
+          user_id: validUserId,
           user_name: userName || "Owner",
           user_email: userEmail || "",
           user_avatar: userAvatar,
