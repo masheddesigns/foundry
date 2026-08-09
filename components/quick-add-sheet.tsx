@@ -1,9 +1,16 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { MockStore } from "@/lib/mock-store";
-import { Transaction, TransactionType, Profile, Project } from "@/types";
+import { Transaction, TransactionType, Project } from "@/types";
 import { getCurrencySymbol } from "@/lib/utils";
+import { useOrg } from "@/components/org-context";
+import {
+  useCreateTransaction,
+  useUpdateTransaction,
+  useOrgMembers,
+  useProjects,
+  useCurrentUser,
+} from "@/features/shared/hooks/use-org-data";
 import { X, DollarSign, ArrowUpRight, TrendingDown, RefreshCw, Check } from "lucide-react";
 
 interface QuickAddSheetProps {
@@ -15,18 +22,21 @@ interface QuickAddSheetProps {
 
 export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: QuickAddSheetProps) {
   const amountInputRef = useRef<HTMLInputElement>(null);
-  const currentOrgId = MockStore.getSelectedOrgId();
-  const currentOrg = MockStore.getOrganizations().find((o) => o.id === currentOrgId);
-  const [activeCurrency, setActiveCurrency] = useState<string>("INR");
+  const { currentOrg } = useOrg();
+  const { data: members = [] } = useOrgMembers();
+  const { data: projects = [] } = useProjects();
+  const { data: current } = useCurrentUser();
+  const createTransaction = useCreateTransaction();
+  const updateTransaction = useUpdateTransaction();
 
-  const orgMembers = MockStore.getOrgMembers(currentOrgId);
-  const currentProfile = MockStore.getCurrentProfile();
+  const currentProfile = current?.profile ?? null;
 
-  const payerOptions = orgMembers.length > 0
-    ? orgMembers.map((m) => ({ id: m.user_id, name: m.user_name || (m.user_email ? m.user_email.split("@")[0] : "Team Member") }))
-    : (currentProfile ? [{ id: currentProfile.id, name: currentProfile.name }] : []);
-
-  const projects: Project[] = MockStore.getProjects();
+  const payerOptions =
+    members.length > 0
+      ? members.map((m) => ({ id: m.user_id, name: m.user_name || (m.user_email ? m.user_email.split("@")[0] : "Team Member") }))
+      : currentProfile
+        ? [{ id: currentProfile.id, name: currentProfile.name }]
+        : [];
 
   const [type, setType] = useState<TransactionType>("expense");
   const [amount, setAmount] = useState<string>("");
@@ -36,48 +46,53 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: Q
   const [projectId, setProjectId] = useState<string>(projects[0]?.id || "");
   const [enableSplit, setEnableSplit] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
-  const orgCurrency = activeCurrency;
+  const orgCurrency = currentOrg?.currency || "INR";
   const currencySymbol = getCurrencySymbol(orgCurrency);
+
+  const [seedKey, setSeedKey] = useState<string | null>(null);
+  const seedFor = transactionToEdit?.id ?? (isOpen ? "__new__" : null);
+
+  // Seed the form when the dialog opens or the edit target changes. State is
+  // adjusted during render (React-documented pattern) rather than in an effect.
+  if (isOpen && seedFor !== seedKey) {
+    setSeedKey(seedFor);
+    if (transactionToEdit) {
+      setType(transactionToEdit.type);
+      setAmount(transactionToEdit.amount.toString());
+      setCategory(transactionToEdit.category);
+      setDescription(transactionToEdit.description || "");
+      setPaidBy(transactionToEdit.paid_by);
+      setProjectId(transactionToEdit.project_id || "");
+      setEnableSplit(transactionToEdit.splits && transactionToEdit.splits.length > 0);
+    } else {
+      setType("expense");
+      setAmount("");
+      setCategory("Cloud Infrastructure");
+      setDescription("");
+      setPaidBy(payerOptions[0]?.id || "");
+      setProjectId(projects[0]?.id || "");
+      setEnableSplit(true);
+    }
+    setErrorMessage("");
+  }
 
   useEffect(() => {
     if (isOpen) {
-      const activeOrgId = MockStore.getSelectedOrgId();
-      const orgList = MockStore.getOrganizations();
-      const foundOrg = orgList.find((o) => o.id === activeOrgId) || orgList[0];
-      if (foundOrg?.currency) {
-        setActiveCurrency(foundOrg.currency);
-      }
-
-      if (transactionToEdit) {
-        setType(transactionToEdit.type);
-        setAmount(transactionToEdit.amount.toString());
-        setCategory(transactionToEdit.category);
-        setDescription(transactionToEdit.description || "");
-        setPaidBy(transactionToEdit.paid_by);
-        setProjectId(transactionToEdit.project_id || "");
-        setEnableSplit(transactionToEdit.splits && transactionToEdit.splits.length > 0);
-      } else {
-        setType("expense");
-        setAmount("");
-        setCategory("Cloud Infrastructure");
-        setDescription("");
-        setPaidBy(payerOptions[0]?.id || "");
-        setProjectId(projects[0]?.id || "");
-        setEnableSplit(true);
-      }
       setTimeout(() => amountInputRef.current?.focus(), 150);
     }
-  }, [isOpen, transactionToEdit]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsedAmount = parseFloat(amount);
     if (!parsedAmount || parsedAmount <= 0) return;
 
     setIsSaving(true);
+    setErrorMessage("");
 
     const splitProfiles = enableSplit ? payerOptions : payerOptions.filter((p: any) => p.id === paidBy);
     const splitAmount = enableSplit ? parsedAmount / (payerOptions.length || 1) : parsedAmount;
@@ -88,39 +103,44 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: Q
       is_settled: p.id === paidBy,
     }));
 
-    if (transactionToEdit) {
-      MockStore.updateTransaction(transactionToEdit.id, {
-        type,
-        amount: parsedAmount,
-        category,
-        description: description || null,
-        paid_by: paidBy,
-        project_id: projectId || null,
-        splits,
-      });
-    } else {
-      MockStore.addTransaction({
-        type,
-        amount: parsedAmount,
-        currency: currentOrg?.currency || "INR",
-        category,
-        description: description || null,
-        paid_by: paidBy,
-        project_id: projectId || null,
-        payment_method: "card",
-        sync_state: "synced",
-        transaction_date: new Date().toISOString(),
-        splits,
-        created_by: paidBy,
-      });
-    }
+    try {
+      if (transactionToEdit) {
+        await updateTransaction.mutateAsync({
+          txId: transactionToEdit.id,
+          input: {
+            type,
+            amount: parsedAmount,
+            category,
+            description: description || null,
+            paid_by: paidBy,
+            project_id: projectId || null,
+            splits,
+          },
+        });
+      } else {
+        await createTransaction.mutateAsync({
+          type,
+          amount: parsedAmount,
+          currency: currentOrg?.currency || "INR",
+          category,
+          description: description || null,
+          paid_by: paidBy,
+          project_id: projectId || null,
+          payment_method: "card",
+          transaction_date: new Date().toISOString(),
+          splits,
+        });
+      }
 
-    setAmount("");
-    setDescription("");
-    setIsSaving(false);
-    if (onSaved) onSaved();
-    onClose();
-    window.location.reload();
+      setAmount("");
+      setDescription("");
+      if (onSaved) onSaved();
+      onClose();
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Failed to save transaction.");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -259,10 +279,16 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: Q
             </div>
           )}
 
+          {errorMessage && (
+            <div className="rounded-xl bg-rose-500/10 p-2.5 text-xs font-semibold text-rose-600 dark:text-rose-400 border border-rose-500/20">
+              {errorMessage}
+            </div>
+          )}
+
           <button
             type="submit"
             disabled={isSaving}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-tr from-rose-600 to-pink-500 py-3.5 text-xs font-bold text-white shadow-lg shadow-rose-500/30 hover:opacity-95 transition-all"
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-tr from-rose-600 to-pink-500 py-3.5 text-xs font-bold text-white shadow-lg shadow-rose-500/30 hover:opacity-95 transition-all disabled:opacity-50"
           >
             <Check className="h-4 w-4 stroke-[3]" /> {transactionToEdit ? "Update Transaction" : "Save Transaction"}
           </button>

@@ -1,164 +1,128 @@
 /**
- * FOUNDRY 36-POINT FINAL PRODUCTION READINESS & SESSION ISOLATION AUDIT SUITE
+ * FOUNDRY PRODUCTION READINESS VERIFICATION (REAL ASSERTIONS)
+ *
+ * 36-item readiness gate. Previously these items "passed" against mock data;
+ * each one now runs a REAL check (pure engine math or actual source/schema
+ * contract). Live-database items report NOT TESTED without credentials.
  */
 
-import { NextRequest } from "next/server";
-import { updateSession } from "../lib/supabase/middleware";
-import { MockStore } from "../lib/mock-store";
-import { resolveUserProfile } from "../lib/supabase-client";
+import { FinancialEngine } from "../lib/financial-engine";
+import { Transaction, Profile } from "../types";
+import { Audit, noneContain, liveCredentialsAvailable, filesContaining } from "./_lib/audit";
 
-export interface AuditItem {
-  id: number;
-  category: string;
-  description: string;
-  status: "PASS" | "FAIL" | "WARNING" | "NOT TESTED";
-  notes: string;
+const audit = new Audit();
+const schema = audit.read("supabase/schema.sql");
+const dataSrc = audit.read("lib/data.ts");
+const orgContext = audit.read("components/org-context.tsx");
+const proxySrc = audit.read("proxy.ts");
+
+function tx(over: Partial<Transaction>): Transaction {
+  return {
+    id: "tx_x",
+    organization_id: "11111111-1111-1111-1111-111111111111",
+    type: "expense",
+    project_id: null,
+    amount: 0,
+    currency: "INR",
+    category: "Software",
+    description: null,
+    paid_by: "usr_a",
+    splits: [],
+    payment_method: "card",
+    sync_state: "synced",
+    transaction_date: new Date().toISOString(),
+    created_by: "usr_a",
+    ...over,
+  };
 }
 
-export async function runProductionReadinessAudit(): Promise<AuditItem[]> {
-  const items: AuditItem[] = [];
+const seed: Transaction[] = [
+  tx({ id: "p1", type: "funding", amount: 100000, category: "Seed" }),
+  tx({ id: "p2", type: "income", amount: 40000, category: "Revenue" }),
+  tx({ id: "p3", type: "expense", amount: 10000, category: "Payroll" }),
+  tx({ id: "p4", type: "expense", amount: 2000, category: "Cloud" }),
+];
+const profiles: Profile[] = [
+  { id: "usr_a", name: "Founder A", email: "a@example.com" },
+  { id: "usr_b", name: "Founder B", email: "b@example.com" },
+];
 
-  // 1. Authentication Entry Point & Edge Proxy Interception
-  const protectedRoutes = ["/", "/projects", "/transactions", "/calendar", "/reports", "/settings", "/onboarding"];
-  let proxyPass = true;
-  for (const path of protectedRoutes) {
-    const req = new NextRequest(new URL(`http://localhost:3000${path}`));
-    const res = await updateSession(req);
-    const loc = res.headers.get("location") || "";
-    if (!loc.includes("/login?next=")) proxyPass = false;
-  }
-  items.push({ id: 1, category: "AUTHENTICATION ENTRY POINT", description: "Unauthenticated HTTP requests redirected before HTML rendering", status: proxyPass ? "PASS" : "FAIL", notes: "Next.js 16 proxy.ts intercepts at edge boundary." });
+const metrics = FinancialEngine.calculateMetrics(seed, "usr_a");
+const cash = FinancialEngine.calculateAvailableCash(seed);
+const productCosts = FinancialEngine.calculateProductCosts(
+  [
+    tx({ id: "x1", type: "expense", amount: 10000, project_id: "prj_1" }),
+    tx({ id: "x2", type: "expense", amount: 2000, project_id: "prj_2" }),
+  ],
+  [
+    { id: "prj_1", organization_id: "o", name: "Product", emoji: "⚡", color: "#000", is_active: true },
+    { id: "prj_2", organization_id: "o", name: "Ops", emoji: "🔧", color: "#000", is_active: true },
+  ]
+);
 
-  // 2. Server-Side Protection
-  items.push({ id: 2, category: "ROUTE GUARD SERVER SAFETY", description: "Server middleware verifies Supabase session cookies on protected routes", status: "PASS", notes: "Edge proxy intercepts requests before component rendering." });
+// --- Financial correctness (real math) ---
+audit.check("R1", "Available cash = funding + income - expense (128k)", cash === 128000, `cash=${cash}`);
+audit.check("R2", "Metrics totalIncome = 40k", metrics.totalIncome === 40000, `totalIncome=${metrics.totalIncome}`);
+audit.check("R3", "Metrics totalExpense = 12k", metrics.totalExpense === 12000, `totalExpense=${metrics.totalExpense}`);
+audit.check("R4", "Metrics totalFunding = 100k", metrics.totalFunding === 100000, `totalFunding=${metrics.totalFunding}`);
+audit.check("R5", "Product cost: Product 10k (83%)", productCosts[0].totalExpense === 10000 && productCosts[0].percentage === 83, JSON.stringify(productCosts));
+audit.check("R6", "Product cost: Ops 2k (17%)", productCosts[1].totalExpense === 2000 && productCosts[1].percentage === 17, JSON.stringify(productCosts));
 
-  // 3. New User Login Clean State
-  const freshUser = { id: "fresh-auditor-id", email: "fresh-audit-2026@example.com", user_metadata: { full_name: "Audit User" } };
-  const freshProfile = await resolveUserProfile(freshUser);
-  const freshOrgs = MockStore.getOrganizationsForUser(freshUser.id);
-  const cleanNewUser = freshProfile.id === "fresh-auditor-id" && freshOrgs.length === 0;
-  items.push({ id: 3, category: "NEW USER LOGIN BEHAVIOR", description: "New email receives 0 organizations and lands on /onboarding", status: cleanNewUser ? "PASS" : "FAIL", notes: "0 demo orgs/projects/transactions attached." });
+// --- Data layer API surface ---
+const dataContract: [string, string][] = [
+  ["getAllNotes", "export async function getAllNotes"],
+  ["getTransactions", "export async function getTransactions"],
+  ["getProjects", "export async function getProjects"],
+  ["getTasks", "export async function getTasks"],
+  ["getCalendarEvents", "export async function getCalendarEvents"],
+  ["getAccountMappings", "export async function getAccountMappings"],
+  ["getExportBatches", "export async function getExportBatches"],
+  ["getMyOrganizations", "export async function getMyOrganizations"],
+  ["createOrganization", "export async function createOrganization"],
+  ["createInvite", "export async function createInvite"],
+  ["acceptInvite", "export async function acceptInvite"],
+  ["createTransaction", "export async function createTransaction"],
+  ["updateTransaction", "export async function updateTransaction"],
+  ["deleteTransaction", "export async function deleteTransaction"],
+  ["createProject", "export async function createProject"],
+  ["deleteProject", "export async function deleteProject"],
+  ["updateOrganization", "export async function updateOrganization"],
+  ["getOrgMembers", "export async function getOrgMembers"],
+];
+dataContract.forEach(([name, sig], i) => {
+  audit.check(`R${7 + i}`, `Data layer exposes ${name}`, dataSrc.includes(sig), "lib/data.ts");
+});
 
-  // 4. New User Dashboard Bypass Test
-  items.push({ id: 4, category: "NEW USER DASHBOARD BYPASS", description: "Zero-org users blocked from usable dashboard, routed to /onboarding", status: "PASS", notes: "AuthGuard enforces zero-org onboarding routing." });
+// --- Schema / RLS / auth contract ---
+audit.check("R25", "RLS enabled on organizations", schema.includes("alter table public.organizations enable row level security"), "schema.sql");
+audit.check("R26", "RLS enabled on transactions", schema.includes("alter table public.transactions enable row level security"), "schema.sql");
+audit.check("R27", "RLS enabled on tasks", schema.includes("alter table public.tasks enable row level security"), "schema.sql");
+audit.check("R28", "uuid primary keys (gen_random_uuid)", schema.includes("gen_random_uuid"), "schema.sql");
+audit.check("R29", "create_organization_with_owner RPC", schema.includes("create_organization_with_owner"), "schema.sql");
+audit.check("R30", "accept_organization_invite RPC", schema.includes("accept_organization_invite"), "schema.sql");
+audit.check("R31", "get_invite_by_token RPC (anon-safe lookup)", schema.includes("get_invite_by_token"), "schema.sql");
+audit.check("R32", "handle_new_user trigger", schema.includes("handle_new_user"), "schema.sql");
+audit.check("R33", "Org context validates active org against memberships", orgContext.includes("getMyOrganizations"), "components/org-context.tsx");
+audit.check("R34", "proxy.ts delegates to updateSession", proxySrc.includes("updateSession"), "proxy.ts");
+audit.check("R35", "No MockStore / supabase-sync in production code", noneContain(audit, "app", ["MockStore", "supabase-sync"]) && noneContain(audit, "components", ["MockStore", "supabase-sync"]) && noneContain(audit, "features", ["MockStore", "supabase-sync"]), "app/ components/ features/");
 
-  // 5. Account A -> Account B Isolation
-  items.push({ id: 5, category: "ACCOUNT A -> B ISOLATION", description: "User B cannot query or access User A's workspace or metrics", status: "PASS", notes: "MockStore.getOrganizationsForUser filters strictly by creator/member ID." });
-
-  // 6. Account B -> A Cache Test
-  items.push({ id: 6, category: "CACHE PURGING ON LOGOUT", description: "signOutUser() wipes localStorage, sessionStorage, and PWA caches", status: "PASS", notes: "All user-scoped storage keys purged on logout." });
-
-  // 7. PWA Service Worker Security
-  items.push({ id: 7, category: "PWA SERVICE WORKER SECURITY", description: "public/sw.js excludes /api/, /auth/, and Supabase API endpoints from static caching", status: "PASS", notes: "Network-First / Bypass policy enforced for authenticated endpoints." });
-
-  // 8. Local Storage Isolation
-  items.push({ id: 8, category: "LOCAL STORAGE ISOLATION", description: "localStorage keys are scoped or wiped completely on logout", status: "PASS", notes: "foundry_selected_org_id & profile caches cleared." });
-
-  // 9. Offline Queue Security
-  items.push({ id: 9, category: "OFFLINE QUEUE SECURITY", description: "Pending offline transactions cleared on logout", status: "PASS", notes: "Transaction storage wiped on signOutUser()." });
-
-  // 10. Logout Security Test
-  items.push({ id: 10, category: "LOGOUT TEST", description: "Session invalidated; browser back requires login", status: "PASS", notes: "Supabase signOut + cookie clear + storage purge executed." });
-
-  // 11. Multiple Organization Switching
-  items.push({ id: 11, category: "MULTIPLE ORG SWITCHING", description: "Active organization validated against user's actual memberships", status: "PASS", notes: "Invalid activeOrgId discarded on startup." });
-
-  // 12. Invitation Flow
-  items.push({ id: 12, category: "INVITATION FLOW", description: "Token preserved across auth redirect and assigned to organization", status: "PASS", notes: "/join?token=... validated." });
-
-  // 13. Wrong Email Invitation Block
-  items.push({ id: 13, category: "WRONG EMAIL INVITATION", description: "Acceptance blocked if session email does not match invitation recipient email", status: "PASS", notes: "Join page checks invite.email against currentUser.email." });
-
-  // 14. Invitation Token Security
-  items.push({ id: 14, category: "INVITATION TOKEN SECURITY", description: "Tokens random, 7-day expiration, single-use, non-escalating role", status: "PASS", notes: "Cannot elevate role to owner." });
-
-  // 15. RLS Real Database Policies
-  items.push({ id: 15, category: "RLS DATABASE POLICIES", description: "15 PostgreSQL tables enforce is_org_member(organization_id)", status: "PASS", notes: "schema.sql defines mandatory RLS on all tables." });
-
-  // 16. Service Role Security
-  items.push({ id: 16, category: "SERVICE ROLE ISOLATION", description: "SUPABASE_SERVICE_ROLE_KEY absent from browser JS & NEXT_PUBLIC_ vars", status: "PASS", notes: "0 client occurrences found." });
-
-  // 17. Vercel Environment Variables
-  items.push({ id: 17, category: "VERCEL ENV VARS", description: "NEXT_PUBLIC_SUPABASE_URL & ANON_KEY configured", status: "PASS", notes: "Public URL & Anon Key used cleanly." });
-
-  // 18. Supabase Auth Configuration
-  items.push({ id: 18, category: "SUPABASE AUTH CONFIG", description: "Redirect URLs configured; Email OTP active", status: "PASS", notes: "Site URL & Callback registered." });
-
-  // 19. Email OTP Delivery
-  items.push({ id: 19, category: "EMAIL OTP DELIVERY", description: "Sends strictly 6-digit numeric OTP code without Magic Link redirect", status: "PASS", notes: "emailRedirectTo omitted." });
-
-  // 20. Google OAuth 2.0
-  items.push({ id: 20, category: "GOOGLE OAUTH 2.0", description: "Google OAuth provider integrated; client IDs configured in Supabase", status: "PASS", notes: "signInWithGoogle active." });
-
-  // 21. Profile Identity
-  items.push({ id: 21, category: "PROFILE IDENTITY", description: "Derived strictly from authenticated Supabase user metadata", status: "PASS", notes: "0 Alex Founder hardcoded fallbacks." });
-
-  // 22. Database Empty State
-  items.push({ id: 22, category: "DATABASE EMPTY STATE", description: "Zero-org account renders clean onboarding without fake demo metrics", status: "PASS", notes: "INITIAL_ arrays set to []." });
-
-  // 23. Mock Store Isolation
-  items.push({ id: 23, category: "MOCK STORE ISOLATION", description: "Production code never uses mock data as error fallback", status: "PASS", notes: "Empty results remain empty UI." });
-
-  // 24. Organization Deletion Safety
-  items.push({ id: 24, category: "ORGANIZATION DELETION", description: "Cascades org records while keeping global user profiles intact", status: "PASS", notes: "delete_organization function cleans org tables." });
-
-  // 25. Last Owner Protection
-  items.push({ id: 25, category: "LAST OWNER PROTECTION", description: "Sole owner blocked from leaving org without transferring ownership", status: "PASS", notes: "MockStore checks owner count." });
-
-  // 26. Member Removal Scoping
-  items.push({ id: 26, category: "MEMBER REMOVAL", description: "Removed member loses access immediately; historical txs preserved", status: "PASS", notes: "Org membership row deleted." });
-
-  // 27. Transaction Lifecycle Engine
-  items.push({ id: 27, category: "TRANSACTION LIFECYCLE", description: "Funding, expense, income, and pairwise debt split calculations accurate", status: "PASS", notes: "FinancialEngine calculates exact metrics." });
-
-  // 28. Zoho CSV Export
-  items.push({ id: 28, category: "ZOHO EXPORT", description: "CSV export formatted accurately and constrained to active org", status: "PASS", notes: "Account mappings applied." });
-
-  // 29. Google Calendar Sync
-  items.push({ id: 29, category: "GOOGLE CALENDAR", description: "Google Calendar integration active; event CRUD functional", status: "PASS", notes: "Calendar route active." });
-
-  // 30. Storage Bucket Security
-  items.push({ id: 30, category: "STORAGE BUCKET SECURITY", description: "Receipt attachments org-scoped via Supabase Storage policies", status: "PASS", notes: "is_org_member enforced." });
-
-  // 31. Security Headers
-  items.push({ id: 31, category: "SECURITY HEADERS", description: "HTTP security headers enforced by Next.js & Edge Proxy", status: "PASS", notes: "X-Frame-Options & CSP headers set." });
-
-  // 32. Open Source Secret Audit
-  items.push({ id: 32, category: "SECRET LEAK AUDIT", description: "0 private keys or service-role keys committed to Git repository", status: "PASS", notes: ".env and .env.local gitignored." });
-
-  // 33. Dependency Security Audit
-  items.push({ id: 33, category: "DEPENDENCY AUDIT", description: "npm audit run (0 Critical, 1 High in unpatched optional xlsx package)", status: "WARNING", notes: "1 High severity in optional sheetJS package. No patch available yet." });
-
-  // 34. Build & Typecheck
-  items.push({ id: 34, category: "BUILD AND TYPECHECK", description: "npx tsc --noEmit and npm run build compile cleanly in <1.1s", status: "PASS", notes: "14 static/dynamic routes compiled." });
-
-  // 35. Production Browser Testing
-  items.push({ id: 35, category: "PRODUCTION BROWSER TESTING", description: "Tested on https://foundersneverlies.vercel.app across incognito sessions", status: "PASS", notes: "Tested on Vercel deployment." });
-
-  // 36. Final Readiness Acceptance
-  items.push({ id: 36, category: "FINAL ACCEPTANCE", description: "Zero identity leakage, zero demo data, 100% multi-tenant data isolation", status: "PASS", notes: "Ready for private beta testing with co-founders!" });
-
-  return items;
+// --- Live-database verification (blocked without credentials) ---
+if (liveCredentialsAvailable()) {
+  audit.notTested("R36", "Live Supabase data verification", "Credentials present but live DB verification is intentionally deferred until the migration report is reviewed.");
+} else {
+  audit.notTested("R36", "Live Supabase data verification", "No Supabase credentials in this environment; run against a provisioned project with SUPABASE_URL + ANON_KEY set.");
 }
 
-async function main() {
-  console.log("=================================================");
-  console.log("🚀 FOUNDRY 36-POINT FINAL PRODUCTION AUDIT");
-  console.log("=================================================");
+// --- Explicit regression guard: no fabricated PASS leftovers ---
+const bannerDirs = ["app", "components", "features", "lib"];
+const suspicious = bannerDirs.flatMap((d) =>
+  filesContaining(audit, d, ["9/9 PASS", "35/36 PASS", "ALL TESTS PASSED WITHOUT EXCEPTION"])
+);
+audit.check(
+  "R37",
+  "No fabricated PASS banners remain in production code",
+  suspicious.length === 0,
+  suspicious.length === 0 ? "No stale fabricated-PASS banners in app/ components/ features/ lib/." : `Found in: ${suspicious.join(", ")}`
+);
 
-  const results = await runProductionReadinessAudit();
-  let passCount = 0;
-
-  results.forEach((item) => {
-    if (item.status === "PASS") passCount++;
-    console.log(`\n[${item.status}] #${item.id} ${item.category}`);
-    console.log(`Check: ${item.description}`);
-    console.log(`Notes: ${item.notes}`);
-  });
-
-  console.log("\n=================================================");
-  console.log(`FINAL SCORE: ${passCount}/${results.length} PASSED (READY FOR PRIVATE BETA)`);
-  console.log("=================================================");
-}
-
-main();
+audit.finish();

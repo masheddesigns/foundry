@@ -1,59 +1,74 @@
 "use client";
 
 import { useState } from "react";
-import { MockStore } from "@/lib/mock-store";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { ZohoExportModal } from "@/features/reports/components/zoho-export-modal";
 import { exportTransactionsToCSV, exportFounderSettlementsToCSV } from "@/features/reports/utils/csv-exporter";
 import { exportTransactionsToExcel } from "@/features/reports/utils/excel-exporter";
 import { exportFinancialPDFReport, exportFounderSettlementsPDF } from "@/features/reports/utils/pdf-exporter";
-import { ExportBatch, FounderSettlementSummary, OrgRole } from "@/types";
+import { OrgRole, Profile } from "@/types";
+import { FinancialEngine } from "@/lib/financial-engine";
+import { useOrg } from "@/components/org-context";
+import {
+  useTransactions,
+  useProjects,
+  useOrgMembers,
+  membersToProfiles,
+  useAccountMappings,
+  useExportBatches,
+  useRecordExportBatch,
+  useCurrentUser,
+} from "@/features/shared/hooks/use-org-data";
 import { BarChart3, Download, FileSpreadsheet, FileText, CheckCircle2, Handshake, Clock, Eye, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 
 export default function ReportsPage() {
-  const currentOrgId = MockStore.getSelectedOrgId();
-  const orgs = MockStore.getOrganizations();
-  const currentOrg = orgs.find((o) => o.id === currentOrgId) || orgs[0];
+  const { currentOrg } = useOrg();
+  const orgName = currentOrg?.name || "Organization";
+  const currency = currentOrg?.currency || "INR";
+  const currencySymbol =
+    currency === "USD" ? "$" : currency === "EUR" ? "€" : currency === "GBP" ? "£" : currency === "INR" ? "₹" : currency;
 
-  const currentProfile = MockStore.getCurrentProfile();
-  const members = MockStore.getOrgMembers(currentOrgId);
+  const { data: members = [] } = useOrgMembers();
+  const { data: current } = useCurrentUser();
+  const { data: transactions = [] } = useTransactions();
+  const { data: projects = [] } = useProjects();
+  const { data: mappings = [] } = useAccountMappings();
+  const { data: exportBatches = [] } = useExportBatches();
+  const recordExportBatch = useRecordExportBatch();
+
+  const currentProfile = current?.profile ?? null;
   const currentMember = members.find(
     (m) =>
       m.user_id === currentProfile?.id ||
       (m.user_email && currentProfile?.email && m.user_email.toLowerCase() === currentProfile.email.toLowerCase())
   );
   const currentMemberRole: OrgRole = currentMember?.role || "member";
+  const isViewer = currentMemberRole === "viewer";
+
+  const profiles: Profile[] = membersToProfiles(members);
+  const metrics = FinancialEngine.calculateMetrics(transactions, currentProfile?.id || "");
+  const settlements = FinancialEngine.calculateFounderSettlementSummaries(transactions, profiles);
 
   const [activeTab, setActiveTab] = useState<"overview" | "exports" | "settlements">("overview");
   const [isZohoModalOpen, setIsZohoModalOpen] = useState(false);
   const [isExporting, setIsExporting] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  const transactions = MockStore.getTransactions(currentOrgId);
-  const projects = MockStore.getProjects(currentOrgId);
-  const profiles = MockStore.getProfiles();
-  const mappings = MockStore.getAccountMappings(currentOrgId);
-  const metrics = MockStore.calculateMetrics();
-  const exportBatches: ExportBatch[] = MockStore.getExportBatches(currentOrgId);
-  const settlements: FounderSettlementSummary[] = MockStore.calculateFounderSettlementSummaries(transactions, profiles);
-
-  const isViewer = currentMemberRole === "viewer";
-
-  const handleExportStandardCSV = () => {
+  const handleExportStandardCSV = async () => {
     if (isViewer) return;
     setIsExporting("csv");
-    exportTransactionsToCSV(transactions, projects, profiles, mappings, "standard", currentOrg.name);
-    MockStore.recordExportBatch("standard_csv", transactions.length, metrics.totalExpense);
+    exportTransactionsToCSV(transactions, projects, profiles, mappings, "standard", orgName, currency);
+    await recordExportBatch.mutateAsync({ export_type: "standard_csv", record_count: transactions.length, total_amount: metrics.totalExpense });
     setIsExporting(null);
     showSuccess("Standard CSV exported successfully!");
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     if (isViewer) return;
     setIsExporting("excel");
-    exportTransactionsToExcel(transactions, projects, profiles, metrics, settlements, mappings, currentOrg.name);
-    MockStore.recordExportBatch("excel", transactions.length, metrics.totalExpense);
+    exportTransactionsToExcel(transactions, projects, profiles, metrics, settlements, mappings, orgName, currency);
+    await recordExportBatch.mutateAsync({ export_type: "excel", record_count: transactions.length, total_amount: metrics.totalExpense });
     setIsExporting(null);
     showSuccess("7-Tab Excel workbook exported!");
   };
@@ -61,17 +76,17 @@ export default function ReportsPage() {
   const handleExportPDF = async () => {
     if (isViewer) return;
     setIsExporting("pdf");
-    await exportFinancialPDFReport(metrics, transactions, projects, profiles, currentOrg.name);
-    MockStore.recordExportBatch("pdf", transactions.length, metrics.totalExpense);
+    await exportFinancialPDFReport(metrics, transactions, projects, profiles, orgName, currencySymbol);
+    await recordExportBatch.mutateAsync({ export_type: "pdf", record_count: transactions.length, total_amount: metrics.totalExpense });
     setIsExporting(null);
     showSuccess("Investor Financial Statement PDF exported!");
   };
 
-  const handleExportSettlementsCSV = () => {
+  const handleExportSettlementsCSV = async () => {
     if (isViewer) return;
     setIsExporting("set_csv");
-    exportFounderSettlementsToCSV(settlements, currentOrg.name);
-    MockStore.recordExportBatch("founder_settlements", settlements.length, metrics.pendingSplitTotal);
+    exportFounderSettlementsToCSV(settlements, orgName, currency);
+    await recordExportBatch.mutateAsync({ export_type: "founder_settlements", record_count: settlements.length, total_amount: metrics.pendingSplitTotal });
     setIsExporting(null);
     showSuccess("Founder Settlement CSV exported!");
   };
@@ -79,8 +94,8 @@ export default function ReportsPage() {
   const handleExportSettlementsPDF = async () => {
     if (isViewer) return;
     setIsExporting("set_pdf");
-    await exportFounderSettlementsPDF(settlements, currentOrg.name);
-    MockStore.recordExportBatch("founder_settlements", settlements.length, metrics.pendingSplitTotal);
+    await exportFounderSettlementsPDF(settlements, orgName, currencySymbol);
+    await recordExportBatch.mutateAsync({ export_type: "founder_settlements", record_count: settlements.length, total_amount: metrics.pendingSplitTotal });
     setIsExporting(null);
     showSuccess("Founder Settlement PDF Statement generated!");
   };
@@ -98,7 +113,7 @@ export default function ReportsPage() {
           <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
             <BarChart3 className="h-5 w-5 text-primary" /> Reports & Financial Exports
           </h2>
-          <p className="text-xs text-muted-foreground">Export for Zoho Books, co-founder debt splits & investor statements for {currentOrg.name}</p>
+          <p className="text-xs text-muted-foreground">Export for Zoho Books, co-founder debt splits & investor statements for {orgName}</p>
         </div>
       </div>
 
@@ -145,19 +160,19 @@ export default function ReportsPage() {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="glass-card rounded-2xl p-4 border border-border">
               <div className="text-[11px] text-muted-foreground font-semibold uppercase">Available Cash</div>
-              <div className="mt-1 text-xl font-extrabold text-foreground font-numeric">{formatCurrency(metrics.availableCash, currentOrg?.currency || "INR")}</div>
+              <div className="mt-1 text-xl font-extrabold text-foreground font-numeric">{formatCurrency(metrics.availableCash, currency)}</div>
             </div>
             <div className="glass-card rounded-2xl p-4 border border-border">
               <div className="text-[11px] text-muted-foreground font-semibold uppercase">Monthly Burn</div>
-              <div className="mt-1 text-xl font-extrabold text-rose-600 dark:text-rose-400 font-numeric">{formatCurrency(metrics.monthlyBurnRate, currentOrg?.currency || "INR")}</div>
+              <div className="mt-1 text-xl font-extrabold text-rose-600 dark:text-rose-400 font-numeric">{formatCurrency(metrics.monthlyBurnRate, currency)}</div>
             </div>
             <div className="glass-card rounded-2xl p-4 border border-border">
               <div className="text-[11px] text-muted-foreground font-semibold uppercase">Total Income</div>
-              <div className="mt-1 text-xl font-extrabold text-blue-600 dark:text-blue-400 font-numeric">{formatCurrency(metrics.totalIncome, currentOrg?.currency || "INR")}</div>
+              <div className="mt-1 text-xl font-extrabold text-blue-600 dark:text-blue-400 font-numeric">{formatCurrency(metrics.totalIncome, currency)}</div>
             </div>
             <div className="glass-card rounded-2xl p-4 border border-border">
               <div className="text-[11px] text-muted-foreground font-semibold uppercase">Founder Funding</div>
-              <div className="mt-1 text-xl font-extrabold text-emerald-600 dark:text-emerald-400 font-numeric">{formatCurrency(metrics.totalFunding, currentOrg?.currency || "INR")}</div>
+              <div className="mt-1 text-xl font-extrabold text-emerald-600 dark:text-emerald-400 font-numeric">{formatCurrency(metrics.totalFunding, currency)}</div>
             </div>
           </div>
         </div>
@@ -298,7 +313,7 @@ export default function ReportsPage() {
                     <tr key={b.id} className="text-foreground">
                       <td className="p-3 font-bold uppercase text-primary">{b.export_type.replace("_", " ")}</td>
                       <td className="p-3 font-bold font-numeric">{b.record_count} entries</td>
-                      <td className="p-3 font-bold font-numeric">${b.total_amount.toLocaleString()}</td>
+                      <td className="p-3 font-bold font-numeric">{formatCurrency(b.total_amount, currency)}</td>
                       <td className="p-3">{b.downloaded_by_name || "Team Member"}</td>
                       <td className="p-3 text-muted-foreground">{formatDate(b.created_at)}</td>
                     </tr>
@@ -346,7 +361,7 @@ export default function ReportsPage() {
                   <div>
                     <div className="font-bold text-foreground text-sm">{s.profileName}</div>
                     <div className="text-[11px] text-muted-foreground mt-0.5">
-                      Paid: ${s.totalPaid.toLocaleString()} • Equal Fair Share: ${s.fairShare.toLocaleString()}
+                      Paid: {formatCurrency(s.totalPaid, currency)} • Equal Fair Share: {formatCurrency(s.fairShare, currency)}
                     </div>
                   </div>
 
@@ -354,7 +369,7 @@ export default function ReportsPage() {
                     <div className={`font-extrabold font-numeric text-sm ${
                       s.status === "creditor" ? "text-emerald-600 dark:text-emerald-400" : s.status === "debtor" ? "text-rose-600 dark:text-rose-400" : "text-muted-foreground"
                     }`}>
-                      ${Math.abs(s.netSettlement).toLocaleString()}
+                      {formatCurrency(Math.abs(s.netSettlement), currency)}
                     </div>
                     <div className={`text-[10px] font-bold uppercase ${
                       s.status === "creditor" ? "text-emerald-600 dark:text-emerald-400" : s.status === "debtor" ? "text-rose-600 dark:text-rose-400" : "text-muted-foreground"

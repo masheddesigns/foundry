@@ -1,26 +1,33 @@
 "use client";
 
 import { useState } from "react";
-import { MockStore } from "@/lib/mock-store";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { Transaction, TransactionType } from "@/types";
 import { QuickAddSheet } from "@/components/quick-add-sheet";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useOrg } from "@/components/org-context";
+import {
+  useTransactions,
+  useDeleteTransaction,
+  useOrgMembers,
+  useCurrentUser,
+} from "@/features/shared/hooks/use-org-data";
 import { Search, Trash2, CheckCircle2, Clock, WifiOff, MoreVertical, Edit3 } from "lucide-react";
-import { deleteTransactionFromSupabase } from "@/lib/supabase-sync";
 
 export default function TransactionsPage() {
+  const { currentOrg } = useOrg();
   const [filterType, setFilterType] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
 
-  const currentOrgId = MockStore.getSelectedOrgId();
-  const transactions: Transaction[] = MockStore.getTransactions();
+  const { data: transactions = [] } = useTransactions();
+  const { data: members = [] } = useOrgMembers();
+  const { data: current } = useCurrentUser();
+  const deleteTransaction = useDeleteTransaction();
 
-  const currentProfile = MockStore.getCurrentProfile();
-  const members = MockStore.getOrgMembers(currentOrgId);
+  const currentProfile = current?.profile ?? null;
   const currentMember = members.find(
     (m) =>
       m.user_id === currentProfile?.id ||
@@ -28,6 +35,9 @@ export default function TransactionsPage() {
   );
   const currentUserRole = currentMember?.role || "member";
   const isViewer = currentUserRole === "viewer";
+  const currency = currentOrg?.currency || "INR";
+
+  const memberNameById = new Map(members.map((m) => [m.user_id, m.user_name || (m.user_email ? m.user_email.split("@")[0] : "Team Member")]));
 
   const filtered = transactions.filter((t) => {
     const matchesType = filterType === "all" || t.type === filterType;
@@ -39,10 +49,8 @@ export default function TransactionsPage() {
 
   const handleConfirmDelete = async () => {
     if (isViewer || !deletingTransaction) return;
-    await deleteTransactionFromSupabase(deletingTransaction.id);
-    MockStore.deleteTransaction(deletingTransaction.id);
+    await deleteTransaction.mutateAsync(deletingTransaction.id);
     setDeletingTransaction(null);
-    window.location.reload();
   };
 
   const renderTypeBadge = (type: TransactionType) => {
@@ -145,13 +153,7 @@ export default function TransactionsPage() {
                     <span>{formatDate(tx.transaction_date)}</span>
                     <span>•</span>
                     <span>
-                      Paid by {
-                        (() => {
-                          const members = MockStore.getOrgMembers(currentOrgId);
-                          const payer = members.find((m) => m.user_id === tx.paid_by);
-                          return payer?.user_name || (payer?.user_email ? payer.user_email.split("@")[0] : "Team Member");
-                        })()
-                      }
+                      Paid by {memberNameById.get(tx.paid_by) || "Team Member"}
                     </span>
                     <span>•</span>
                     {renderSyncBadge(tx.sync_state)}
@@ -159,7 +161,7 @@ export default function TransactionsPage() {
 
                   {tx.splits && tx.splits.length > 0 && (
                     <div className="text-[11px] text-muted-foreground font-medium pt-0.5">
-                      Split ({tx.splits.length} members): {formatCurrency(tx.splits[0].amount, MockStore.getOrganizations().find((o) => o.id === currentOrgId)?.currency || "INR")} each
+                      Split ({tx.splits.length} members): {formatCurrency(tx.splits[0].amount, currency)} each
                     </div>
                   )}
                 </div>
@@ -168,7 +170,7 @@ export default function TransactionsPage() {
                   <div className={`text-sm font-extrabold font-numeric ${
                     tx.type === "expense" ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"
                   }`}>
-                    {tx.type === "expense" ? "-" : "+"}{formatCurrency(tx.amount, MockStore.getOrganizations().find((o) => o.id === currentOrgId)?.currency || "INR")}
+                    {tx.type === "expense" ? "-" : "+"}{formatCurrency(tx.amount, currency)}
                   </div>
 
                   {!isViewer && (
@@ -217,7 +219,6 @@ export default function TransactionsPage() {
         isOpen={editingTransaction !== null}
         transactionToEdit={editingTransaction}
         onClose={() => setEditingTransaction(null)}
-        onSaved={() => window.location.reload()}
       />
 
       {/* Delete Transaction Confirmation Dialog */}
@@ -228,7 +229,7 @@ export default function TransactionsPage() {
           deletingTransaction ? (
             <div>
               <p className="font-bold text-foreground">{deletingTransaction.description || deletingTransaction.category}</p>
-              <p className="mt-1">Amount: ${deletingTransaction.amount.toLocaleString()}</p>
+              <p className="mt-1">Amount: {formatCurrency(deletingTransaction.amount, currency)}</p>
               <p className="mt-1 text-rose-600 dark:text-rose-400">
                 This will permanently delete this transaction and update treasury cash, burn rate, and co-founder split settlements.
               </p>

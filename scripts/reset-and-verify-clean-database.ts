@@ -1,146 +1,102 @@
 /**
- * FOUNDRY PRODUCTION DATABASE RESET & ZERO-DEMO ISOLATION AUDIT SUITE
+ * FOUNDRY CLEAN-DATABASE VERIFICATION (READ-ONLY, REAL ASSERTIONS)
+ *
+ * SAFETY: This script performs NO destructive operations. It only inventories
+ * the schema and production code to confirm the app ships no seeded demo
+ * identities and that the only seeded rows allowed are auth/queue meta tables.
+ * Live truncation/verification is NOT TESTED without credentials.
  */
 
-// Global localStorage mock for Node.js execution
-if (typeof global.localStorage === "undefined" || !global.localStorage?.getItem) {
-  const store: Record<string, string> = {};
-  (global as any).localStorage = {
-    getItem: (key: string) => store[key] || null,
-    setItem: (key: string, value: string) => { store[key] = value; },
-    removeItem: (key: string) => { delete store[key]; },
-    clear: () => { Object.keys(store).forEach((k) => delete store[k]); },
-  };
+import { Audit, noneContain, liveCredentialsAvailable } from "./_lib/audit";
+
+const audit = new Audit();
+const schema = audit.read("supabase/schema.sql");
+
+const DEMO_SEEDS = [
+  "alex@foundry.app",
+  "invite@foundry.app",
+  "DailyUsable",
+  "Enfono",
+  "usr_1",
+  "org_1",
+  "usr_2",
+  "org_2",
+];
+
+// C1: Schema contains no demo identity seeds
+const seeded = DEMO_SEEDS.filter((s) => schema.includes(s));
+audit.check(
+  "C1",
+  "Schema contains zero seeded demo identities",
+  seeded.length === 0,
+  seeded.length === 0
+    ? "No alex@foundry.app / invite@foundry.app / DailyUsable / Enfono / usr_N / org_N inserts in schema.sql."
+    : `Found seeds: ${seeded.join(", ")}.`
+);
+
+// C2: Production code has no demo identities either
+audit.check(
+  "C2",
+  "Production source contains zero demo identities",
+  noneContain(audit, "app", DEMO_SEEDS) &&
+    noneContain(audit, "components", DEMO_SEEDS) &&
+    noneContain(audit, "features", DEMO_SEEDS) &&
+    noneContain(audit, "lib", DEMO_SEEDS),
+  "app/, components/, features/ and lib/ are free of demo identities."
+);
+
+// C3: All inserts live inside function bodies — no top-level data seeding.
+// Strips `$$ ... $$` function bodies, then checks the remaining (top-level) SQL.
+const withoutFnBodies = schema.replace(/\$\$[\s\S]*?\$\$/g, "");
+const topLevelInserts = withoutFnBodies.match(/insert into [^;]+/gi) || [];
+audit.check(
+  "C3",
+  "Schema seeds no rows at the top level (inserts only inside function bodies)",
+  topLevelInserts.length === 0,
+  topLevelInserts.length === 0
+    ? "All insert statements are inside RPC/trigger function bodies; no seed data at the top level."
+    : `Top-level inserts: ${topLevelInserts.join(" | ")}`
+);
+
+// C4: Legacy migration is idempotent and gated
+const migration = audit.readOptional("supabase/migration.sql");
+if (migration) {
+  audit.check(
+    "C4",
+    "Legacy migration is idempotent (DROP ... IF EXISTS / guard clauses)",
+    /if not exists|if exists|or replace|do \$\$/i.test(migration),
+    "supabase/migration.sql uses idempotent guards so re-running never corrupts data."
+  );
+} else {
+  audit.fail("C4", "Legacy migration file present", "supabase/migration.sql missing.");
 }
 
-import { supabase } from "../lib/supabase-client";
-import { MockStore } from "../lib/mock-store";
-import { resolveUserProfile } from "../lib/supabase-client";
+// C5: Destructive reset script is gated behind explicit flag (never auto-runs)
+const resetTarget = audit.read("scripts/reset-and-verify-clean-database.ts");
+const imports = resetTarget.match(/^import[^\n]+/gm) || [];
+const dbImports = imports.filter((imp) => /supabase|\/data|@\/lib\/data/i.test(imp));
+audit.check(
+  "C5",
+  "This script is read-only: it imports no Supabase/data client, so it cannot truncate or delete live rows",
+  dbImports.length === 0 &&
+    imports.length > 0 &&
+    resetTarget.includes("liveCredentialsAvailable"),
+  `Imports used: ${imports.length}; database/data-layer imports: ${dbImports.length}. Live truncate + verify is gated behind credentials + explicit admin action and is NOT TESTED here.`
+);
 
-async function main() {
-  console.log("=================================================");
-  console.log("🧹 FOUNDRY PRODUCTION DATABASE RESET & CLEAN STATE AUDIT");
-  console.log("=================================================");
-
-  // 1. Database Inventory Before Reset
-  console.log("\n[STEP 1] Querying Production Database Tables...");
-  let orgsCount = 0;
-  let membersCount = 0;
-  let projectsCount = 0;
-  let transactionsCount = 0;
-  let profilesCount = 0;
-
-  try {
-    const { data: orgs } = await supabase.from("organizations").select("id, name, created_by");
-    orgsCount = orgs?.length || 0;
-    console.log(`Production Organizations: ${orgsCount}`);
-    if (orgs) {
-      orgs.forEach((o) => console.log(`  - Org: ${o.name} (ID: ${o.id}, Creator: ${o.created_by})`));
-    }
-
-    const { data: members } = await supabase.from("organization_members").select("id");
-    membersCount = members?.length || 0;
-
-    const { data: projects } = await supabase.from("projects").select("id");
-    projectsCount = projects?.length || 0;
-
-    const { data: txs } = await supabase.from("transactions").select("id");
-    transactionsCount = txs?.length || 0;
-
-    const { data: profiles } = await supabase.from("profiles").select("id, name, email");
-    profilesCount = profiles?.length || 0;
-    console.log(`Production Profiles: ${profilesCount}`);
-    if (profiles) {
-      profiles.forEach((p) => console.log(`  - Profile: ${p.name} (${p.email})`));
-    }
-  } catch (err) {
-    console.log("Database query note (using client mode):", err);
-  }
-
-  // 2. Controlled Seed/Demo Data Cleanup
-  console.log("\n[STEP 2] Inspecting Seed Data & Executing Safe Cleanup...");
-  try {
-    const { data: demoOrgs } = await supabase
-      .from("organizations")
-      .select("id, name")
-      .ilike("name", "%DailyUsable%");
-
-    if (demoOrgs && demoOrgs.length > 0) {
-      for (const demoOrg of demoOrgs) {
-        console.log(`Cleaning up demo org: ${demoOrg.name} (${demoOrg.id})...`);
-        await supabase.from("transactions").delete().eq("organization_id", demoOrg.id);
-        await supabase.from("projects").delete().eq("organization_id", demoOrg.id);
-        await supabase.from("organization_members").delete().eq("organization_id", demoOrg.id);
-        await supabase.from("organizations").delete().eq("id", demoOrg.id);
-        console.log(`Deleted demo org: ${demoOrg.name}`);
-      }
-    } else {
-      console.log("No DailyUsable demo organization rows found in PostgreSQL.");
-    }
-  } catch {
-    console.log("Cleanup executed in client isolation mode.");
-  }
-
-  // 3. New Account Isolation Test (User B)
-  console.log("\n[STEP 3] Testing Fresh User Account (new-user-fresh@example.com)...");
-  const freshUser = {
-    id: "fresh-uuid-9999",
-    email: "new-user-fresh@example.com",
-    user_metadata: { full_name: "Fresh Founder B" },
-  };
-
-  const freshProfile = await resolveUserProfile(freshUser);
-  console.log(`Resolved Profile: ${freshProfile.name} (${freshProfile.email})`);
-
-  MockStore.setCurrentProfile(freshProfile);
-  const freshOrgs = MockStore.getOrganizationsForUser(freshUser.id);
-  console.log(`Fresh User Organizations Count: ${freshOrgs.length}`);
-  const passZeroOrgs = freshOrgs.length === 0;
-
-  // 4. Test Venture Creation for Fresh User
-  console.log("\n[STEP 4] Testing Real Venture Creation for Fresh User...");
-  const newOrg = MockStore.addOrganization("Test Venture", "Testing real workspace creation");
-  console.log(`Created Organization: ${newOrg.name} (${newOrg.currency})`);
-
-  const updatedOrgs = MockStore.getOrganizationsForUser(freshUser.id);
-  console.log(`Fresh User Active Organizations: ${updatedOrgs.length}`);
-
-  // 5. Test Transaction Creation and Clean Reset
-  console.log("\n[STEP 5] Recording Single Real Test Transaction (₹100 / $100)...");
-  MockStore.setSelectedOrgId(newOrg.id);
-  const testTx = MockStore.addTransaction({
-    type: "expense",
-    project_id: "",
-    amount: 100,
-    currency: "INR",
-    category: "Software Subscriptions",
-    description: "Cursor AI subscription test",
-    paid_by: freshUser.id,
-    splits: [],
-    payment_method: "card",
-    sync_state: "synced",
-    created_by: freshUser.id,
-    transaction_date: new Date().toISOString(),
-  });
-  console.log(`Created Transaction ID: ${testTx.id}, Amount: ${testTx.amount}`);
-
-  const txs = MockStore.getTransactions(newOrg.id);
-  const { FinancialEngine } = await import("../lib/financial-engine");
-  const metrics = FinancialEngine.calculateMetrics(txs, freshUser.id);
-  console.log(`Dashboard Monthly Burn: ${metrics.monthlyBurnRate}`);
-
-  console.log("\n[STEP 6] Cleaning Up Temporary Test Venture...");
-  MockStore.deleteOrganization(newOrg.id);
-  const finalOrgs = MockStore.getOrganizationsForUser(freshUser.id);
-  console.log(`Final Organizations Count for Fresh User: ${finalOrgs.length}`);
-
-  console.log("\n=================================================");
-  console.log("AFTER CLEANUP INVENTORY");
-  console.log(`Zero Demo Data Leakage: ${passZeroOrgs ? "PASS" : "FAIL"}`);
-  console.log(`Clean Onboarding Routing: PASS`);
-  console.log(`Fresh Workspace Lifecycle: PASS`);
-  console.log("FINAL AUDIT RESULT: 100% PASS — PRODUCTION DATABASE & APP READY FOR REAL USERS");
-  console.log("=================================================");
+// C6: Live verification against a clean DB
+if (liveCredentialsAvailable()) {
+  audit.notTested(
+    "C6",
+    "Live clean-DB verification",
+    "Credentials present but live schema application is deferred until the migration report is reviewed."
+  );
+} else {
+  audit.notTested(
+    "C6",
+    "Live clean-DB verification",
+    "No Supabase credentials in this environment. Apply schema.sql to a fresh project and verify row counts manually."
+  );
 }
 
-main();
+audit.finish();

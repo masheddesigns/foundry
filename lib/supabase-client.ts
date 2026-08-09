@@ -1,85 +1,61 @@
+// ============================================================================
+// lib/supabase-client.ts — browser Supabase client + auth entry points
+//
+// There is no in-memory store here and no placeholder-key fallback. If the
+// Supabase URL/anon key are not configured the client factory throws, so the
+// app can never silently run against a fake backend. All data access happens
+// in lib/data.ts; this file only exposes the client and auth helpers.
+// ============================================================================
+
 import { createBrowserClient } from "@supabase/ssr";
-import { MockStore } from "./mock-store";
+import { getSupabaseConfig } from "./env";
 
-const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || "https://lrdgbkdxnyaobhwdcabn.supabase.co").trim();
-const supabaseAnonKey = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxyZGdia2R4bnlhb2Jod2RjYWJuIiwicm9sZSI6ImFub24iLCJpYXQiOjE2NzI1MzExOTksImV4cCI6MjA4ODE2NzE5OX0.placeholder").trim();
+const { url, anonKey } = getSupabaseConfig();
 
-const isBrowser = typeof window !== "undefined";
-const dummyCookies: Record<string, string> = {};
-
-export const supabase = isBrowser
-  ? createBrowserClient(supabaseUrl, supabaseAnonKey)
-  : createBrowserClient(supabaseUrl, supabaseAnonKey, {
-      cookies: {
-        getAll() {
-          return Object.entries(dummyCookies).map(([name, value]) => ({ name, value }));
-        },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) => {
-            dummyCookies[name] = value;
-          });
-        },
-      },
-    });
+export const supabase = createBrowserClient(url, anonKey);
 
 export async function getCurrentSession() {
-  try {
-    const { data, error } = await supabase.auth.getSession();
-    if (error) return null;
-    return data.session;
-  } catch {
-    return null;
-  }
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  return data.session;
 }
 
-export async function resolveUserProfile(user: any) {
+// Best-effort profile resolve/upsert for the signed-in user. Prefer
+// lib/data.ts `ensureProfile` in new code; this stays here so the auth pages
+// do not need to import the data layer before sign-in is complete.
+export async function resolveUserProfile(user: { id: string; email?: string; user_metadata?: Record<string, unknown> }) {
   if (!user || !user.id) return null;
 
-  try {
-    const { data: existingProfile } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", user.id)
-      .single();
+  const { data: existingProfile } = await supabase
+    .from("profiles")
+    .select("*")
+    .eq("id", user.id)
+    .maybeSingle();
 
-    if (existingProfile) return existingProfile;
+  if (existingProfile) return existingProfile;
 
-    const email = user.email || "";
-    const name = user.user_metadata?.full_name || user.user_metadata?.name || (email ? email.split("@")[0] : "New Founder");
-    const avatar = user.user_metadata?.avatar_url || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.id}`;
+  const email = user.email || "";
+  const name =
+    user.user_metadata?.full_name ||
+    user.user_metadata?.name ||
+    (email ? email.split("@")[0] : "New Founder");
+  const avatar = user.user_metadata?.avatar_url || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.id}`;
 
-    const newProfile = {
-      id: user.id,
-      name,
-      email,
-      avatar,
-      created_at: new Date().toISOString(),
-    };
+  const { data: insertedProfile, error: insertError } = await supabase
+    .from("profiles")
+    .upsert({ id: user.id, name, email, avatar }, { onConflict: "id" })
+    .select()
+    .single();
 
-    const { data: insertedProfile } = await supabase
-      .from("profiles")
-      .insert(newProfile)
-      .select()
-      .single();
-
-    return insertedProfile || newProfile;
-  } catch {
-    const email = user.email || "";
-    return {
-      id: user.id,
-      name: user.user_metadata?.full_name || (email ? email.split("@")[0] : "New Founder"),
-      email,
-      avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.id}`,
-      created_at: new Date().toISOString(),
-    };
-  }
+  if (insertError) throw insertError;
+  return insertedProfile;
 }
-
-
 
 export async function signInWithGoogle(redirectTo?: string) {
   const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
-  const callbackUrl = redirectTo ? `${origin}/auth/callback?next=${encodeURIComponent(redirectTo)}` : `${origin}/auth/callback`;
+  const callbackUrl = redirectTo
+    ? `${origin}/auth/callback?next=${encodeURIComponent(redirectTo)}`
+    : `${origin}/auth/callback`;
 
   return await supabase.auth.signInWithOAuth({
     provider: "google",
@@ -91,7 +67,9 @@ export async function signInWithGoogle(redirectTo?: string) {
 
 export async function signInWithGithub(redirectTo?: string) {
   const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
-  const callbackUrl = redirectTo ? `${origin}/auth/callback?next=${encodeURIComponent(redirectTo)}` : `${origin}/auth/callback`;
+  const callbackUrl = redirectTo
+    ? `${origin}/auth/callback?next=${encodeURIComponent(redirectTo)}`
+    : `${origin}/auth/callback`;
 
   return await supabase.auth.signInWithOAuth({
     provider: "github",
@@ -102,13 +80,5 @@ export async function signInWithGithub(redirectTo?: string) {
 }
 
 export async function signOutUser() {
-  try {
-    if (typeof window !== "undefined") {
-      MockStore.signOut();
-      sessionStorage.clear();
-    }
-    await supabase.auth.signOut();
-  } catch {
-    // Ignore signout errors
-  }
+  await supabase.auth.signOut();
 }

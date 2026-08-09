@@ -2,20 +2,17 @@
 
 import { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { MockStore } from "@/lib/mock-store";
 import { getCurrentSession, signInWithGoogle, resolveUserProfile } from "@/lib/supabase-client";
-import { OrganizationInvite, Profile } from "@/types";
+import { Profile } from "@/types";
 import { UserPlus, ShieldCheck, AlertCircle, Loader2, CheckCircle2 } from "lucide-react";
-import { pushMemberJoinToSupabase, fetchInviteFromSupabase, acceptInviteInSupabase } from "@/lib/supabase-sync";
+import * as data from "@/lib/data";
 
 function JoinContent() {
   const searchParams = useSearchParams();
   const token = searchParams.get("token");
 
   const [isLoading, setIsLoading] = useState(true);
-  const [invite, setInvite] = useState<OrganizationInvite | null>(null);
-  const [decodedMeta, setDecodedMeta] = useState<any | null>(null);
-  const [orgName, setOrgName] = useState<string>("Foundry Workspace");
+  const [invite, setInvite] = useState<data.PublicInviteInfo | null>(null);
   const [currentUser, setCurrentUser] = useState<Profile | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const [isJoining, setIsJoining] = useState(false);
@@ -37,32 +34,26 @@ function JoinContent() {
         if (p) setCurrentUser(p);
       }
 
-      // 1. Query Supabase for server-persisted invite record
-      const serverInvite = await fetchInviteFromSupabase(token);
-      if (!serverInvite) {
-        setErrorMessage("Invalid, revoked, or expired invitation token. Please ask a workspace admin for a new invite link.");
+      try {
+        const serverInvite = await data.getInviteByToken(token);
+        if (!serverInvite) {
+          setErrorMessage("Invalid, revoked, or expired invitation token. Please ask a workspace admin for a new invite link.");
+          setIsLoading(false);
+          return;
+        }
+
+        if (serverInvite.accepted_at) {
+          setErrorMessage("This invitation link has already been used.");
+          setIsLoading(false);
+          return;
+        }
+
+        setInvite(serverInvite);
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : "Failed to validate invitation.");
         setIsLoading(false);
         return;
       }
-
-      if (serverInvite.accepted_at) {
-        setErrorMessage("This invitation link has already been used.");
-        setIsLoading(false);
-        return;
-      }
-
-      setDecodedMeta(serverInvite);
-      setOrgName(serverInvite.organizations?.name || "Foundry Workspace");
-      setInvite({
-        id: serverInvite.id,
-        organization_id: serverInvite.organization_id,
-        email: serverInvite.email || "",
-        role: serverInvite.role || "member",
-        token: serverInvite.token,
-        expires_at: serverInvite.expires_at,
-        invited_by: serverInvite.invited_by || "",
-        created_at: serverInvite.created_at,
-      });
       setIsLoading(false);
     }
 
@@ -80,34 +71,22 @@ function JoinContent() {
     }
   };
 
-  const completeJoin = async (userId: string, userName: string, userEmail: string, userAvatar: string = "") => {
+  const handleAcceptInvite = async () => {
     if (!invite || !token) return;
-    const oid = invite.organization_id;
-    const oName = orgName;
-    const oCurrency = decodedMeta?.organizations?.currency || "INR";
-
-    // 1. Execute database-level RPC function in Supabase
-    const rpcRes = await acceptInviteInSupabase(token);
-    if (!rpcRes.success) {
-      setErrorMessage(rpcRes.error || "Failed to join organization. Invite may be invalid or expired.");
-      setIsJoining(false);
-      return;
-    }
-
-    // 2. Write org & member to localStorage using correct STORAGE_KEYS
-    MockStore.addOrgFromInvite(oid, oName, oCurrency, userId, userName, userEmail, invite.role);
-    await pushMemberJoinToSupabase(oid, oName, oCurrency, userId, userName, userEmail, userAvatar, invite.role);
-
-    setJoinedSuccess(true);
-    setTimeout(() => { window.location.href = "/"; }, 900);
-  };
-
-
-
-  const handleAcceptInvite = () => {
-    if (!invite || !currentUser) return;
     setIsJoining(true);
-    completeJoin(currentUser.id, currentUser.name, currentUser.email, currentUser.avatar || "");
+    try {
+      const result = await data.acceptInvite(token);
+      if (!result.success) {
+        setErrorMessage(result.error || "Failed to join organization. Invite may be invalid or expired.");
+        setIsJoining(false);
+        return;
+      }
+      setJoinedSuccess(true);
+      setTimeout(() => { window.location.href = "/"; }, 900);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Failed to join organization. Invite may be invalid or expired.");
+      setIsJoining(false);
+    }
   };
 
   if (isLoading) {
@@ -118,6 +97,8 @@ function JoinContent() {
       </div>
     );
   }
+
+  const orgName = invite?.organization_name || "Foundry Workspace";
 
   return (
     <div className="space-y-6">

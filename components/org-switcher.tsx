@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { MockStore } from "@/lib/mock-store";
-import { Organization } from "@/types";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useOrg } from "@/components/org-context";
+import { createOrganization } from "@/lib/data";
 import { Building2, ChevronDown, Check, Plus, UserPlus, X } from "lucide-react";
 
 interface OrgSwitcherProps {
@@ -10,46 +11,42 @@ interface OrgSwitcherProps {
 }
 
 export function OrgSwitcher({ onOrgChange }: OrgSwitcherProps) {
-  const [orgs, setOrgs] = useState<Organization[]>([]);
-  const [selectedOrgId, setSelectedOrgId] = useState<string>("");
-  const [isOpen, setIsOpen] = useState<boolean>(false);
-  const [mounted, setMounted] = useState<boolean>(false);
+  const router = useRouter();
+  const { memberships, currentOrg, setActiveOrg, refresh } = useOrg();
 
+  const [isOpen, setIsOpen] = useState<boolean>(false);
   const [isCreateOpen, setIsCreateOpen] = useState<boolean>(false);
   const [isJoinOpen, setIsJoinOpen] = useState<boolean>(false);
 
   const [newOrgName, setNewOrgName] = useState("");
   const [newOrgDesc, setNewOrgDesc] = useState("");
   const [inviteToken, setInviteToken] = useState("");
-  const [joinSuccess, setJoinSuccess] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-    const list = MockStore.getOrganizations();
-    setOrgs(list);
-    setSelectedOrgId(MockStore.getSelectedOrgId());
-  }, []);
-
-  const currentOrg = orgs.find((o) => o.id === selectedOrgId) || orgs[0];
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const handleSelectOrg = (id: string) => {
-    setSelectedOrgId(id);
-    MockStore.setSelectedOrgId(id);
+    setActiveOrg(id);
     setIsOpen(false);
     if (onOrgChange) onOrgChange();
-    window.location.reload();
   };
 
-  const handleCreateOrg = (e: React.FormEvent) => {
+  const handleCreateOrg = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newOrgName.trim()) return;
-    const created = MockStore.addOrganization(newOrgName.trim(), newOrgDesc.trim());
-    setOrgs(MockStore.getOrganizations());
-    setSelectedOrgId(created.id);
-    setNewOrgName("");
-    setNewOrgDesc("");
-    setIsCreateOpen(false);
-    window.location.reload();
+    setIsSubmitting(true);
+    setErrorMessage("");
+    try {
+      const org = await createOrganization({ name: newOrgName.trim(), description: newOrgDesc.trim() });
+      setActiveOrg(org.id);
+      await refresh();
+      setNewOrgName("");
+      setNewOrgDesc("");
+      setIsCreateOpen(false);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Failed to create organization.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleJoinOrg = (e: React.FormEvent) => {
@@ -58,14 +55,8 @@ export function OrgSwitcher({ onOrgChange }: OrgSwitcherProps) {
     if (!token) return;
     setIsJoinOpen(false);
     setInviteToken("");
-    window.location.href = `/join?token=${encodeURIComponent(token)}`;
+    router.push(`/join?token=${encodeURIComponent(token)}`);
   };
-
-  if (!mounted) {
-    return (
-      <div className="h-8 w-28 rounded-xl bg-surface-muted animate-pulse border border-border" />
-    );
-  }
 
   return (
     <div className="relative">
@@ -88,21 +79,21 @@ export function OrgSwitcher({ onOrgChange }: OrgSwitcherProps) {
           </div>
 
           <div className="space-y-1">
-            {orgs.map((o) => (
+            {memberships.map((m) => (
               <button
-                key={o.id}
-                onClick={() => handleSelectOrg(o.id)}
+                key={m.organization.id}
+                onClick={() => handleSelectOrg(m.organization.id)}
                 className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-xs font-medium transition-colors ${
-                  o.id === selectedOrgId
+                  m.organization.id === currentOrg?.id
                     ? "bg-primary/10 text-primary font-semibold"
                     : "text-foreground hover:bg-surface-muted"
                 }`}
               >
                 <div className="flex items-center gap-2">
                   <Building2 className="h-3.5 w-3.5 text-muted-foreground" />
-                  <span className="truncate">{o.name}</span>
+                  <span className="truncate">{m.organization.name}</span>
                 </div>
-                {o.id === selectedOrgId && <Check className="h-3.5 w-3.5 text-primary" />}
+                {m.organization.id === currentOrg?.id && <Check className="h-3.5 w-3.5 text-primary" />}
               </button>
             ))}
           </div>
@@ -154,7 +145,7 @@ export function OrgSwitcher({ onOrgChange }: OrgSwitcherProps) {
                   required
                   value={newOrgName}
                   onChange={(e) => setNewOrgName(e.target.value)}
-                  placeholder="e.g. DailyUsable Corp"
+                  placeholder="e.g. Apex Ventures"
                   className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
                   autoFocus
                 />
@@ -171,9 +162,16 @@ export function OrgSwitcher({ onOrgChange }: OrgSwitcherProps) {
                 />
               </div>
 
+              {errorMessage && (
+                <div className="rounded-xl bg-rose-500/10 p-2.5 text-xs font-semibold text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                  {errorMessage}
+                </div>
+              )}
+
               <button
                 type="submit"
-                className="w-full rounded-xl bg-primary py-2.5 text-xs font-bold text-primary-foreground shadow-md hover:bg-blue-600 transition-all"
+                disabled={isSubmitting}
+                className="w-full rounded-xl bg-primary py-2.5 text-xs font-bold text-primary-foreground shadow-md hover:bg-blue-600 transition-all disabled:opacity-50"
               >
                 Create Workspace (Owner)
               </button>
@@ -203,17 +201,11 @@ export function OrgSwitcher({ onOrgChange }: OrgSwitcherProps) {
                   required
                   value={inviteToken}
                   onChange={(e) => setInviteToken(e.target.value)}
-                  placeholder="Paste invitation token (e.g. tok_x82f...)"
+                  placeholder="Paste invitation token"
                   className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-accent focus:outline-none"
                   autoFocus
                 />
               </div>
-
-              {joinSuccess && (
-                <div className="rounded-xl bg-emerald-500/10 p-2.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                  ✓ Token validated! Organization membership granted.
-                </div>
-              )}
 
               <button
                 type="submit"

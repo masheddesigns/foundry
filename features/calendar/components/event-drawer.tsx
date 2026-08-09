@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { MockStore } from "@/lib/mock-store";
-import { Project, Task, Profile } from "@/types";
+import { Project, Task } from "@/types";
 import { X, Calendar } from "lucide-react";
+import { useProjects, useTasks, useCreateCalendarEvent, useCurrentUser } from "@/features/shared/hooks/use-org-data";
 
 interface EventDrawerProps {
   isOpen: boolean;
@@ -12,9 +12,10 @@ interface EventDrawerProps {
 }
 
 export function EventDrawer({ isOpen, onClose, onSaved }: EventDrawerProps) {
-  const projects: Project[] = MockStore.getProjects();
-  const tasks: Task[] = MockStore.getTasks();
-  const profiles: Profile[] = MockStore.getProfiles();
+  const { data: projects = [] } = useProjects();
+  const { data: tasks = [] } = useTasks();
+  const { data: current } = useCurrentUser();
+  const createCalendarEvent = useCreateCalendarEvent();
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -28,35 +29,37 @@ export function EventDrawer({ isOpen, onClose, onSaved }: EventDrawerProps) {
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || !current?.profile) return;
 
     setIsSaving(true);
 
     const startISO = new Date(`${date}T${startTime}:00`).toISOString();
     const endISO = new Date(`${date}T${endTime}:00`).toISOString();
 
-    const currentProf = MockStore.getCurrentProfile();
-    MockStore.addCalendarEvent({
-      project_id: projectId || null,
-      task_id: taskId || null,
-      created_by: currentProf?.id || "usr_current",
-      title: title.trim(),
-      description: description || null,
-      start_at: startISO,
-      end_at: endISO,
-      timezone: "UTC",
-      location: location || null,
-      sync_status: "synced",
-    });
+    try {
+      await createCalendarEvent.mutateAsync({
+        project_id: projectId || null,
+        task_id: taskId || null,
+        title: title.trim(),
+        description: description || null,
+        start_at: startISO,
+        end_at: endISO,
+        timezone: "UTC",
+        location: location || null,
+      });
 
-    setTitle("");
-    setDescription("");
-    setLocation("");
-    setIsSaving(false);
-    onSaved();
-    onClose();
+      setTitle("");
+      setDescription("");
+      setLocation("");
+      onSaved();
+      onClose();
+    } catch (err) {
+      console.error("Failed to create calendar event:", err);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (

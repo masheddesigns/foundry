@@ -1,9 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { MockStore } from "@/lib/mock-store";
-import { TaskStatus, TaskPriority, Profile } from "@/types";
+import { TaskStatus, TaskPriority } from "@/types";
 import { X, CheckSquare, Plus } from "lucide-react";
+import {
+  useOrgMembers,
+  membersToProfiles,
+  useCreateTask,
+} from "@/features/shared/hooks/use-org-data";
 
 interface TaskDrawerProps {
   isOpen: boolean;
@@ -14,7 +18,9 @@ interface TaskDrawerProps {
 }
 
 export function TaskDrawer({ isOpen, projectId, parentTaskId, onClose, onSaved }: TaskDrawerProps) {
-  const profiles: Profile[] = MockStore.getProfiles();
+  const { data: members = [] } = useOrgMembers();
+  const createTask = useCreateTask();
+  const profiles = membersToProfiles(members);
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -32,45 +38,44 @@ export function TaskDrawer({ isOpen, projectId, parentTaskId, onClose, onSaved }
     setSubtaskTitle("");
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
 
     setIsSaving(true);
 
-    const currentProf = MockStore.getCurrentProfile();
-    const formattedSubtasks = subtasks.map((st, idx) => ({
-      id: `sub_${Date.now()}_${idx}`,
-      organization_id: MockStore.getSelectedOrgId(),
-      project_id: projectId,
-      parent_task_id: "",
-      title: st,
-      status: "todo" as TaskStatus,
-      priority: "medium" as TaskPriority,
-      assignee_id: assigneeId,
-      created_by: currentProf?.id || "usr_current",
-      created_at: new Date().toISOString(),
-    }));
+    try {
+      const created = await createTask.mutateAsync({
+        project_id: projectId,
+        parent_task_id: parentTaskId || null,
+        title: title.trim(),
+        description: description || null,
+        status: "todo",
+        priority,
+        assignee_id: assigneeId || null,
+      });
 
-    MockStore.addTask({
-      project_id: projectId,
-      parent_task_id: parentTaskId || null,
-      title: title.trim(),
-      description: description || null,
-      status: "todo",
-      priority,
-      assignee_id: assigneeId || null,
-      assignee_name: profiles.find((p) => p.id === assigneeId)?.name,
-      created_by: currentProf?.id || "usr_current",
-      subtasks: formattedSubtasks,
-    });
+      for (const st of subtasks) {
+        await createTask.mutateAsync({
+          project_id: projectId,
+          parent_task_id: created.id,
+          title: st,
+          status: "todo",
+          priority: "medium",
+          assignee_id: assigneeId || null,
+        });
+      }
 
-    setTitle("");
-    setDescription("");
-    setSubtasks([]);
-    setIsSaving(false);
-    onSaved();
-    onClose();
+      setTitle("");
+      setDescription("");
+      setSubtasks([]);
+      onSaved();
+      onClose();
+    } catch (err) {
+      console.error("Failed to create task:", err);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -121,6 +126,7 @@ export function TaskDrawer({ isOpen, projectId, parentTaskId, onClose, onSaved }
                 onChange={(e) => setAssigneeId(e.target.value)}
                 className="mt-1 w-full rounded-xl bg-surface border border-border p-2 text-xs text-foreground focus:border-primary focus:outline-none"
               >
+                <option value="">Unassigned</option>
                 {profiles.map((pr) => (
                   <option key={pr.id} value={pr.id}>
                     👤 {pr.name}

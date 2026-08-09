@@ -1,10 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { MockStore } from "@/lib/mock-store";
-import { Transaction, Project, Profile, AccountMapping, ZohoExportOptions } from "@/types";
 import { exportTransactionsToCSV, getStableReference } from "@/features/reports/utils/csv-exporter";
-import { X, Download, FileSpreadsheet, AlertTriangle, CheckCircle2, ShieldAlert } from "lucide-react";
+import { useOrg } from "@/components/org-context";
+import {
+  useTransactions,
+  useProjects,
+  useOrgMembers,
+  membersToProfiles,
+  useAccountMappings,
+  useRecordExportBatch,
+} from "@/features/shared/hooks/use-org-data";
+import { X, Download, FileSpreadsheet, AlertTriangle } from "lucide-react";
 
 interface ZohoExportModalProps {
   isOpen: boolean;
@@ -13,14 +20,17 @@ interface ZohoExportModalProps {
 }
 
 export function ZohoExportModal({ isOpen, onClose, onExportSuccess }: ZohoExportModalProps) {
-  const currentOrgId = MockStore.getSelectedOrgId();
-  const orgs = MockStore.getOrganizations();
-  const org = orgs.find((o) => o.id === currentOrgId) || orgs[0];
+  const { currentOrg } = useOrg();
+  const orgName = currentOrg?.name || "Organization";
+  const currency = currentOrg?.currency || "INR";
 
-  const transactions = MockStore.getTransactions(currentOrgId);
-  const projects = MockStore.getProjects(currentOrgId);
-  const profiles = MockStore.getProfiles();
-  const mappings = MockStore.getAccountMappings(currentOrgId);
+  const { data: transactions = [] } = useTransactions();
+  const { data: projects = [] } = useProjects();
+  const { data: members = [] } = useOrgMembers();
+  const { data: mappings = [] } = useAccountMappings();
+  const recordExportBatch = useRecordExportBatch();
+
+  const profiles = membersToProfiles(members);
 
   const [selectedTypes, setSelectedTypes] = useState<string[]>(["expense", "income", "funding"]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>("all");
@@ -38,9 +48,9 @@ export function ZohoExportModal({ isOpen, onClose, onExportSuccess }: ZohoExport
   const unmappedCount = filtered.filter((t) => t.type === "expense" && !categoryMappingMap.has(t.category)).length;
   const totalExportAmount = filtered.reduce((sum, t) => sum + t.amount, 0);
 
-  const handleDownload = () => {
-    exportTransactionsToCSV(filtered, projects, profiles, mappings, "zoho", org.name);
-    MockStore.recordExportBatch("zoho_csv", filtered.length, totalExportAmount);
+  const handleDownload = async () => {
+    exportTransactionsToCSV(filtered, projects, profiles, mappings, "zoho", orgName, currency);
+    await recordExportBatch.mutateAsync({ export_type: "zoho_csv", record_count: filtered.length, total_amount: totalExportAmount });
     onExportSuccess();
     onClose();
   };
@@ -64,7 +74,7 @@ export function ZohoExportModal({ isOpen, onClose, onExportSuccess }: ZohoExport
             <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
             <div>
               <span className="font-bold">{unmappedCount} transactions have unmapped categories.</span>
-              <p className="mt-0.5">They will default to original Foundry category names in the CSV. You can configure exact Zoho Accounts in Settings $\rightarrow$ Integrations.</p>
+              <p className="mt-0.5">They will default to original Foundry category names in the CSV. You can configure exact Zoho Accounts in Settings → Integrations.</p>
             </div>
           </div>
         )}
@@ -122,7 +132,9 @@ export function ZohoExportModal({ isOpen, onClose, onExportSuccess }: ZohoExport
           </div>
           <div>
             <span className="text-muted-foreground font-numeric">Export Amount: </span>
-            <span className="font-extrabold text-primary font-numeric text-sm">${totalExportAmount.toLocaleString()}</span>
+            <span className="font-extrabold text-primary font-numeric text-sm">
+              {totalExportAmount.toLocaleString()} {currency}
+            </span>
           </div>
         </div>
 
@@ -146,7 +158,7 @@ export function ZohoExportModal({ isOpen, onClose, onExportSuccess }: ZohoExport
                     <td className="p-2 font-mono font-bold">{getStableReference(t)}</td>
                     <td className="p-2">{new Date(t.transaction_date).toISOString().slice(0, 10)}</td>
                     <td className="p-2">{categoryMappingMap.get(t.category) || t.category}</td>
-                    <td className="p-2 font-numeric font-bold">${t.amount.toLocaleString()}</td>
+                    <td className="p-2 font-numeric font-bold">{t.amount.toLocaleString()} {currency}</td>
                     <td className="p-2">{t.project_id ? projects.find((p) => p.id === t.project_id)?.name : "General"}</td>
                   </tr>
                 ))}

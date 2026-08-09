@@ -9,7 +9,8 @@ export function exportTransactionsToExcel(
   metrics: DashboardMetrics,
   settlements: FounderSettlementSummary[],
   mappings: AccountMapping[] = [],
-  orgName: string = "DailyUsable"
+  orgName: string = "Organization",
+  currency: string = "USD"
 ) {
   const projectMap = new Map(projects.map((p) => [p.id, p.name]));
   const profileMap = new Map(profiles.map((p) => [p.id, p.name]));
@@ -21,12 +22,12 @@ export function exportTransactionsToExcel(
   const summaryRows = [
     { Metric: "Organization Name", Value: orgName },
     { Metric: "Report Generated Date", Value: new Date().toLocaleDateString() },
-    { Metric: "Available Cash Treasury ($)", Value: metrics.availableCash },
-    { Metric: "Total Funding ($)", Value: metrics.totalFunding },
-    { Metric: "Total Revenue / Income ($)", Value: metrics.totalIncome },
-    { Metric: "Total Operating Expenses ($)", Value: metrics.totalExpense },
-    { Metric: "Pending Splits Owed ($)", Value: metrics.pendingSplitTotal },
-    { Metric: "Monthly Burn Rate ($/mo)", Value: metrics.monthlyBurnRate },
+    { Metric: "Available Cash Treasury (" + currency + ")", Value: metrics.availableCash },
+    { Metric: "Total Funding (" + currency + ")", Value: metrics.totalFunding },
+    { Metric: "Total Revenue / Income (" + currency + ")", Value: metrics.totalIncome },
+    { Metric: "Total Operating Expenses (" + currency + ")", Value: metrics.totalExpense },
+    { Metric: "Pending Splits Owed (" + currency + ")", Value: metrics.pendingSplitTotal },
+    { Metric: "Monthly Burn Rate (" + currency + "/mo)", Value: metrics.monthlyBurnRate },
   ];
   const summarySheet = XLSX.utils.json_to_sheet(summaryRows);
   XLSX.utils.book_append_sheet(workbook, summarySheet, "Executive Summary");
@@ -107,9 +108,9 @@ export function exportTransactionsToExcel(
   // Sheet 7: Founder Monthly Settlements
   const setRows = settlements.map((s) => ({
     "Co-Founder": s.profileName,
-    "Total Expenses Paid ($)": s.totalPaid,
-    "Equal Fair Share ($)": s.fairShare,
-    "Net Settlement ($)": Math.abs(s.netSettlement),
+    [`Total Expenses Paid (${currency})`]: s.totalPaid,
+    [`Equal Fair Share (${currency})`]: s.fairShare,
+    [`Net Settlement (${currency})`]: Math.abs(s.netSettlement),
     Status: s.status === "creditor" ? "Receives (Creditor)" : s.status === "debtor" ? "Pays (Debtor)" : "Settled",
   }));
   const setSheet = XLSX.utils.json_to_sheet(setRows);

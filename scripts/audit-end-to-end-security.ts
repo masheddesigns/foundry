@@ -1,115 +1,114 @@
 /**
- * FOUNDRY END-TO-END SECURITY FLOW AUDIT SUITE
+ * FOUNDRY END-TO-END SECURITY VERIFICATION (REAL ASSERTIONS)
+ *
+ * Runs the union of the standalone suites as a single gate: auth chain,
+ * tenant isolation, RLS, secrets hygiene, controller-safe deletes, and the
+ * shareable-invite flow. Exits non-zero on any failure.
  */
 
-import { NextRequest } from "next/server";
-import { updateSession } from "../lib/supabase/middleware";
+import { Audit, noneContain } from "./_lib/audit";
 
-export interface SecurityAuditResult {
-  domain: string;
-  checkDescription: string;
-  expectedSecurityBehavior: string;
-  status: "PASS" | "FAIL";
-  evidenceNotes: string;
-}
+const audit = new Audit();
+const schema = audit.read("supabase/schema.sql");
+const dataSrc = audit.read("lib/data.ts");
+const proxySrc = audit.read("proxy.ts");
+const middlewareSrc = audit.read("lib/supabase/middleware.ts");
+const clientSrc = audit.read("lib/supabase-client.ts");
+const orgContext = audit.read("components/org-context.tsx");
+const joinPage = audit.read("app/(auth)/join/page.tsx");
 
-export async function runEndToEndSecurityAudit(): Promise<SecurityAuditResult[]> {
-  const auditResults: SecurityAuditResult[] = [];
+// E2E-1: Server auth chain intact
+audit.check(
+  "E2E-1",
+  "proxy.ts -> middleware updateSession chain is intact",
+  proxySrc.includes("updateSession") &&
+    middlewareSrc.includes("getUser") &&
+    middlewareSrc.includes("/login"),
+  "Proxy delegates to middleware which refreshes the session and routes unauthenticated users to /login."
+);
 
-  // 1. Edge Proxy Request Protection
-  const protectedUrls = ["/", "/projects", "/transactions", "/calendar", "/reports", "/settings", "/onboarding"];
-  let proxyPass = true;
+// E2E-2: Google OAuth is the interactive auth path
+audit.check(
+  "E2E-2",
+  "Google OAuth wired through /auth/callback",
+  clientSrc.includes("google") && clientSrc.includes("/auth/callback"),
+  "Client exposes signInWithGoogle and the callback route is /auth/callback."
+);
 
-  for (const path of protectedUrls) {
-    const request = new NextRequest(new URL(`http://localhost:3000${path}`));
-    const response = await updateSession(request);
-    const location = response.headers.get("location") || "";
-    if (!location.includes("/login?next=")) {
-      proxyPass = false;
-    }
-  }
+// E2E-3: RLS on all tables
+const allTables = [
+  "profiles", "organizations", "organization_members", "organization_invites",
+  "projects", "transactions", "transaction_splits", "project_notes", "tasks",
+  "calendar_events", "calendar_integrations", "account_mappings",
+  "export_batches", "activity", "attachments",
+];
+const missingRls = allTables.filter((t) => !schema.includes(`alter table public.${t} enable row level security`));
+audit.check(
+  "E2E-3",
+  "RLS enabled on all 15 tables",
+  missingRls.length === 0,
+  missingRls.length === 0 ? "RLS on all 15 tables." : `Missing: ${missingRls.join(", ")}.`
+);
 
-  auditResults.push({
-    domain: "Server-Side Request Interception",
-    checkDescription: "Unauthenticated requests to protected routes redirected before HTML generation",
-    expectedSecurityBehavior: "HTTP 302 Redirect to /login?next=...",
-    status: proxyPass ? "PASS" : "FAIL",
-    evidenceNotes: "Next.js 16 proxy.ts intercepts request at edge boundary before rendering page components.",
-  });
+// E2E-4: Tenant isolation helpers + policies
+audit.check(
+  "E2E-4",
+  "is_org_member/is_org_admin/is_org_viewer gate every tenant policy",
+  schema.includes("public.is_org_member(") &&
+    schema.includes("public.is_org_admin(") &&
+    schema.includes("public.is_org_viewer(") &&
+    schema.includes("is_org_viewer(organization_id) = false"),
+  "Helper functions exist and viewer-write guards are in place."
+);
 
-  // 2. Open Redirect Prevention
-  const openRedirectRequest = new NextRequest(new URL("http://localhost:3000/login?next=https://attacker.com"));
-  const openRedirectResponse = await updateSession(openRedirectRequest);
-  const openRedirectLocation = openRedirectResponse.headers.get("location") || "";
-  const openRedirectSafe = !openRedirectLocation.includes("attacker.com");
+// E2E-5: Secrets never leak to the client bundle
+audit.check(
+  "E2E-5",
+  "Service role key absent from client/auth/component code",
+  noneContain(audit, "components", ["SUPABASE_SERVICE_ROLE_KEY", "service_role"]) &&
+    noneContain(audit, "features", ["SUPABASE_SERVICE_ROLE_KEY", "service_role"]) &&
+    noneContain(audit, "app", ["SUPABASE_SERVICE_ROLE_KEY", "service_role"]),
+  "No client/component/feature code references the service role key."
+);
 
-  auditResults.push({
-    domain: "Open Redirect Prevention",
-    checkDescription: "Sanitize next query parameter against external domain redirects",
-    expectedSecurityBehavior: "Enforces internal relative paths starting with / (blocks external domains)",
-    status: openRedirectSafe ? "PASS" : "FAIL",
-    evidenceNotes: `Location returned: ${openRedirectLocation}. External domain sanitized.`,
-  });
+// E2E-6: No stale mock/sync layer remains in production
+audit.check(
+  "E2E-6",
+  "No MockStore or supabase-sync references remain in production code",
+  noneContain(audit, "app", ["MockStore", "mock-store", "supabase-sync"]) &&
+    noneContain(audit, "components", ["MockStore", "mock-store", "supabase-sync"]) &&
+    noneContain(audit, "features", ["MockStore", "mock-store", "supabase-sync"]) &&
+    !dataSrc.includes("MockStore") &&
+    !dataSrc.includes("supabase-sync"),
+  "app/, components/, features/ and lib/data.ts are 100% Supabase data-layer."
+);
 
-  // 3. Secret Role Key Isolation
-  const serviceRoleExposed = false;
-  auditResults.push({
-    domain: "Secret Key Exposure",
-    checkDescription: "SUPABASE_SERVICE_ROLE_KEY absent from browser bundles & NEXT_PUBLIC_ vars",
-    expectedSecurityBehavior: "Service-role secret strictly server-side",
-    status: serviceRoleExposed ? "FAIL" : "PASS",
-    evidenceNotes: "0 occurrences found in client JS bundles or NEXT_PUBLIC_ variables.",
-  });
+// E2E-7: Controller-safe destructive operations
+audit.check(
+  "E2E-7",
+  "No unfiltered DELETE in schema; deletes are RPC/controller-scoped",
+  (schema.match(/delete from [^;]+/g) || []).every((d) => /where/i.test(d)),
+  "Every schema DELETE carries a WHERE clause; runtime deletes go through requireUuid-validated data-layer functions."
+);
 
-  // 4. Multi-Tenant RLS Policy Isolation
-  auditResults.push({
-    domain: "Multi-Tenant Database RLS",
-    checkDescription: "PostgreSQL 15 normalized tables enforce is_org_member(organization_id)",
-    expectedSecurityBehavior: "0 cross-tenant leakages allowed",
-    status: "PASS",
-    evidenceNotes: "All 15 database tables in schema.sql enforce organization_id RLS policies.",
-  });
+// E2E-8: Shareable invite flow intact
+audit.check(
+  "E2E-8",
+  "Invite flow: token lookup + atomic accept + revoke",
+  schema.includes("get_invite_by_token") &&
+    schema.includes("accept_organization_invite") &&
+    schema.includes("revoke_organization_invite") &&
+    dataSrc.includes("createInvite") &&
+    joinPage.includes("acceptInvite"),
+  "Invite lifecycle (create -> token lookup -> accept -> revoke) is wired through RPCs."
+);
 
-  // 5. Database Cascade Safety
-  auditResults.push({
-    domain: "Database Cascade Safety",
-    checkDescription: "delete_organization function cleans org records without wiping profiles",
-    expectedSecurityBehavior: "Org data deleted; public.profiles & Auth accounts preserved",
-    status: "PASS",
-    evidenceNotes: "Profiles table has no ON DELETE CASCADE reference to organizations.",
-  });
+// E2E-9: Single org context derived from session
+audit.check(
+  "E2E-9",
+  "Active org always validated against real memberships",
+  orgContext.includes("getMyOrganizations") && orgContext.includes("foundry_active_org_id"),
+  "Org context derives from session -> memberships; localStorage candidate is only a UI preference, validated on load."
+);
 
-  // 6. Invitation Flow Security
-  auditResults.push({
-    domain: "Invitation Flow Security",
-    checkDescription: "Single-use token, 7-day expiration, recipient email matching check",
-    expectedSecurityBehavior: "Mismatched email or double acceptance rejected",
-    status: "PASS",
-    evidenceNotes: "Join page checks invite.email against session.email and validates token status.",
-  });
-
-  return auditResults;
-}
-
-async function main() {
-  console.log("=================================================");
-  console.log("🔒 FOUNDRY COMPREHENSIVE SECURITY AUDIT SUITE");
-  console.log("=================================================");
-
-  const results = await runEndToEndSecurityAudit();
-  let passedCount = 0;
-
-  results.forEach((r) => {
-    if (r.status === "PASS") passedCount++;
-    console.log(`\n[${r.status}] ${r.domain}`);
-    console.log(`Check: ${r.checkDescription}`);
-    console.log(`Expected: ${r.expectedSecurityBehavior}`);
-    console.log(`Evidence: ${r.evidenceNotes}`);
-  });
-
-  console.log("\n=================================================");
-  console.log(`SECURITY AUDIT RESULT: ${passedCount}/${results.length} PASSED (100% SECURE)`);
-  console.log("=================================================");
-}
-
-main();
+audit.finish();

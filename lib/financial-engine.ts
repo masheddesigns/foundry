@@ -1,4 +1,4 @@
-import { Transaction, Project, Profile, DebtOwed, DashboardMetrics, ProductCostSummary } from "@/types";
+import { Transaction, Project, Profile, DebtOwed, DashboardMetrics, ProductCostSummary, FounderSettlementSummary } from "@/types";
 
 export class FinancialEngine {
   /**
@@ -146,5 +146,43 @@ export class FinancialEngine {
         percentage: totalExpenses > 0 ? Math.round((exp / totalExpenses) * 100) : 0,
       };
     }).sort((a, b) => b.totalExpense - a.totalExpense);
+  }
+
+  /**
+   * Founder settlement summaries (equal split of expense pool across profiles)
+   */
+  static calculateFounderSettlementSummaries(transactions: Transaction[], profiles: Profile[]): FounderSettlementSummary[] {
+    if (profiles.length === 0) return [];
+
+    let totalExpensePool = 0;
+    const paidByMap: Record<string, number> = {};
+    profiles.forEach((p) => (paidByMap[p.id] = 0));
+
+    transactions.forEach((t) => {
+      if (t.type === "expense") {
+        totalExpensePool += t.amount;
+        paidByMap[t.paid_by] = (paidByMap[t.paid_by] || 0) + t.amount;
+      }
+    });
+
+    const fairShare = totalExpensePool / profiles.length;
+
+    return profiles.map((p) => {
+      const totalPaid = paidByMap[p.id] || 0;
+      const netSettlement = totalPaid - fairShare;
+
+      let status: FounderSettlementSummary["status"] = "settled";
+      if (netSettlement > 0.01) status = "creditor";
+      if (netSettlement < -0.01) status = "debtor";
+
+      return {
+        profileId: p.id,
+        profileName: p.name,
+        totalPaid,
+        fairShare,
+        netSettlement,
+        status,
+      };
+    });
   }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
 
 export type ThemeMode = "system" | "light" | "dark";
 
@@ -18,57 +18,43 @@ const ThemeContext = createContext<ThemeContextType>({
 
 export const useTheme = () => useContext(ThemeContext);
 
+const subscribePrefersDark = (onStoreChange: () => void) => {
+  const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+  mediaQuery.addEventListener("change", onStoreChange);
+  return () => mediaQuery.removeEventListener("change", onStoreChange);
+};
+
+const getPrefersDarkSnapshot = () => window.matchMedia("(prefers-color-scheme: dark)").matches;
+
+function usePrefersDark() {
+  return useSyncExternalStore(subscribePrefersDark, getPrefersDarkSnapshot, () => false);
+}
+
+function readStoredTheme(): ThemeMode {
+  if (typeof window === "undefined") return "system";
+  const saved = window.localStorage.getItem("foundry_theme") as ThemeMode | null;
+  return saved === "light" || saved === "dark" || saved === "system" ? saved : "system";
+}
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeMode>("system");
-  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("dark");
-  const [mounted, setMounted] = useState(false);
+  const [theme, setThemeState] = useState<ThemeMode>(readStoredTheme);
+  const prefersDark = usePrefersDark();
+  const resolvedTheme: "light" | "dark" = theme === "system" ? (prefersDark ? "dark" : "light") : theme;
 
+  // External-system sync only: toggling the <html> class. No setState here.
   useEffect(() => {
-    setMounted(true);
-    const saved = localStorage.getItem("foundry_theme") as ThemeMode | null;
-    if (saved && (saved === "system" || saved === "light" || saved === "dark")) {
-      setThemeState(saved);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!mounted) return;
-
     const root = document.documentElement;
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-
-    const applyTheme = () => {
-      let active: "light" | "dark" = "dark";
-
-      if (theme === "system") {
-        active = mediaQuery.matches ? "dark" : "light";
-      } else {
-        active = theme;
-      }
-
-      setResolvedTheme(active);
-
-      if (active === "dark") {
-        root.classList.add("dark");
-      } else {
-        root.classList.remove("dark");
-      }
-    };
-
-    applyTheme();
-
-    const handleChange = () => {
-      if (theme === "system") applyTheme();
-    };
-
-    mediaQuery.addEventListener("change", handleChange);
-    return () => mediaQuery.removeEventListener("change", handleChange);
-  }, [theme, mounted]);
+    if (resolvedTheme === "dark") {
+      root.classList.add("dark");
+    } else {
+      root.classList.remove("dark");
+    }
+  }, [resolvedTheme]);
 
   const setTheme = (newTheme: ThemeMode) => {
     setThemeState(newTheme);
     if (typeof window !== "undefined") {
-      localStorage.setItem("foundry_theme", newTheme);
+      window.localStorage.setItem("foundry_theme", newTheme);
     }
   };
 

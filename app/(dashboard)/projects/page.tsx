@@ -1,31 +1,47 @@
 "use client";
 
 import { useState } from "react";
-import { MockStore } from "@/lib/mock-store";
 import { formatCurrency } from "@/lib/utils";
-import { Project, Transaction } from "@/types";
+import { Project } from "@/types";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useOrg } from "@/components/org-context";
+import {
+  useProjects,
+  useCreateProject,
+  useArchiveProject,
+  useRestoreProject,
+  useDeleteProject,
+  useTransactions,
+  useOrgMembers,
+  useCurrentUser,
+  useAllNotes,
+  useTasks,
+} from "@/features/shared/hooks/use-org-data";
 import { Layers, Plus, ChevronRight, Archive, RotateCcw, Trash2, MoreVertical, Edit3 } from "lucide-react";
 import Link from "next/link";
 
-import { deleteProjectFromSupabase, pushProjectToSupabase } from "@/lib/supabase-sync";
-
 export default function ProjectsPage() {
-  const currentOrgId = MockStore.getSelectedOrgId();
-  const currentOrg = MockStore.getOrganizations().find((o) => o.id === currentOrgId);
+  const { currentOrg } = useOrg();
   const [showArchived, setShowArchived] = useState(false);
-  const projects: Project[] = MockStore.getProjects(undefined, showArchived);
-  const transactions: Transaction[] = MockStore.getTransactions();
+  const { data: projects = [] } = useProjects(showArchived);
+  const { data: transactions = [] } = useTransactions();
+  const { data: allNotes = [] } = useAllNotes();
+  const { data: allTasks = [] } = useTasks();
+  const { data: members = [] } = useOrgMembers();
+  const { data: current } = useCurrentUser();
+  const createProject = useCreateProject();
+  const archiveProject = useArchiveProject();
+  const restoreProject = useRestoreProject();
+  const deleteProject = useDeleteProject();
 
   const [newProjectName, setNewProjectName] = useState("");
   const [newEmoji, setNewEmoji] = useState("🚀");
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
-
   const [deletingProject, setDeletingProject] = useState<Project | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
-  const currentProfile = MockStore.getCurrentProfile();
-  const members = MockStore.getOrgMembers(currentOrgId);
+  const currentProfile = current?.profile ?? null;
   const currentMember = members.find(
     (m) =>
       m.user_id === currentProfile?.id ||
@@ -34,49 +50,45 @@ export default function ProjectsPage() {
   const currentUserRole = currentMember?.role || "member";
   const isViewer = currentUserRole === "viewer";
 
+  const notesByProject = new Map<string, number>();
+  allNotes.forEach((n) => notesByProject.set(n.project_id, (notesByProject.get(n.project_id) || 0) + 1));
+  const tasksByProject = new Map<string, number>();
+  allTasks.forEach((t) => tasksByProject.set(t.project_id, (tasksByProject.get(t.project_id) || 0) + 1));
+
   const calculateProjectCost = (projId: string) => {
     return transactions
       .filter((t) => t.project_id === projId && t.type === "expense")
       .reduce((sum, t) => sum + t.amount, 0);
   };
 
-  const handleCreateProject = (e: React.FormEvent) => {
+  const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isViewer || !newProjectName.trim()) return;
-    const proj = MockStore.addProject({
+    setIsSaving(true);
+    await createProject.mutateAsync({
       name: newProjectName.trim(),
       emoji: newEmoji || "🚀",
       color: "#3b82f6",
-      is_active: true,
-      is_archived: false,
     });
     setNewProjectName("");
     setIsCreateOpen(false);
-    window.location.reload();
+    setIsSaving(false);
   };
 
   const handleArchiveProject = (projId: string) => {
     if (isViewer) return;
-    MockStore.archiveProject(projId);
-    const updatedProj = MockStore.getProjects(currentOrgId, true).find((p) => p.id === projId);
-    if (updatedProj) pushProjectToSupabase(updatedProj);
-    window.location.reload();
+    archiveProject.mutate(projId);
   };
 
   const handleRestoreProject = (projId: string) => {
     if (isViewer) return;
-    MockStore.restoreProject(projId);
-    const updatedProj = MockStore.getProjects(currentOrgId, true).find((p) => p.id === projId);
-    if (updatedProj) pushProjectToSupabase(updatedProj);
-    window.location.reload();
+    restoreProject.mutate(projId);
   };
 
   const handleConfirmPermanentDelete = async () => {
     if (isViewer || !deletingProject) return;
-    await deleteProjectFromSupabase(deletingProject.id);
-    MockStore.deleteProject(deletingProject.id);
+    await deleteProject.mutateAsync(deletingProject.id);
     setDeletingProject(null);
-    window.location.reload();
   };
 
   return (
@@ -114,8 +126,8 @@ export default function ProjectsPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {projects.map((p) => {
           const totalSpent = calculateProjectCost(p.id);
-          const tasks = MockStore.getTasks(undefined, p.id);
-          const notes = MockStore.getNotes(undefined, p.id);
+          const taskCount = tasksByProject.get(p.id) || 0;
+          const noteCount = notesByProject.get(p.id) || 0;
 
           return (
             <div
@@ -142,7 +154,7 @@ export default function ProjectsPage() {
                       )}
                     </h3>
                     <div className="text-xs text-muted-foreground">
-                      {tasks.length} Tasks • {notes.length} Notes
+                      {taskCount} Tasks • {noteCount} Notes
                     </div>
                   </div>
                 </Link>
@@ -245,7 +257,8 @@ export default function ProjectsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 rounded-xl bg-primary py-2 text-xs font-bold text-primary-foreground shadow hover:bg-blue-600 transition-all"
+                  disabled={isSaving}
+                  className="flex-1 rounded-xl bg-primary py-2 text-xs font-bold text-primary-foreground shadow hover:bg-blue-600 transition-all disabled:opacity-50"
                 >
                   Create
                 </button>

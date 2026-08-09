@@ -1,21 +1,33 @@
 "use client";
 
-import { useState } from "react";
-import { MockStore } from "@/lib/mock-store";
 import { formatCurrency } from "@/lib/utils";
-import { DollarSign, TrendingDown, ArrowUpRight, Handshake, ChevronRight, Activity, Plus } from "lucide-react";
+import { useOrg } from "@/components/org-context";
+import { useDashboardData } from "@/features/shared/hooks/use-org-data";
+import { DollarSign, TrendingDown, ArrowUpRight, Handshake, ChevronRight, Activity } from "lucide-react";
 import Link from "next/link";
 
 export default function DashboardPage() {
-  const currentOrgId = MockStore.getSelectedOrgId();
-  const orgs = MockStore.getOrganizations();
-  const currentOrg = orgs.find((o) => o.id === currentOrgId);
+  const { currentOrg } = useOrg();
   const currency = currentOrg?.currency || "INR";
+  const { data, isLoading } = useDashboardData();
 
-  const metrics = MockStore.calculateMetrics();
-  const debts = MockStore.calculateDebts();
-  const productCosts = MockStore.calculateProductCosts();
-  const recentTx = MockStore.getTransactions().slice(0, 5);
+  const metrics = data?.metrics;
+  const debts = data?.debts ?? [];
+  const productCosts = data?.productCosts ?? [];
+  const recentTx = data?.recentTransactions ?? [];
+
+  if (isLoading || !metrics) {
+    return (
+      <div className="space-y-6 animate-fade-in pb-16">
+        <div className="h-6 w-56 rounded-xl bg-surface-muted animate-pulse" />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="glass-card rounded-2xl p-4 border border-border h-28 animate-pulse" />
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 animate-fade-in pb-16">
@@ -148,6 +160,32 @@ export default function DashboardPage() {
           </div>
         )}
       </div>
+
+      {recentTx.length > 0 && (
+        <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+              <Activity className="h-4 w-4 text-primary" /> Recent Transactions
+            </h3>
+            <Link href="/transactions" className="text-xs font-bold text-primary hover:underline flex items-center gap-1">
+              View All <ChevronRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+          <div className="divide-y divide-border">
+            {recentTx.map((tx) => (
+              <div key={tx.id} className="py-2.5 flex items-center justify-between text-xs">
+                <div>
+                  <span className="font-bold text-foreground">{tx.description || tx.category}</span>
+                  <span className="text-muted-foreground ml-2">{tx.category}</span>
+                </div>
+                <span className={`font-extrabold font-numeric ${tx.type === "expense" ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"}`}>
+                  {tx.type === "expense" ? "-" : "+"}{formatCurrency(tx.amount, currency)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

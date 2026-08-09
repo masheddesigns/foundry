@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { MockStore } from "@/lib/mock-store";
+import * as data from "@/lib/data";
 import { Building, Plus, KeyRound, ArrowRight, Check } from "lucide-react";
 
 export default function OnboardingPage() {
@@ -21,29 +21,15 @@ export default function OnboardingPage() {
     setIsSubmitting(true);
 
     try {
-      const { getCurrentSession, resolveUserProfile } = await import("@/lib/supabase-client");
-      const { pushOrgCreationToSupabase } = await import("@/lib/supabase-sync");
-
-      const session = await getCurrentSession();
-      const user = session?.user;
-
-      if (!user) {
-        router.push("/login?next=/onboarding");
-        return;
+      const org = await data.createOrganization({
+        name: orgName.trim(),
+        description: description.trim(),
+        currency,
+      });
+      if (typeof window !== "undefined") {
+        localStorage.setItem("foundry_active_org_id", org.id);
       }
-
-      const profile = await resolveUserProfile(user);
-      const creatorId = user.id;
-      const creatorName = profile?.name || user.user_metadata?.full_name || "Founder Owner";
-      const creatorEmail = profile?.email || user.email || "";
-      const creatorAvatar = profile?.avatar || user.user_metadata?.avatar_url || "";
-
-      const newOrg = MockStore.addOrganization(orgName.trim(), description.trim(), creatorId, currency);
-      if (newOrg) {
-        MockStore.setSelectedOrgId(newOrg.id);
-        await pushOrgCreationToSupabase(newOrg, creatorId, creatorName, creatorEmail, creatorAvatar);
-        router.push("/");
-      }
+      router.push("/");
     } catch (err) {
       console.error("Onboarding error:", err);
       setIsSubmitting(false);
@@ -102,7 +88,7 @@ export default function OnboardingPage() {
                 required
                 value={orgName}
                 onChange={(e) => setOrgName(e.target.value)}
-                placeholder="e.g. DailyUsable"
+                placeholder="e.g. Acme Studio"
                 className="mt-1 w-full rounded-2xl bg-surface border border-border p-3 text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
                 autoFocus
               />

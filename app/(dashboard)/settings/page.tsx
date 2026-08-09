@@ -1,62 +1,80 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { MockStore } from "@/lib/mock-store";
 import { useTheme, ThemeMode } from "@/components/theme-provider";
-import { OrganizationMember, OrgRole, CalendarIntegration, AccountMapping, Profile, OrganizationInvite } from "@/types";
+import { OrganizationMember, OrgRole, Profile, OrganizationInvite, CalendarIntegration } from "@/types";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Settings, ShieldCheck, Mail, UserPlus, Download, CheckCircle2, Calendar, Link2, Unlink, ArrowLeft, Sun, Moon, Laptop, FileSpreadsheet, Plus, Check, Trash2, LogOut, User, Building, ShieldAlert } from "lucide-react";
+import {
+  Settings, ShieldCheck, Mail, UserPlus, Download, Calendar, Link2, Unlink, ArrowLeft, Sun, Moon, Laptop,
+  FileSpreadsheet, Plus, Check, Trash2, LogOut, User, Building, ShieldAlert,
+} from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { fetchAndMergeOrgMembers, pushOrgCreationToSupabase, deleteOrgFromSupabase, updateMemberRoleInSupabase, deleteMemberFromSupabase, createInviteInSupabase, revokeInviteInSupabase, ensureUuid } from "@/lib/supabase-sync";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useOrg } from "@/components/org-context";
 import { signOutUser } from "@/lib/supabase-client";
+import * as data from "@/lib/data";
+import {
+  useCurrentUser,
+  useOrgMembers,
+  useRemoveMember,
+  useUpdateMemberRole,
+  useAccountMappings,
+  useUpsertAccountMapping,
+  useInvites,
+  useCreateInvite,
+  useRevokeInvite,
+} from "@/features/shared/hooks/use-org-data";
 
 export default function SettingsPage() {
   const router = useRouter();
   const { theme, setTheme } = useTheme();
-  const currentOrgId = MockStore.getSelectedOrgId();
-  const orgs = MockStore.getOrganizations();
-  const currentOrg = orgs.find((o) => o.id === currentOrgId) || orgs[0];
+  const queryClient = useQueryClient();
+  const { currentOrg, currentRole, refresh } = useOrg();
 
   const [activeTab, setActiveTab] = useState<"account" | "organization" | "preferences" | "integrations" | "danger">("account");
 
-  const [profile, setProfile] = useState<Profile>({
-    id: "",
-    name: "Founder",
-    email: "",
-    avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=foundry",
-  });
-  const [editingName, setEditingName] = useState(profile.name);
+  const { data: current } = useCurrentUser();
+  const profile: Profile | null = current?.profile ?? null;
+  const sessionUser = current?.user ?? null;
+  const providers: string[] = (sessionUser?.app_metadata?.providers as string[] | undefined) ?? [];
+
+  const [editingName, setEditingName] = useState<string>("");
   const [profileSaved, setProfileSaved] = useState(false);
 
-  const [members, setMembers] = useState<OrganizationMember[]>([]);
-  const [integration, setIntegration] = useState<CalendarIntegration>({
-    id: "ci_1",
-    user_id: "",
-    provider: "google",
-    is_connected: true,
-    created_at: new Date().toISOString(),
-  });
+  const [orgCurrency, setOrgCurrency] = useState<string>("INR");
 
-  const [mappings, setMappings] = useState<AccountMapping[]>([]);
+  const [nameSeedKey, setNameSeedKey] = useState<string | undefined>(undefined);
+  if (profile?.name && profile.name !== nameSeedKey) {
+    setNameSeedKey(profile.name);
+    setEditingName(profile.name);
+  }
+
+  const [currencySeedKey, setCurrencySeedKey] = useState<string | undefined>(undefined);
+  if (currentOrg?.currency && currentOrg.currency !== currencySeedKey) {
+    setCurrencySeedKey(currentOrg.currency);
+    setOrgCurrency(currentOrg.currency);
+  }
+
+  const { data: members = [] } = useOrgMembers();
+  const { data: mappings = [] } = useAccountMappings();
+  const { data: pendingInvites = [] } = useInvites();
+  const removeMember = useRemoveMember();
+  const updateMemberRole = useUpdateMemberRole();
+  const upsertAccountMapping = useUpsertAccountMapping();
+  const createInvite = useCreateInvite();
+  const revokeInvite = useRevokeInvite();
+
   const [newCat, setNewCat] = useState("Marketing & Ads");
   const [newZohoAcc, setNewZohoAcc] = useState("Advertising Expense");
   const [mappingSaved, setMappingSaved] = useState(false);
 
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<OrgRole>("member");
-  const [pendingInvites, setPendingInvites] = useState<OrganizationInvite[]>([]);
   const [copiedInviteToken, setCopiedInviteToken] = useState<string | null>(null);
 
-  const [orgCurrency, setOrgCurrency] = useState<string>(currentOrg?.currency || "INR");
   const [orgCurrencySaved, setOrgCurrencySaved] = useState<boolean>(false);
-
-  useEffect(() => {
-    if (currentOrg?.currency) {
-      setOrgCurrency(currentOrg.currency);
-    }
-  }, [currentOrg?.id, currentOrg?.currency]);
 
   // Modal states
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
@@ -64,121 +82,28 @@ export default function SettingsPage() {
   const [isLeaveOrgOpen, setIsLeaveOrgOpen] = useState(false);
   const [isDeleteOrgOpen, setIsDeleteOrgOpen] = useState(false);
 
-  const [activeProviders, setActiveProviders] = useState<{ email: boolean; google: boolean; github: boolean }>({
-    email: true,
-    google: false,
-    github: false,
+  const currentUserRole: OrgRole = currentRole || "member";
+  const currentOrgId = currentOrg?.id;
+
+  const { data: integration } = useQuery<CalendarIntegration | null>({
+    queryKey: ["calendar-integration", profile?.id ?? "none"],
+    enabled: !!profile?.id,
+    queryFn: () => data.getCalendarIntegration(profile!.id),
   });
-
-  // Calculate current user role in active organization for RBAC UI gating
-  const isOrgCreator = currentOrg?.created_by === profile.id || (profile.id && currentOrg?.created_by && ensureUuid(currentOrg.created_by) === profile.id);
-  const foundMemberRole = members.find((m) => m.user_id === profile.id || (m.user_email && profile.email && m.user_email.toLowerCase() === profile.email.toLowerCase()))?.role as OrgRole;
-  const currentUserRole: OrgRole = isOrgCreator ? "owner" : (foundMemberRole || "member");
-
-  const loadPendingInvites = (orgId: string) => {
-    const stored = localStorage.getItem("foundry_org_invites");
-    if (stored) {
-      const all: OrganizationInvite[] = JSON.parse(stored);
-      setPendingInvites(all.filter((i) => i.organization_id === orgId && !i.accepted_at));
-    }
-  };
-
-  useEffect(() => {
-    async function loadUserData() {
-      const { getCurrentSession, resolveUserProfile } = await import("@/lib/supabase-client");
-      const session = await getCurrentSession();
-      const user = session?.user;
-
-      if (user) {
-        const resolved = await resolveUserProfile(user);
-        if (resolved) {
-          setProfile(resolved);
-          setEditingName(resolved.name || "");
-          if (currentOrg) {
-            pushOrgCreationToSupabase(currentOrg, resolved.id, resolved.name, resolved.email, resolved.avatar || "");
-          }
-        }
-      } else {
-        const currentProf = MockStore.getCurrentProfile();
-        if (currentProf) {
-          setProfile(currentProf);
-          setEditingName(currentProf.name || "");
-          if (currentOrg) {
-            pushOrgCreationToSupabase(currentOrg, currentProf.id, currentProf.name, currentProf.email, currentProf.avatar || "");
-          }
-        }
-      }
-
-      const targetUserId = user?.id || MockStore.getCurrentProfile()?.id || "";
-
-      // Merge members across browsers
-      if (currentOrgId) {
-        const merged = await fetchAndMergeOrgMembers(currentOrgId);
-        setMembers(merged.length > 0 ? merged : MockStore.getOrgMembers(currentOrgId));
-      } else {
-        setMembers(MockStore.getOrgMembers(currentOrgId));
-      }
-
-      setIntegration(MockStore.getCalendarIntegration(targetUserId));
-      setMappings(MockStore.getAccountMappings(currentOrgId));
-      loadPendingInvites(currentOrgId);
-    }
-
-    loadUserData();
-
-    // Live polling & window focus sync so member list updates dynamically across devices
-    const intervalId = setInterval(() => {
-      if (currentOrgId) {
-        fetchAndMergeOrgMembers(currentOrgId).then((merged) => {
-          if (merged && merged.length > 0) setMembers(merged);
-        });
-      }
-    }, 4000);
-
-    const onFocus = () => {
-      if (currentOrgId) {
-        fetchAndMergeOrgMembers(currentOrgId).then((merged) => {
-          if (merged && merged.length > 0) setMembers(merged);
-        });
-      }
-    };
-    window.addEventListener("focus", onFocus);
-
-    return () => {
-      clearInterval(intervalId);
-      window.removeEventListener("focus", onFocus);
-    };
-  }, [currentOrgId]);
 
   const handleGenerateInvite = async (e: React.FormEvent) => {
     e.preventDefault();
-    const targetOrgId = currentOrg?.id || currentOrgId || MockStore.getSelectedOrgId();
-    if (!targetOrgId) return;
+    if (!currentOrgId) return;
 
     const targetEmail = inviteEmail.trim().toLowerCase();
     const role = inviteRole === "owner" ? "member" : inviteRole;
-    const expiresAt = new Date(Date.now() + 86400000 * 7).toISOString();
-    const token = await createInviteInSupabase(targetOrgId, targetEmail, role, profile?.id || "");
-    const finalToken = token || `INV_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
 
-    const newInvite: OrganizationInvite = {
-      id: `inv_${Date.now()}`,
-      organization_id: targetOrgId,
-      email: targetEmail,
-      role,
-      token: finalToken,
-      expires_at: expiresAt,
-      invited_by: profile.id,
-      created_at: new Date().toISOString(),
-    };
-
-    const stored = localStorage.getItem("foundry_org_invites");
-    const allInvites: OrganizationInvite[] = stored ? JSON.parse(stored) : [];
-    allInvites.unshift(newInvite);
-    localStorage.setItem("foundry_org_invites", JSON.stringify(allInvites));
-
-    setInviteEmail("");
-    loadPendingInvites(targetOrgId);
+    try {
+      await createInvite.mutateAsync({ email: targetEmail, role });
+      setInviteEmail("");
+    } catch (err) {
+      console.error("Failed to create invitation:", err);
+    }
   };
 
   const handleCopyInviteToken = (token: string, recipientEmail: string = "") => {
@@ -191,69 +116,66 @@ export default function SettingsPage() {
     setTimeout(() => setCopiedInviteToken(null), 2500);
   };
 
-  const handleRevokeInvite = async (inviteId: string) => {
-    const stored = localStorage.getItem("foundry_org_invites");
-    if (!stored) return;
+  const handleRevokeInvite = async (invite: OrganizationInvite) => {
     try {
-      const allInvites: OrganizationInvite[] = JSON.parse(stored);
-      const target = allInvites.find((i) => i.id === inviteId);
-      if (target?.token) {
-        await revokeInviteInSupabase(target.token);
-      }
-      const updated = allInvites.map((inv) => (inv.id === inviteId ? { ...inv, revoked_at: new Date().toISOString() } : inv));
-      localStorage.setItem("foundry_org_invites", JSON.stringify(updated));
-      loadPendingInvites(currentOrgId);
-    } catch {}
+      await revokeInvite.mutateAsync(invite.token);
+    } catch (err) {
+      console.error("Failed to revoke invitation:", err);
+    }
   };
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingName.trim()) return;
-    const updated = MockStore.updateProfile(profile.id, { name: editingName.trim() });
-    if (updated) {
-      setProfile(updated);
+    if (!profile || !editingName.trim()) return;
+    try {
+      await data.updateProfileName(profile.id, editingName.trim());
+      queryClient.invalidateQueries({ queryKey: ["current-user"] });
       setProfileSaved(true);
       setTimeout(() => setProfileSaved(false), 3000);
+    } catch (err) {
+      console.error("Failed to update profile:", err);
     }
   };
 
-  const handleSaveCurrency = (e: React.FormEvent) => {
+  const handleSaveCurrency = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentOrgId || !orgCurrency) return;
-    MockStore.updateOrganization(currentOrgId, { currency: orgCurrency });
-    setOrgCurrencySaved(true);
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event("storage"));
+    try {
+      await data.updateOrganization(currentOrgId, { currency: orgCurrency });
+      setOrgCurrencySaved(true);
+      await refresh();
+      setTimeout(() => setOrgCurrencySaved(false), 3000);
+    } catch (err) {
+      console.error("Failed to update workspace currency:", err);
     }
-    setTimeout(() => {
-      setOrgCurrencySaved(false);
-      window.location.reload();
-    }, 300);
   };
 
-  const handleSaveMapping = (e: React.FormEvent) => {
+  const handleSaveMapping = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCat.trim() || !newZohoAcc.trim()) return;
-    MockStore.setAccountMapping(currentOrgId, newCat.trim(), newZohoAcc.trim());
-    setMappings(MockStore.getAccountMappings(currentOrgId));
-    setMappingSaved(true);
-    setTimeout(() => setMappingSaved(false), 3000);
-  };
-
-  const handleToggleGoogleCalendar = () => {
-    const nextState = !integration.is_connected;
-    const targetUserId = profile?.id || MockStore.getCurrentProfile()?.id || "";
-    const updated = MockStore.setCalendarIntegration(targetUserId, nextState);
-    setIntegration(updated);
-  };
-
-  const handleRoleChange = async (memberId: string, role: OrgRole) => {
-    MockStore.updateMemberRole(memberId, role);
-    const targetMember = members.find((m) => m.id === memberId);
-    if (targetMember && currentOrgId) {
-      await updateMemberRoleInSupabase(currentOrgId, targetMember.user_id, role);
+    try {
+      await upsertAccountMapping.mutateAsync({ category: newCat.trim(), zoho_account: newZohoAcc.trim() });
+      setNewZohoAcc("");
+      setMappingSaved(true);
+      setTimeout(() => setMappingSaved(false), 3000);
+    } catch (err) {
+      console.error("Failed to save mapping:", err);
     }
-    setMembers(MockStore.getOrgMembers(currentOrgId));
+  };
+
+  const handleToggleGoogleCalendar = async () => {
+    if (!profile) return;
+    const nextState = !(integration?.is_connected ?? false);
+    await data.setCalendarIntegration(profile.id, { is_connected: nextState });
+    queryClient.invalidateQueries({ queryKey: ["calendar-integration", profile.id] });
+  };
+
+  const handleRoleChange = async (member: OrganizationMember, role: OrgRole) => {
+    try {
+      await updateMemberRole.mutateAsync({ userId: member.user_id, role });
+    } catch (err) {
+      console.error("Failed to update member role:", err);
+    }
   };
 
   const handleConfirmLogout = async () => {
@@ -264,32 +186,36 @@ export default function SettingsPage() {
 
   const handleConfirmRemoveMember = async () => {
     if (!deletingMember) return;
-    MockStore.removeOrgMember(deletingMember.id);
-    if (currentOrgId && deletingMember.user_id) {
-      await deleteMemberFromSupabase(currentOrgId, deletingMember.user_id);
+    try {
+      await removeMember.mutateAsync(deletingMember.user_id);
+      setDeletingMember(null);
+    } catch (err) {
+      console.error("Failed to remove member:", err);
     }
-    setDeletingMember(null);
-    setMembers(MockStore.getOrgMembers(currentOrgId));
   };
 
   const handleConfirmLeaveOrg = async () => {
-    if (currentOrgId && profile.id) {
-      await deleteMemberFromSupabase(currentOrgId, profile.id);
+    if (!currentOrgId) return;
+    try {
+      await data.leaveOrganization(currentOrgId);
+    } catch (err) {
+      console.error("Failed to leave organization:", err);
     }
-    const success = MockStore.leaveOrganization(currentOrgId, profile.id);
     setIsLeaveOrgOpen(false);
-    if (success) {
-      window.location.href = "/";
-    }
+    await refresh();
+    router.push("/");
   };
 
   const handleConfirmDeleteOrg = async () => {
-    if (currentOrgId) {
-      await deleteOrgFromSupabase(currentOrgId);
+    if (!currentOrgId) return;
+    try {
+      await data.deleteOrganization(currentOrgId);
+    } catch (err) {
+      console.error("Failed to delete organization:", err);
     }
-    MockStore.deleteOrganization(currentOrgId);
     setIsDeleteOrgOpen(false);
-    window.location.href = "/onboarding";
+    await refresh();
+    router.push("/onboarding");
   };
 
   return (
@@ -346,8 +272,8 @@ export default function SettingsPage() {
             <div className="flex items-center gap-3">
               <div className="relative h-14 w-14 overflow-hidden rounded-full ring-2 ring-primary/40 shrink-0">
                 <Image
-                  src={profile.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80"}
-                  alt={profile.name}
+                  src={profile?.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80"}
+                  alt={profile?.name || "Founder"}
                   fill
                   unoptimized
                   sizes="56px"
@@ -356,10 +282,10 @@ export default function SettingsPage() {
               </div>
               <div>
                 <h3 className="text-base font-bold text-foreground flex items-center gap-1.5">
-                  {profile.name}
+                  {profile?.name || "Founder"}
                   <ShieldCheck className="h-4 w-4 text-primary" />
                 </h3>
-                <p className="text-xs text-muted-foreground">{profile.email}</p>
+                <p className="text-xs text-muted-foreground">{profile?.email}</p>
               </div>
             </div>
 
@@ -371,6 +297,7 @@ export default function SettingsPage() {
                   required
                   value={editingName}
                   onChange={(e) => setEditingName(e.target.value)}
+                  placeholder={profile?.name || "Your name"}
                   className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
                 />
               </div>
@@ -380,7 +307,7 @@ export default function SettingsPage() {
                 <input
                   type="email"
                   disabled
-                  value={profile.email}
+                  value={profile?.email || ""}
                   className="mt-1 w-full rounded-xl bg-surface-muted border border-border p-2.5 text-xs text-muted-foreground cursor-not-allowed opacity-75"
                 />
               </div>
@@ -408,18 +335,18 @@ export default function SettingsPage() {
             <div className="space-y-2 text-xs">
               <div className="flex items-center justify-between p-2.5 rounded-xl bg-surface-muted border border-border">
                 <span className="font-semibold text-foreground">Passwordless Email OTP</span>
-                <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">Verified ({profile.email})</span>
+                <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">Verified ({profile?.email || "—"})</span>
               </div>
               <div className="flex items-center justify-between p-2.5 rounded-xl bg-surface-muted border border-border">
                 <span className="font-semibold text-foreground">Google OAuth 2.0</span>
-                <span className={`rounded px-2 py-0.5 text-[10px] font-bold border ${activeProviders.google ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20" : "bg-muted text-muted-foreground border-border"}`}>
-                  {activeProviders.google ? "Connected" : "Available"}
+                <span className={`rounded px-2 py-0.5 text-[10px] font-bold border ${providers.includes("google") ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20" : "bg-muted text-muted-foreground border-border"}`}>
+                  {providers.includes("google") ? "Connected" : "Available"}
                 </span>
               </div>
               <div className="flex items-center justify-between p-2.5 rounded-xl bg-surface-muted border border-border">
                 <span className="font-semibold text-foreground">GitHub OAuth</span>
-                <span className={`rounded px-2 py-0.5 text-[10px] font-bold border ${activeProviders.github ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20" : "bg-muted text-muted-foreground border-border"}`}>
-                  {activeProviders.github ? "Connected" : "Available"}
+                <span className={`rounded px-2 py-0.5 text-[10px] font-bold border ${providers.includes("github") ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20" : "bg-muted text-muted-foreground border-border"}`}>
+                  {providers.includes("github") ? "Connected" : "Available"}
                 </span>
               </div>
             </div>
@@ -558,7 +485,7 @@ export default function SettingsPage() {
                             </span>
                             {inv.email && (
                               <span className="rounded bg-accent/10 px-2 py-0.5 text-[11px] font-semibold text-accent border border-accent/20 truncate">
-                                ✉️ {inv.email}
+                                <Mail className="h-3 w-3 inline mr-0.5" /> {inv.email}
                               </span>
                             )}
                             <span className="rounded bg-surface-muted px-2 py-0.5 text-[10px] font-bold text-muted-foreground uppercase border border-border shrink-0">
@@ -578,24 +505,9 @@ export default function SettingsPage() {
                               {isCopied ? "Copied Link!" : "Copy Link"}
                             </button>
 
-                            {typeof navigator !== "undefined" && navigator.share && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  try {
-                                    navigator.share({ title: `Join ${currentOrg?.name} on Foundry`, url: inviteUrl });
-                                  } catch {}
-                                }}
-                                className="rounded-lg bg-surface border border-border p-1 text-muted-foreground hover:text-foreground"
-                                title="Share Invite Link"
-                              >
-                                <Plus className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-
                             <button
                               type="button"
-                              onClick={() => handleRevokeInvite(inv.id)}
+                              onClick={() => handleRevokeInvite(inv)}
                               className="rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 p-1 hover:bg-rose-500/20"
                               title="Revoke Invite Token"
                             >
@@ -643,7 +555,7 @@ export default function SettingsPage() {
                     {currentUserRole === "owner" || currentUserRole === "admin" ? (
                       <select
                         value={m.role}
-                        onChange={(e) => handleRoleChange(m.id, e.target.value as OrgRole)}
+                        onChange={(e) => handleRoleChange(m, e.target.value as OrgRole)}
                         className="rounded-lg bg-surface border border-border px-2 py-1 text-[11px] font-semibold text-primary capitalize focus:outline-none"
                       >
                         {currentUserRole === "owner" && <option value="owner">Owner</option>}
@@ -805,12 +717,12 @@ export default function SettingsPage() {
               <button
                 onClick={handleToggleGoogleCalendar}
                 className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all ${
-                  integration.is_connected
+                  integration?.is_connected
                     ? "bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 hover:bg-rose-500/20"
                     : "bg-primary text-primary-foreground shadow-md hover:bg-blue-600"
                 }`}
               >
-                {integration.is_connected ? (
+                {integration?.is_connected ? (
                   <>
                     <Unlink className="h-3.5 w-3.5" /> Disconnect
                   </>

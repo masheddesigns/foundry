@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { MockStore } from "@/lib/mock-store";
 import { X, FileText, Save } from "lucide-react";
+import { useCreateNote } from "@/features/shared/hooks/use-org-data";
 
 interface NoteEditorModalProps {
   isOpen: boolean;
@@ -12,31 +12,33 @@ interface NoteEditorModalProps {
 }
 
 export function NoteEditorModal({ isOpen, projectId, onClose, onSaved }: NoteEditorModalProps) {
+  const createNote = useCreateNote();
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
 
     setIsSaving(true);
-    const currentProfile = MockStore.getCurrentProfile();
-    MockStore.addNote({
-      project_id: projectId,
-      author_id: currentProfile?.id || "usr_current",
-      author_name: currentProfile?.name || "Team Founder",
-      title: title.trim(),
-      content: content.trim(),
-    });
+    try {
+      await createNote.mutateAsync({
+        projectId,
+        input: { title: title.trim(), content: content.trim() },
+      });
 
-    setTitle("");
-    setContent("");
-    setIsSaving(false);
-    onSaved();
-    onClose();
+      setTitle("");
+      setContent("");
+      onSaved();
+      onClose();
+    } catch (err) {
+      console.error("Failed to create note:", err);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (

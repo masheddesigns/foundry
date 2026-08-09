@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { AlertTriangle, X, Loader2 } from "lucide-react";
 
 interface ConfirmDialogProps {
@@ -29,12 +29,17 @@ export function ConfirmDialog({
   onClose,
 }: ConfirmDialogProps) {
   const [matchInput, setMatchInput] = useState("");
+  const [wasOpen, setWasOpen] = useState(false);
 
-  useEffect(() => {
-    if (isOpen) {
-      setMatchInput("");
-    }
-  }, [isOpen]);
+  // Reset the confirmation text each time the dialog (re)opens, without a
+  // setState-in-effect: state is adjusted during render instead.
+  if (isOpen && !wasOpen) {
+    setWasOpen(true);
+    setMatchInput("");
+  }
+  if (!isOpen && wasOpen) {
+    setWasOpen(false);
+  }
 
   if (!isOpen) return null;
 

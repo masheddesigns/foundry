@@ -3,7 +3,6 @@
 import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signInWithGoogle, getCurrentSession, supabase } from "@/lib/supabase-client";
-import { MockStore } from "@/lib/mock-store";
 import { ShieldCheck, AlertCircle, Loader2, UserPlus, Sparkles } from "lucide-react";
 import Link from "next/link";
 

@@ -1,21 +1,41 @@
 "use client";
 
 import { useState, use } from "react";
-import { MockStore } from "@/lib/mock-store";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { TaskDrawer } from "@/features/tasks/components/task-drawer";
 import { NoteEditorModal } from "@/features/notes/components/note-editor-modal";
 import { ActivityFeed } from "@/features/activity/components/activity-feed";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Project, Task, ProjectNote, Transaction, ActivityItem } from "@/types";
+import { Project, Task, ProjectNote } from "@/types";
+import {
+  useProjects,
+  useTransactions,
+  useNotes,
+  useTasks,
+  useActivity,
+  useUpdateTask,
+  useDeleteTask,
+  useDeleteNote,
+} from "@/features/shared/hooks/use-org-data";
+import { useOrg } from "@/components/org-context";
 import { Layers, DollarSign, CheckSquare, FileText, Activity, Plus, Check, Trash2, ArrowLeft } from "lucide-react";
 import Link from "next/link";
 
 export default function ProjectDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
   const projectId = resolvedParams.id;
+  const { currentOrg } = useOrg();
+  const currency = currentOrg?.currency || "INR";
 
-  const projects = MockStore.getProjects(undefined, true);
+  const { data: projects = [] } = useProjects(true);
+  const { data: transactions = [] } = useTransactions();
+  const { data: notes = [] } = useNotes(projectId);
+  const { data: tasks = [] } = useTasks(projectId);
+  const { data: activity = [] } = useActivity(projectId);
+  const updateTask = useUpdateTask();
+  const deleteTask = useDeleteTask();
+  const deleteNote = useDeleteNote();
+
   const project = projects.find((p) => p.id === projectId) || projects[0];
 
   const [activeTab, setActiveTab] = useState<"overview" | "finance" | "tasks" | "notes" | "activity">("overview");
@@ -27,14 +47,11 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
   const [deletingTask, setDeletingTask] = useState<Task | null>(null);
   const [deletingNote, setDeletingNote] = useState<ProjectNote | null>(null);
 
-  const transactions: Transaction[] = MockStore.getTransactions().filter((t) => t.project_id === project.id);
-  const notes: ProjectNote[] = MockStore.getNotes(undefined, project.id);
-  const tasks: Task[] = MockStore.getTasks(undefined, project.id);
-  const activity: ActivityItem[] = MockStore.getActivity(undefined, project.id);
+  const projectTransactions = transactions.filter((t) => t.project_id === project.id);
 
   let spent = 0;
   let funded = 0;
-  transactions.forEach((t) => {
+  projectTransactions.forEach((t) => {
     if (t.type === "expense") spent += t.amount;
     if (t.type === "funding" || t.type === "income") funded += t.amount;
   });
@@ -43,25 +60,30 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
   const completedTasks = tasks.filter((t) => t.status === "done").length;
   const inProgressTasks = tasks.filter((t) => t.status === "in_progress").length;
 
-  const handleToggleTaskStatus = (taskId: string, currentStatus: string) => {
+  const handleToggleTaskStatus = async (taskId: string, currentStatus: string) => {
     const nextStatus = currentStatus === "done" ? "todo" : "done";
-    MockStore.updateTaskStatus(taskId, nextStatus);
-    window.location.reload();
+    await updateTask.mutateAsync({ taskId, input: { status: nextStatus as Task["status"] } });
   };
 
-  const handleConfirmDeleteTask = () => {
+  const handleConfirmDeleteTask = async () => {
     if (!deletingTask) return;
-    MockStore.deleteTask(deletingTask.id);
+    await deleteTask.mutateAsync(deletingTask.id);
     setDeletingTask(null);
-    window.location.reload();
   };
 
-  const handleConfirmDeleteNote = () => {
+  const handleConfirmDeleteNote = async () => {
     if (!deletingNote) return;
-    MockStore.deleteNote(deletingNote.id);
+    await deleteNote.mutateAsync(deletingNote.id);
     setDeletingNote(null);
-    window.location.reload();
   };
+
+  if (!project) {
+    return (
+      <div className="space-y-6 animate-fade-in pb-16">
+        <div className="py-16 text-center text-xs text-muted-foreground">Project not found.</div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 animate-fade-in pb-16">
@@ -122,15 +144,15 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           <div className="grid grid-cols-3 gap-3">
             <div className="glass-card rounded-2xl p-4 border border-rose-500/20">
               <div className="text-[11px] text-muted-foreground font-medium">Spent</div>
-              <div className="mt-1 text-lg font-bold text-rose-600 dark:text-rose-400 font-numeric">{formatCurrency(spent)}</div>
+              <div className="mt-1 text-lg font-bold text-rose-600 dark:text-rose-400 font-numeric">{formatCurrency(spent, currency)}</div>
             </div>
             <div className="glass-card rounded-2xl p-4 border border-blue-500/20">
               <div className="text-[11px] text-muted-foreground font-medium">Funded</div>
-              <div className="mt-1 text-lg font-bold text-blue-600 dark:text-blue-400 font-numeric">{formatCurrency(funded)}</div>
+              <div className="mt-1 text-lg font-bold text-blue-600 dark:text-blue-400 font-numeric">{formatCurrency(funded, currency)}</div>
             </div>
             <div className="glass-card rounded-2xl p-4 border border-emerald-500/20">
               <div className="text-[11px] text-muted-foreground font-medium">Net Balance</div>
-              <div className="mt-1 text-lg font-bold text-emerald-600 dark:text-emerald-400 font-numeric">{formatCurrency(funded - spent)}</div>
+              <div className="mt-1 text-lg font-bold text-emerald-600 dark:text-emerald-400 font-numeric">{formatCurrency(funded - spent, currency)}</div>
             </div>
           </div>
 
@@ -201,14 +223,14 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         <div className="glass-card rounded-2xl p-5 border border-border space-y-3 animate-fade-in">
           <h3 className="text-sm font-bold text-foreground">Project Financial Ledger</h3>
           <div className="divide-y divide-border">
-            {transactions.map((t) => (
+            {projectTransactions.map((t) => (
               <div key={t.id} className="flex items-center justify-between py-3">
                 <div>
                   <div className="text-xs font-bold text-foreground">{t.description || t.category}</div>
                   <div className="text-[11px] text-muted-foreground">{t.type.toUpperCase()} • {formatDate(t.transaction_date)}</div>
                 </div>
                 <div className={`font-numeric text-xs font-bold ${t.type === "expense" ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"}`}>
-                  {formatCurrency(t.amount)}
+                  {formatCurrency(t.amount, currency)}
                 </div>
               </div>
             ))}
@@ -250,6 +272,18 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                         {task.title}
                       </span>
                       {task.description && <p className="text-[11px] text-muted-foreground mt-0.5">{task.description}</p>}
+                      {task.subtasks && task.subtasks.length > 0 && (
+                        <div className="mt-2 space-y-1 pl-1">
+                          {task.subtasks.map((st) => (
+                            <div key={st.id} className="flex items-center gap-2 text-[11px]">
+                              <span className="text-primary font-bold">└</span>
+                              <span className={st.status === "done" ? "line-through text-muted-foreground" : "text-foreground"}>
+                                {st.title}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -318,14 +352,14 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         projectId={project.id}
         parentTaskId={parentTaskId}
         onClose={() => setIsTaskOpen(false)}
-        onSaved={() => window.location.reload()}
+        onSaved={() => setIsTaskOpen(false)}
       />
 
       <NoteEditorModal
         isOpen={isNoteOpen}
         projectId={project.id}
         onClose={() => setIsNoteOpen(false)}
-        onSaved={() => window.location.reload()}
+        onSaved={() => setIsNoteOpen(false)}
       />
 
       <ConfirmDialog

@@ -3,12 +3,14 @@
 import { useEffect, useState } from "react";
 
 export function useOffline() {
-  const [isOffline, setIsOffline] = useState(false);
+  // Initialized from the current browser state so no setState is needed in
+  // the effect; the effect only subscribes to future changes.
+  const [isOffline, setIsOffline] = useState<boolean>(
+    () => typeof navigator !== "undefined" && !navigator.onLine
+  );
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-
-    setIsOffline(!navigator.onLine);
 
     const handleOnline = () => setIsOffline(false);
     const handleOffline = () => setIsOffline(true);

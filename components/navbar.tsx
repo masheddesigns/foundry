@@ -1,13 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useOffline } from "@/hooks/use-offline";
 import { useTheme } from "@/components/theme-provider";
 import { OrgSwitcher } from "@/components/org-switcher";
+import { useCurrentUser } from "@/features/shared/hooks/use-org-data";
 import { Search, WifiOff, Sparkles, Sun, Moon } from "lucide-react";
 import Image from "next/image";
-import { MockStore } from "@/lib/mock-store";
 
 interface NavbarProps {
   onOpenCommand: () => void;
@@ -16,21 +15,8 @@ interface NavbarProps {
 export function Navbar({ onOpenCommand }: NavbarProps) {
   const isOffline = useOffline();
   const { theme, setTheme, resolvedTheme } = useTheme();
-  const [profile, setProfile] = useState<any>(null);
-
-  useEffect(() => {
-    async function loadProfile() {
-      const { getCurrentSession, resolveUserProfile } = await import("@/lib/supabase-client");
-      const session = await getCurrentSession();
-      if (session?.user) {
-        const res = await resolveUserProfile(session.user);
-        setProfile(res);
-      } else {
-        setProfile(MockStore.getCurrentProfile());
-      }
-    }
-    loadProfile();
-  }, []);
+  const { data: current } = useCurrentUser();
+  const profile = current?.profile ?? null;
 
   const toggleTheme = () => {
     setTheme(resolvedTheme === "dark" ? "light" : "dark");

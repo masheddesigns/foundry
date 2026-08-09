@@ -1,31 +1,33 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { MockStore } from "@/lib/mock-store";
+import { useState } from "react";
 import { EventDrawer } from "@/features/calendar/components/event-drawer";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { CalendarEvent, CalendarViewMode, Project } from "@/types";
+import { useHydrated } from "@/hooks/use-hydrated";
+import { CalendarEvent, CalendarViewMode } from "@/types";
+import { useCalendarEvents, useDeleteCalendarEvent, useProjects } from "@/features/shared/hooks/use-org-data";
 import { Calendar, Plus, Trash2, Clock, CheckCircle2, CalendarDays, ListFilter } from "lucide-react";
 
 export default function CalendarPage() {
   const [viewMode, setViewMode] = useState<CalendarViewMode>("agenda");
   const [isEventOpen, setIsEventOpen] = useState(false);
   const [deletingEvent, setDeletingEvent] = useState<CalendarEvent | null>(null);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useHydrated();
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const { data: events = [] } = useCalendarEvents();
+  const { data: projects = [] } = useProjects();
+  const deleteCalendarEvent = useDeleteCalendarEvent();
 
-  const events: CalendarEvent[] = MockStore.getCalendarEvents();
-  const projects: Project[] = MockStore.getProjects();
   const projectMap = new Map(projects.map((p) => [p.id, p]));
 
-  const handleConfirmDeleteEvent = () => {
+  const handleConfirmDeleteEvent = async () => {
     if (!deletingEvent) return;
-    MockStore.deleteCalendarEvent(deletingEvent.id, true);
-    setDeletingEvent(null);
-    window.location.reload();
+    try {
+      await deleteCalendarEvent.mutateAsync(deletingEvent.id);
+      setDeletingEvent(null);
+    } catch (err) {
+      console.error("Failed to delete calendar event:", err);
+    }
   };
 
   const renderSyncBadge = (status: string) => {
@@ -195,7 +197,7 @@ export default function CalendarPage() {
       <EventDrawer
         isOpen={isEventOpen}
         onClose={() => setIsEventOpen(false)}
-        onSaved={() => window.location.reload()}
+        onSaved={() => {}}
       />
 
       <ConfirmDialog

@@ -1,0 +1,454 @@
+"use client";
+
+// ============================================================================
+// Shared org-scoped data hooks.
+//
+// Every query is keyed by the active organization id from OrgContext so that
+// switching orgs invalidates and reloads all data. Mutations invalidate their
+// own slice plus the dashboard/activity slices. All reads/writes go through
+// lib/data.ts to Supabase — no in-memory store, no sync layer, no localStorage.
+// ============================================================================
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useOrg } from "@/components/org-context";
+import * as data from "@/lib/data";
+import { FinancialEngine } from "@/lib/financial-engine";
+import type {
+  AccountMapping,
+  ActivityItem,
+  CalendarEvent,
+  ExportBatch,
+  FounderSettlementSummary,
+  OrganizationMember,
+  Profile,
+  Project,
+  ProjectNote,
+  Task,
+  Transaction,
+} from "@/types";
+
+export function useActiveOrgId(): string | null {
+  const { currentOrg } = useOrg();
+  return currentOrg?.id ?? null;
+}
+
+export function useCurrentUser() {
+  return useQuery({
+    queryKey: ["current-user"],
+    queryFn: async () => {
+      const user = await data.getSessionUser();
+      if (!user) return null;
+      const profile = await data.ensureProfile(user);
+      return { user, profile };
+    },
+    staleTime: 1000 * 60 * 2,
+  });
+}
+
+function invalidateOrg(queryClient: ReturnType<typeof useQueryClient>, orgId: string) {
+  const base = orgId ? [orgId] : [];
+  queryClient.invalidateQueries({ queryKey: ["transactions", ...base] });
+  queryClient.invalidateQueries({ queryKey: ["projects", ...base] });
+  queryClient.invalidateQueries({ queryKey: ["members", ...base] });
+  queryClient.invalidateQueries({ queryKey: ["tasks", ...base] });
+  queryClient.invalidateQueries({ queryKey: ["notes", ...base] });
+  queryClient.invalidateQueries({ queryKey: ["calendar-events", ...base] });
+  queryClient.invalidateQueries({ queryKey: ["mappings", ...base] });
+  queryClient.invalidateQueries({ queryKey: ["export-batches", ...base] });
+  queryClient.invalidateQueries({ queryKey: ["activity", ...base] });
+  queryClient.invalidateQueries({ queryKey: ["invites", ...base] });
+  queryClient.invalidateQueries({ queryKey: ["dashboard-data", ...base] });
+}
+
+// ─── Members ────────────────────────────────────────────────────────────────
+
+export function useOrgMembers() {
+  const orgId = useActiveOrgId();
+  return useQuery({
+    queryKey: ["members", orgId ?? "none"],
+    enabled: !!orgId,
+    queryFn: () => data.getOrgMembers(orgId!),
+  });
+}
+
+export function membersToProfiles(members: OrganizationMember[]): Profile[] {
+  return members.map((m) => ({
+    id: m.user_id,
+    name: m.user_name || (m.user_email ? m.user_email.split("@")[0] : "Team Member"),
+    email: m.user_email || "",
+    avatar: m.user_avatar || undefined,
+  }));
+}
+
+export function useRemoveMember() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: (userId: string) => data.removeMember(orgId!, userId),
+    onSuccess: () => {
+      if (orgId) {
+        invalidateOrg(queryClient, orgId);
+        queryClient.invalidateQueries({ queryKey: ["organizations"] });
+      }
+    },
+  });
+}
+
+export function useUpdateMemberRole() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: ({ userId, role }: { userId: string; role: data.OrgMembership["role"] }) =>
+      data.updateMemberRole(orgId!, userId, role),
+    onSuccess: () => {
+      if (orgId) invalidateOrg(queryClient, orgId);
+    },
+  });
+}
+
+// ─── Transactions ───────────────────────────────────────────────────────────
+
+export function useTransactions() {
+  const orgId = useActiveOrgId();
+  return useQuery({
+    queryKey: ["transactions", orgId ?? "none"],
+    enabled: !!orgId,
+    queryFn: () => data.getTransactions(orgId!),
+  });
+}
+
+export function useCreateTransaction() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: (input: data.CreateTransactionInput) => data.createTransaction(orgId!, input),
+    onSuccess: () => {
+      if (orgId) invalidateOrg(queryClient, orgId);
+    },
+  });
+}
+
+export function useUpdateTransaction() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: ({ txId, input }: { txId: string; input: data.UpdateTransactionInput }) =>
+      data.updateTransaction(txId, input),
+    onSuccess: () => {
+      if (orgId) invalidateOrg(queryClient, orgId);
+    },
+  });
+}
+
+export function useDeleteTransaction() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: (txId: string) => data.deleteTransaction(txId),
+    onSuccess: () => {
+      if (orgId) invalidateOrg(queryClient, orgId);
+    },
+  });
+}
+
+// ─── Projects ───────────────────────────────────────────────────────────────
+
+export function useProjects(includeArchived = true) {
+  const orgId = useActiveOrgId();
+  return useQuery({
+    queryKey: ["projects", orgId ?? "none", includeArchived],
+    enabled: !!orgId,
+    queryFn: () => data.getProjects(orgId!, includeArchived),
+  });
+}
+
+export function useCreateProject() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: (input: data.CreateProjectInput) => data.createProject(orgId!, input),
+    onSuccess: () => {
+      if (orgId) invalidateOrg(queryClient, orgId);
+    },
+  });
+}
+
+export function useArchiveProject() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: (projectId: string) => data.archiveProject(projectId),
+    onSuccess: () => {
+      if (orgId) invalidateOrg(queryClient, orgId);
+    },
+  });
+}
+
+export function useRestoreProject() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: (projectId: string) => data.restoreProject(projectId),
+    onSuccess: () => {
+      if (orgId) invalidateOrg(queryClient, orgId);
+    },
+  });
+}
+
+export function useDeleteProject() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: (projectId: string) => data.deleteProject(projectId),
+    onSuccess: () => {
+      if (orgId) invalidateOrg(queryClient, orgId);
+    },
+  });
+}
+
+// ─── Notes ──────────────────────────────────────────────────────────────────
+
+export function useNotes(projectId: string | null) {
+  return useQuery({
+    queryKey: ["notes", projectId ?? "none"],
+    enabled: !!projectId,
+    queryFn: () => data.getNotes(projectId!),
+  });
+}
+
+export function useAllNotes() {
+  const orgId = useActiveOrgId();
+  return useQuery({
+    queryKey: ["notes", orgId ?? "none", "all"],
+    enabled: !!orgId,
+    queryFn: () => data.getAllNotes(orgId!),
+  });
+}
+
+export function useCreateNote() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: ({ projectId, input }: { projectId: string; input: { title: string; content?: string } }) =>
+      data.createNote(orgId!, projectId, input),
+    onSuccess: () => {
+      if (orgId) invalidateOrg(queryClient, orgId);
+    },
+  });
+}
+
+export function useDeleteNote() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: (noteId: string) => data.deleteNote(noteId),
+    onSuccess: () => {
+      if (orgId) invalidateOrg(queryClient, orgId);
+    },
+  });
+}
+
+// ─── Tasks ──────────────────────────────────────────────────────────────────
+
+export function useTasks(projectId?: string | null) {
+  const orgId = useActiveOrgId();
+  return useQuery({
+    queryKey: ["tasks", orgId ?? "none", projectId ?? "all"],
+    enabled: !!orgId,
+    queryFn: () => data.getTasks(orgId!, projectId ?? undefined),
+  });
+}
+
+export function useCreateTask() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: (input: data.CreateTaskInput) => data.createTask(orgId!, input),
+    onSuccess: () => {
+      if (orgId) invalidateOrg(queryClient, orgId);
+    },
+  });
+}
+
+export function useUpdateTask() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: ({ taskId, input }: { taskId: string; input: data.UpdateTaskInput }) =>
+      data.updateTask(taskId, input),
+    onSuccess: () => {
+      if (orgId) invalidateOrg(queryClient, orgId);
+    },
+  });
+}
+
+export function useDeleteTask() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: (taskId: string) => data.deleteTask(taskId),
+    onSuccess: () => {
+      if (orgId) invalidateOrg(queryClient, orgId);
+    },
+  });
+}
+
+// ─── Calendar events ────────────────────────────────────────────────────────
+
+export function useCalendarEvents() {
+  const orgId = useActiveOrgId();
+  return useQuery({
+    queryKey: ["calendar-events", orgId ?? "none"],
+    enabled: !!orgId,
+    queryFn: () => data.getCalendarEvents(orgId!),
+  });
+}
+
+export function useCreateCalendarEvent() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: (input: data.CreateCalendarEventInput) => data.createCalendarEvent(orgId!, input),
+    onSuccess: () => {
+      if (orgId) invalidateOrg(queryClient, orgId);
+    },
+  });
+}
+
+export function useDeleteCalendarEvent() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: (eventId: string) => data.deleteCalendarEvent(eventId),
+    onSuccess: () => {
+      if (orgId) invalidateOrg(queryClient, orgId);
+    },
+  });
+}
+
+// ─── Account mappings ───────────────────────────────────────────────────────
+
+export function useAccountMappings() {
+  const orgId = useActiveOrgId();
+  return useQuery({
+    queryKey: ["mappings", orgId ?? "none"],
+    enabled: !!orgId,
+    queryFn: () => data.getAccountMappings(orgId!),
+  });
+}
+
+export function useUpsertAccountMapping() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: (input: { category: string; zoho_account: string; payment_method?: string; zoho_payment_account?: string }) =>
+      data.upsertAccountMapping(orgId!, input),
+    onSuccess: () => {
+      if (orgId) invalidateOrg(queryClient, orgId);
+    },
+  });
+}
+
+// ─── Export batches ─────────────────────────────────────────────────────────
+
+export function useExportBatches() {
+  const orgId = useActiveOrgId();
+  return useQuery({
+    queryKey: ["export-batches", orgId ?? "none"],
+    enabled: !!orgId,
+    queryFn: () => data.getExportBatches(orgId!),
+  });
+}
+
+export function useRecordExportBatch() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: (input: { export_type: ExportBatch["export_type"]; record_count: number; total_amount: number }) =>
+      data.recordExportBatch(orgId!, input),
+    onSuccess: () => {
+      if (orgId) invalidateOrg(queryClient, orgId);
+    },
+  });
+}
+
+// ─── Activity ───────────────────────────────────────────────────────────────
+
+export function useActivity(projectId?: string | null) {
+  const orgId = useActiveOrgId();
+  return useQuery({
+    queryKey: ["activity", orgId ?? "none", projectId ?? "all"],
+    enabled: !!orgId,
+    queryFn: () => data.getActivity(orgId!, projectId ?? undefined),
+  });
+}
+
+// ─── Invitations ────────────────────────────────────────────────────────────
+
+export function useInvites() {
+  const orgId = useActiveOrgId();
+  return useQuery({
+    queryKey: ["invites", orgId ?? "none"],
+    enabled: !!orgId,
+    queryFn: () => data.getOrgInvites(orgId!),
+  });
+}
+
+export function useCreateInvite() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: ({ email, role }: { email: string; role: data.OrgMembership["role"] }) =>
+      data.createInvite(orgId!, email, role),
+    onSuccess: () => {
+      if (orgId) invalidateOrg(queryClient, orgId);
+    },
+  });
+}
+
+export function useRevokeInvite() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: (token: string) => data.revokeInvite(token),
+    onSuccess: () => {
+      if (orgId) invalidateOrg(queryClient, orgId);
+    },
+  });
+}
+
+// ─── Dashboard (computed) ───────────────────────────────────────────────────
+
+export interface DashboardData {
+  metrics: ReturnType<typeof FinancialEngine.calculateMetrics>;
+  debts: ReturnType<typeof FinancialEngine.calculateDebts>;
+  productCosts: ReturnType<typeof FinancialEngine.calculateProductCosts>;
+  recentTransactions: Transaction[];
+  projects: Project[];
+  profiles: Profile[];
+}
+
+export function useDashboardData() {
+  const orgId = useActiveOrgId();
+  return useQuery<DashboardData>({
+    queryKey: ["dashboard-data", orgId ?? "none"],
+    enabled: !!orgId,
+    queryFn: async () => {
+      const [transactions, projects, members] = await Promise.all([
+        data.getTransactions(orgId!),
+        data.getProjects(orgId!),
+        data.getOrgMembers(orgId!),
+      ]);
+      const profiles = membersToProfiles(members);
+      const currentUserId = (await data.getSessionUser())?.id ?? "";
+      return {
+        metrics: FinancialEngine.calculateMetrics(transactions, currentUserId),
+        debts: FinancialEngine.calculateDebts(transactions, profiles),
+        productCosts: FinancialEngine.calculateProductCosts(transactions, projects),
+        recentTransactions: transactions.slice(0, 5),
+        projects,
+        profiles,
+      };
+    },
+  });
+}

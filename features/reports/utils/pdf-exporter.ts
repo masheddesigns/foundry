@@ -7,7 +7,8 @@ export async function exportFinancialPDFReport(
   transactions: Transaction[],
   projects: Project[],
   profiles: Profile[],
-  orgName: string = "DailyUsable"
+  orgName: string = "Organization",
+  currencySymbol: string = "$"
 ) {
   const pdfDoc = await PDFDocument.create();
   const page = pdfDoc.addPage([600, 800]);
@@ -58,12 +59,12 @@ export async function exportFinancialPDFReport(
   yPos -= 30;
 
   const metricsData = [
-    { label: "Available Cash", value: `$${metrics.availableCash.toLocaleString()}` },
-    { label: "Total Income", value: `$${metrics.totalIncome.toLocaleString()}` },
-    { label: "Total Operating Expense", value: `$${metrics.totalExpense.toLocaleString()}` },
-    { label: "Total Founder Funding", value: `$${metrics.totalFunding.toLocaleString()}` },
-    { label: "Pending Splits Owed", value: `$${metrics.pendingSplitTotal.toLocaleString()}` },
-    { label: "Monthly Burn Rate", value: `$${metrics.monthlyBurnRate.toLocaleString()}/mo` },
+    { label: "Available Cash", value: `${currencySymbol}${metrics.availableCash.toLocaleString()}` },
+    { label: "Total Income", value: `${currencySymbol}${metrics.totalIncome.toLocaleString()}` },
+    { label: "Total Operating Expense", value: `${currencySymbol}${metrics.totalExpense.toLocaleString()}` },
+    { label: "Total Founder Funding", value: `${currencySymbol}${metrics.totalFunding.toLocaleString()}` },
+    { label: "Pending Splits Owed", value: `${currencySymbol}${metrics.pendingSplitTotal.toLocaleString()}` },
+    { label: "Monthly Burn Rate", value: `${currencySymbol}${metrics.monthlyBurnRate.toLocaleString()}/mo` },
   ];
 
   metricsData.forEach((m, i) => {
@@ -134,7 +135,7 @@ export async function exportFinancialPDFReport(
     page.drawText(desc, { x: 175, y: yPos, size: 8, font: fontRegular });
     page.drawText(projName, { x: 340, y: yPos, size: 8, font: fontRegular });
     page.drawText(payerName, { x: 430, y: yPos, size: 8, font: fontRegular });
-    page.drawText(`$${t.amount.toLocaleString()}`, { x: 500, y: yPos, size: 8, font: fontBold });
+    page.drawText(`${currencySymbol}${t.amount.toLocaleString()}`, { x: 500, y: yPos, size: 8, font: fontBold });
 
     yPos -= 18;
   });
@@ -152,7 +153,8 @@ export async function exportFinancialPDFReport(
 
 export async function exportFounderSettlementsPDF(
   summaries: FounderSettlementSummary[],
-  orgName: string = "DailyUsable"
+  orgName: string = "Organization",
+  currencySymbol: string = "$"
 ) {
   const pdfDoc = await PDFDocument.create();
   const page = pdfDoc.addPage([600, 700]);
@@ -198,9 +200,9 @@ export async function exportFounderSettlementsPDF(
   });
 
   page.drawText("Co-Founder Name", { x: 45, y: yPos, size: 9, font: fontBold });
-  page.drawText("Total Out-of-Pocket ($)", { x: 180, y: yPos, size: 9, font: fontBold });
-  page.drawText("Fair Share ($)", { x: 310, y: yPos, size: 9, font: fontBold });
-  page.drawText("Net Settlement ($)", { x: 410, y: yPos, size: 9, font: fontBold });
+  page.drawText(`Total Out-of-Pocket (${currencySymbol})`, { x: 180, y: yPos, size: 9, font: fontBold });
+  page.drawText(`Fair Share (${currencySymbol})`, { x: 310, y: yPos, size: 9, font: fontBold });
+  page.drawText(`Net Settlement (${currencySymbol})`, { x: 410, y: yPos, size: 9, font: fontBold });
   page.drawText("Status", { x: 500, y: yPos, size: 9, font: fontBold });
 
   yPos -= 25;
@@ -210,9 +212,9 @@ export async function exportFounderSettlementsPDF(
     const statusColor = s.status === "creditor" ? rgb(0.02, 0.59, 0.41) : s.status === "debtor" ? rgb(0.88, 0.11, 0.28) : rgb(0.3, 0.3, 0.3);
 
     page.drawText(s.profileName, { x: 45, y: yPos, size: 10, font: fontBold });
-    page.drawText(`$${s.totalPaid.toLocaleString()}`, { x: 180, y: yPos, size: 10, font: fontRegular });
-    page.drawText(`$${s.fairShare.toLocaleString()}`, { x: 310, y: yPos, size: 10, font: fontRegular });
-    page.drawText(`$${Math.abs(s.netSettlement).toLocaleString()}`, { x: 410, y: yPos, size: 10, font: fontBold, color: statusColor });
+    page.drawText(`${currencySymbol}${s.totalPaid.toLocaleString()}`, { x: 180, y: yPos, size: 10, font: fontRegular });
+    page.drawText(`${currencySymbol}${s.fairShare.toLocaleString()}`, { x: 310, y: yPos, size: 10, font: fontRegular });
+    page.drawText(`${currencySymbol}${Math.abs(s.netSettlement).toLocaleString()}`, { x: 410, y: yPos, size: 10, font: fontBold, color: statusColor });
     page.drawText(statusText, { x: 500, y: yPos, size: 10, font: fontBold, color: statusColor });
 
     yPos -= 25;

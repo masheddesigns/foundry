@@ -21,7 +21,8 @@ export function exportTransactionsToCSV(
   profiles: Profile[],
   mappings: AccountMapping[] = [],
   formatType: "standard" | "zoho" = "standard",
-  orgName: string = "DailyUsable"
+  orgName: string = "Organization",
+  currency: string = "USD"
 ) {
   const projectMap = new Map(projects.map((p) => [p.id, p.name]));
   const profileMap = new Map(profiles.map((p) => [p.id, p.name]));
@@ -46,7 +47,7 @@ export function exportTransactionsToCSV(
         "Expense Account": expenseAccount,
         "Paid Through": paidThrough,
         Amount: t.amount,
-        Currency: t.currency || "USD",
+        Currency: t.currency || currency,
         "Vendor / Paid By": profileMap.get(t.paid_by) || "Founder",
         Description: t.description || t.category,
         "Reference#": getStableReference(t),
@@ -64,7 +65,7 @@ export function exportTransactionsToCSV(
       Date: new Date(t.transaction_date).toLocaleDateString(),
       Type: t.type.toUpperCase(),
       Amount: t.amount,
-      Currency: t.currency,
+      Currency: t.currency || currency,
       Category: t.category,
       "Zoho Account": categoryMappingMap.get(t.category) || t.category,
       Description: t.description || "",
@@ -92,14 +93,15 @@ export function exportTransactionsToCSV(
 
 export function exportFounderSettlementsToCSV(
   summaries: FounderSettlementSummary[],
-  orgName: string = "DailyUsable"
+  orgName: string = "Organization",
+  currency: string = "USD"
 ) {
   const rows = summaries.map((s) => ({
     "Organization": orgName,
     "Co-Founder Name": s.profileName,
-    "Total Expenses Paid ($)": s.totalPaid,
-    "Equal Fair Share ($)": s.fairShare,
-    "Net Settlement ($)": Math.abs(s.netSettlement),
+    [`Total Expenses Paid (${currency})`]: s.totalPaid,
+    [`Equal Fair Share (${currency})`]: s.fairShare,
+    [`Net Settlement (${currency})`]: Math.abs(s.netSettlement),
     "Settlement Status": s.status === "creditor" ? "Receives (Creditor)" : s.status === "debtor" ? "Pays (Debtor)" : "Settled",
     "Generated Date": new Date().toLocaleDateString(),
   }));

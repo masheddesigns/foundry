@@ -1,107 +1,54 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { MockStore } from "@/lib/mock-store";
-import { getCurrentSession, resolveUserProfile } from "@/lib/supabase-client";
-import {
-  fetchUserOrgsFromSupabase,
-  fetchAndMergeOrgMembers,
-  fetchAndMergeProjects,
-  fetchAndMergeTransactions,
-  pushOrgCreationToSupabase,
-  autoAcceptPendingInvitesForEmail,
-} from "@/lib/supabase-sync";
+import { getCurrentSession } from "@/lib/supabase-client";
+import { getMyOrganizations, type OrgMembership } from "@/lib/data";
+import { OrgProvider } from "./org-context";
 import { ShieldCheck, Loader2 } from "lucide-react";
 
+// Thin session gate for the dashboard tree. Loads the session user's
+// memberships once and wraps children in OrgProvider. Unauthenticated users
+// are redirected to /login with a `next` param; a user with zero organizations
+// is sent to /onboarding. No mock data, no invite auto-accept, no re-push.
 export function AuthGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [isLoading, setIsLoading] = useState(true);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [memberships, setMemberships] = useState<OrgMembership[]>([]);
 
   useEffect(() => {
-    async function checkAuth() {
+    let cancelled = false;
+
+    async function boot() {
       try {
         const session = await getCurrentSession();
         const user = session?.user;
-
         if (!user) {
-          setIsAuthenticated(false);
-          if (pathname !== "/login" && pathname !== "/join") {
-            router.push(`/login?next=${encodeURIComponent(pathname)}`);
-          }
+          if (!cancelled) router.push(`/login?next=${encodeURIComponent(pathname)}`);
           return;
         }
 
-        if (user) {
-          setIsAuthenticated(true);
-
-          let resolvedProfile = null;
-          if (session?.user) {
-            resolvedProfile = await resolveUserProfile(session.user);
-            if (resolvedProfile) {
-              MockStore.setCurrentProfile(resolvedProfile);
-            }
-          }
-
-          // 0. Auto-accept any pending invitations created for this user's email address
-          const userEmail = resolvedProfile?.email || user.email;
-          if (userEmail) {
-            await autoAcceptPendingInvitesForEmail(userEmail);
-          }
-
-          // 1. Fetch remote user organizations from Supabase to guarantee server truth & evict removed members
-          const remoteOrgs = await fetchUserOrgsFromSupabase(user.id);
-          for (const { org, role } of remoteOrgs) {
-            MockStore.addOrgFromInvite(org.id, org.name, org.currency || "INR", user.id, resolvedProfile?.name || "", resolvedProfile?.email || user.email || "", role);
-          }
-
-          let userOrgs = MockStore.getOrganizationsForUser(user.id, resolvedProfile?.email || user.email);
-
-          // Evict any local orgs where the user is no longer a remote member in Supabase
-          if (remoteOrgs.length > 0) {
-            userOrgs = userOrgs.filter((lo) => remoteOrgs.some((ro) => ro.org.id === lo.id));
-          }
-
-          if (userOrgs.length === 0) {
-            // ZERO ORGANIZATIONS -> Must land on /onboarding
-            MockStore.setActiveOrganization(null);
-            if (pathname !== "/onboarding" && pathname !== "/join") {
-              router.push("/onboarding");
-              return;
-            }
-          } else {
-            // Validate stored activeOrgId against user's actual memberships
-            const activeOrgId = MockStore.getSelectedOrgId() || userOrgs[0].id;
-            const isValidMember = userOrgs.some((o) => o.id === activeOrgId);
-
-            const effectiveOrgId = isValidMember ? activeOrgId : userOrgs[0].id;
-            if (!isValidMember) {
-              MockStore.setActiveOrganization(effectiveOrgId);
-            }
-
-            const currentOrg = userOrgs.find((o) => o.id === effectiveOrgId) || userOrgs[0];
-            if (resolvedProfile && currentOrg) {
-              await pushOrgCreationToSupabase(currentOrg, resolvedProfile.id, resolvedProfile.name, resolvedProfile.email, resolvedProfile.avatar || "");
-            }
-
-            // Sync members, projects, and transactions down from Supabase
-            await Promise.all([
-              fetchAndMergeOrgMembers(effectiveOrgId),
-              fetchAndMergeProjects(effectiveOrgId),
-              fetchAndMergeTransactions(effectiveOrgId),
-            ]);
+        const orgs = await getMyOrganizations(user.id);
+        if (!cancelled) {
+          setMemberships(orgs);
+          if (orgs.length === 0 && pathname !== "/onboarding") {
+            router.push("/onboarding");
+            return;
           }
         }
       } catch (err) {
         console.error("Auth guard error:", err);
+        if (!cancelled) router.push(`/login?next=${encodeURIComponent(pathname)}`);
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     }
 
-    checkAuth();
+    boot();
+    return () => {
+      cancelled = true;
+    };
   }, [pathname, router]);
 
   if (isLoading) {
@@ -114,7 +61,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
           <div>
             <h2 className="text-base font-bold text-foreground">Foundry</h2>
             <p className="text-xs text-muted-foreground mt-1 flex items-center justify-center gap-1.5">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Validating session & workspace security...
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading your workspace...
             </p>
           </div>
         </div>
@@ -122,5 +69,5 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     );
   }
 
-  return <>{children}</>;
+  return <OrgProvider memberships={memberships}>{children}</OrgProvider>;
 }
