@@ -3,7 +3,8 @@
 import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signInWithGoogle, getCurrentSession, supabase } from "@/lib/supabase-client";
-import { ShieldCheck, AlertCircle, Loader2, UserPlus } from "lucide-react";
+import { MockStore } from "@/lib/mock-store";
+import { ShieldCheck, AlertCircle, Loader2, UserPlus, Sparkles } from "lucide-react";
 import Link from "next/link";
 
 function LoginContent() {
@@ -86,7 +87,33 @@ function LoginContent() {
           )}
         </button>
 
-        <div className="relative flex items-center justify-center pt-2">
+        {/* Instant Demo Access Button */}
+        <button
+          type="button"
+          onClick={() => {
+            const demoProfile = {
+              id: "usr_demo",
+              name: "Founder",
+              email: "founder@foundry.app",
+              avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=demo",
+            };
+            MockStore.setCurrentProfile(demoProfile as any);
+            let userOrgs = MockStore.getOrganizationsForUser(demoProfile.id);
+            if (userOrgs.length === 0) {
+              const newOrg = MockStore.addOrganization("Foundry Workspace", "Local Demo Workspace", demoProfile.id, "INR");
+              userOrgs = [newOrg];
+            } else {
+              MockStore.setActiveOrganization(userOrgs[0].id);
+            }
+            router.push(nextUrl);
+          }}
+          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-surface-muted py-3 px-4 text-xs font-bold text-foreground border border-border hover:bg-surface transition-all"
+        >
+          <Sparkles className="h-4 w-4 text-amber-500" />
+          <span>Instant Local Demo Access</span>
+        </button>
+
+        <div className="relative flex items-center justify-center pt-1">
           <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-border" /></div>
           <span className="relative bg-background px-3 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">OR</span>
         </div>

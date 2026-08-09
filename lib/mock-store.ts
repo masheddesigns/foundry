@@ -139,7 +139,7 @@ export class MockStore {
     }
   }
 
-  static addOrganization(name: string, description?: string, creatorIdInput?: string): Organization {
+  static addOrganization(name: string, description?: string, creatorIdInput?: string, currencyInput: string = "INR"): Organization {
     const profile = this.getCurrentProfile();
     const creatorId = creatorIdInput || profile?.id || `usr_${Date.now()}`;
     const creatorName = profile?.name || "Founder Owner";
@@ -153,7 +153,7 @@ export class MockStore {
       name,
       slug: name.toLowerCase().replace(/[^a-z0-9]/g, "-"),
       description,
-      currency: "USD",
+      currency: currencyInput || "INR",
       created_by: creatorId,
       created_at: new Date().toISOString(),
     };
