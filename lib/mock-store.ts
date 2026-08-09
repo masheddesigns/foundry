@@ -21,229 +21,13 @@ import {
 } from "@/types";
 import { FinancialEngine } from "./financial-engine";
 
-const INITIAL_PROFILES: Profile[] = [
-  {
-    id: "usr_1",
-    name: "Alex Founder",
-    email: "alex@foundry.app",
-    avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "usr_2",
-    name: "Sam Partner",
-    email: "sam@foundry.app",
-    avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80",
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "usr_3",
-    name: "Jordan Dev",
-    email: "jordan@foundry.app",
-    avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80",
-    created_at: new Date().toISOString(),
-  },
-];
-
-const INITIAL_ORGS: Organization[] = [
-  {
-    id: "org_1",
-    name: "DailyUsable",
-    slug: "dailyusable",
-    description: "Daily Usable product ventures and ledger",
-    currency: "USD",
-    created_by: "usr_1",
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "org_2",
-    name: "Viper Riders",
-    slug: "viper-riders",
-    description: "Viper Riders tech and gear workspace",
-    currency: "USD",
-    created_by: "usr_1",
-    created_at: new Date().toISOString(),
-  },
-];
-
-const INITIAL_ORG_MEMBERS: OrganizationMember[] = [
-  {
-    id: "om_1",
-    organization_id: "org_1",
-    user_id: "usr_1",
-    user_name: "Alex Founder",
-    user_email: "alex@foundry.app",
-    user_avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
-    role: "owner",
-    status: "active",
-    joined_at: new Date().toISOString(),
-  },
-  {
-    id: "om_2",
-    organization_id: "org_1",
-    user_id: "usr_2",
-    user_name: "Sam Partner",
-    user_email: "sam@foundry.app",
-    user_avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80",
-    role: "admin",
-    status: "active",
-    joined_at: new Date().toISOString(),
-  },
-  {
-    id: "om_3",
-    organization_id: "org_1",
-    user_id: "usr_3",
-    user_name: "Jordan Dev",
-    user_email: "jordan@foundry.app",
-    user_avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80",
-    role: "member",
-    status: "active",
-    joined_at: new Date().toISOString(),
-  },
-];
-
-const INITIAL_PROJECTS: Project[] = [
-  {
-    id: "proj_1",
-    organization_id: "org_1",
-    name: "DailyUsable",
-    emoji: "⚡",
-    color: "#3b82f6",
-    is_active: true,
-    is_archived: false,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "proj_2",
-    organization_id: "org_1",
-    name: "SpendX",
-    emoji: "💳",
-    color: "#10b981",
-    is_active: true,
-    is_archived: false,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "proj_3",
-    organization_id: "org_1",
-    name: "EpisodeX",
-    emoji: "🎬",
-    color: "#8b5cf6",
-    is_active: true,
-    is_archived: false,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "proj_4",
-    organization_id: "org_2",
-    name: "Viper Riders",
-    emoji: "🏍️",
-    color: "#f59e0b",
-    is_active: true,
-    is_archived: false,
-    created_at: new Date().toISOString(),
-  },
-];
-
-const INITIAL_TRANSACTIONS: Transaction[] = [
-  {
-    id: "tx_1",
-    organization_id: "org_1",
-    type: "funding",
-    project_id: "proj_1",
-    amount: 50000,
-    currency: "USD",
-    category: "Angel Investment",
-    description: "Pre-seed funding check from Tech Ventures",
-    paid_by: "usr_1",
-    splits: [],
-    payment_method: "wire",
-    sync_state: "synced",
-    transaction_date: new Date(Date.now() - 86400000 * 5).toISOString(),
-    created_by: "usr_1",
-    created_at: new Date(Date.now() - 86400000 * 5).toISOString(),
-  },
-  {
-    id: "tx_2",
-    organization_id: "org_1",
-    type: "expense",
-    project_id: "proj_1",
-    amount: 2400,
-    currency: "USD",
-    category: "Cloud Infrastructure",
-    description: "Vercel Enterprise & AWS Annual Server Billing",
-    paid_by: "usr_1",
-    splits: [
-      { id: "s_1", transaction_id: "tx_2", profile_id: "usr_1", amount: 1200, is_settled: true },
-      { id: "s_2", transaction_id: "tx_2", profile_id: "usr_2", amount: 1200, is_settled: false },
-    ],
-    payment_method: "card",
-    receipt: "https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=600&auto=format&fit=crop&q=80",
-    sync_state: "synced",
-    transaction_date: new Date(Date.now() - 86400000 * 3).toISOString(),
-    created_by: "usr_1",
-    created_at: new Date(Date.now() - 86400000 * 3).toISOString(),
-  },
-  {
-    id: "tx_3",
-    organization_id: "org_2",
-    type: "expense",
-    project_id: "proj_4",
-    amount: 850,
-    currency: "USD",
-    category: "Software Subscriptions",
-    description: "Figma Teams & Cursor AI annual licenses",
-    paid_by: "usr_2",
-    splits: [
-      { id: "s_3", transaction_id: "tx_3", profile_id: "usr_1", amount: 425, is_settled: false },
-      { id: "s_4", transaction_id: "tx_3", profile_id: "usr_2", amount: 425, is_settled: true },
-    ],
-    payment_method: "card",
-    sync_state: "synced",
-    transaction_date: new Date(Date.now() - 86400000 * 2).toISOString(),
-    created_by: "usr_2",
-    created_at: new Date(Date.now() - 86400000 * 2).toISOString(),
-  },
-  {
-    id: "tx_4",
-    organization_id: "org_1",
-    type: "income",
-    project_id: "proj_2",
-    amount: 3200,
-    currency: "USD",
-    category: "SaaS Subscriptions",
-    description: "Stripe Monthly Payout for SpendX Pro Subscribers",
-    paid_by: "usr_1",
-    splits: [],
-    payment_method: "stripe",
-    sync_state: "synced",
-    transaction_date: new Date(Date.now() - 86400000 * 1).toISOString(),
-    created_by: "usr_1",
-    created_at: new Date(Date.now() - 86400000 * 1).toISOString(),
-  },
-];
-
-const INITIAL_ACCOUNT_MAPPINGS: AccountMapping[] = [
-  { id: "am_1", organization_id: "org_1", category: "Cloud Infrastructure", zoho_account: "Software / Hosting", payment_method: "card", zoho_payment_account: "Corporate Credit Card" },
-  { id: "am_2", organization_id: "org_1", category: "Software Subscriptions", zoho_account: "Software Expense", payment_method: "stripe", zoho_payment_account: "Stripe Clearing Account" },
-  { id: "am_3", organization_id: "org_1", category: "Angel Investment", zoho_account: "Owner Contribution / Equity", payment_method: "wire", zoho_payment_account: "Primary Operating Bank" },
-  { id: "am_4", organization_id: "org_1", category: "Legal & Advisory", zoho_account: "Legal Expense" },
-  { id: "am_5", organization_id: "org_1", category: "Marketing & Ads", zoho_account: "Advertising & Marketing" },
-  { id: "am_6", organization_id: "org_1", category: "SaaS Subscriptions", zoho_account: "Subscription Revenue" },
-];
-
-const INITIAL_EXPORT_BATCHES: ExportBatch[] = [
-  {
-    id: "batch_1",
-    organization_id: "org_1",
-    export_type: "zoho_csv",
-    record_count: 2,
-    total_amount: 52400,
-    downloaded_by: "usr_1",
-    downloaded_by_name: "Alex Founder",
-    created_at: new Date(Date.now() - 86400000 * 1).toISOString(),
-  },
-];
+const INITIAL_PROFILES: Profile[] = [];
+const INITIAL_ORGS: Organization[] = [];
+const INITIAL_ORG_MEMBERS: OrganizationMember[] = [];
+const INITIAL_PROJECTS: Project[] = [];
+const INITIAL_TRANSACTIONS: Transaction[] = [];
+const INITIAL_ACCOUNT_MAPPINGS: AccountMapping[] = [];
+const INITIAL_EXPORT_BATCHES: ExportBatch[] = [];
 
 const STORAGE_KEYS = {
   PROFILES: "foundry_profiles",
@@ -356,25 +140,34 @@ export class MockStore {
   }
 
   static addOrganization(name: string, description?: string): Organization {
-    const orgs = this.getOrganizations();
+    const profile = this.getCurrentProfile();
+    const creatorId = profile?.id || `usr_${Date.now()}`;
+    const creatorName = profile?.name || "Founder Owner";
+    const creatorEmail = profile?.email || "";
+
+    const storedOrgs = this.isClient() ? localStorage.getItem(STORAGE_KEYS.ORGS) : null;
+    const orgs: Organization[] = storedOrgs ? JSON.parse(storedOrgs) : [];
+
     const newOrg: Organization = {
       id: `org_${Date.now()}`,
       name,
       slug: name.toLowerCase().replace(/[^a-z0-9]/g, "-"),
       description,
       currency: "USD",
-      created_by: "usr_1",
+      created_by: creatorId,
       created_at: new Date().toISOString(),
     };
     orgs.unshift(newOrg);
 
-    const members = this.getOrgMembers(newOrg.id);
+    const storedMembers = this.isClient() ? localStorage.getItem(STORAGE_KEYS.ORG_MEMBERS) : null;
+    const members: OrganizationMember[] = storedMembers ? JSON.parse(storedMembers) : [];
+
     members.push({
       id: `om_${Date.now()}`,
       organization_id: newOrg.id,
-      user_id: "usr_1",
-      user_name: "Alex Founder",
-      user_email: "alex@foundry.app",
+      user_id: creatorId,
+      user_name: creatorName,
+      user_email: creatorEmail,
       role: "owner",
       status: "active",
       joined_at: new Date().toISOString(),
