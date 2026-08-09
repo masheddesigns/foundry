@@ -49,8 +49,11 @@ create table if not exists public.organization_invites (
   expires_at timestamptz not null default (now() + interval '7 days'),
   invited_by text references public.profiles(id) on delete set null,
   accepted_at timestamptz,
+  revoked_at timestamptz,
   created_at timestamptz default now()
 );
+
+alter table public.organization_invites add column if not exists revoked_at timestamptz;
 
 -- 5. Projects Table (Supports Archiving & Lifecycle)
 create table if not exists public.projects (
