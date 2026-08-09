@@ -292,7 +292,7 @@ export default function ReportsPage() {
                       <td className="p-3 font-bold uppercase text-primary">{b.export_type.replace("_", " ")}</td>
                       <td className="p-3 font-bold font-numeric">{b.record_count} entries</td>
                       <td className="p-3 font-bold font-numeric">${b.total_amount.toLocaleString()}</td>
-                      <td className="p-3">{b.downloaded_by_name || "Alex Founder"}</td>
+                      <td className="p-3">{b.downloaded_by_name || "Team Member"}</td>
                       <td className="p-3 text-muted-foreground">{formatDate(b.created_at)}</td>
                     </tr>
                   ))}

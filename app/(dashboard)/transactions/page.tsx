@@ -15,6 +15,7 @@ export default function TransactionsPage() {
   const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
 
+  const currentOrgId = MockStore.getSelectedOrgId();
   const transactions: Transaction[] = MockStore.getTransactions();
 
   const filtered = transactions.filter((t) => {
@@ -131,7 +132,15 @@ export default function TransactionsPage() {
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <span>{formatDate(tx.transaction_date)}</span>
                     <span>•</span>
-                    <span>Paid by {tx.paid_by === "usr_1" ? "Alex Founder" : "Sam Partner"}</span>
+                    <span>
+                      Paid by {
+                        (() => {
+                          const members = MockStore.getOrgMembers(currentOrgId);
+                          const payer = members.find((m) => m.user_id === tx.paid_by);
+                          return payer?.user_name || (payer?.user_email ? payer.user_email.split("@")[0] : "Team Member");
+                        })()
+                      }
+                    </span>
                     <span>•</span>
                     {renderSyncBadge(tx.sync_state)}
                   </div>

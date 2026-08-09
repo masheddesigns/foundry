@@ -14,14 +14,21 @@ interface QuickAddSheetProps {
 
 export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: QuickAddSheetProps) {
   const amountInputRef = useRef<HTMLInputElement>(null);
-  const profiles: Profile[] = MockStore.getProfiles();
+  const currentOrgId = MockStore.getSelectedOrgId();
+  const orgMembers = MockStore.getOrgMembers(currentOrgId);
+  const currentProfile = MockStore.getCurrentProfile();
+
+  const payerOptions = orgMembers.length > 0
+    ? orgMembers.map((m) => ({ id: m.user_id, name: m.user_name || (m.user_email ? m.user_email.split("@")[0] : "Team Member") }))
+    : (currentProfile ? [{ id: currentProfile.id, name: currentProfile.name }] : []);
+
   const projects: Project[] = MockStore.getProjects();
 
   const [type, setType] = useState<TransactionType>("expense");
   const [amount, setAmount] = useState<string>("");
   const [category, setCategory] = useState<string>("Cloud Infrastructure");
   const [description, setDescription] = useState<string>("");
-  const [paidBy, setPaidBy] = useState<string>(profiles[0]?.id || "");
+  const [paidBy, setPaidBy] = useState<string>(payerOptions[0]?.id || "");
   const [projectId, setProjectId] = useState<string>(projects[0]?.id || "");
   const [enableSplit, setEnableSplit] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
@@ -41,7 +48,7 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: Q
         setAmount("");
         setCategory("Cloud Infrastructure");
         setDescription("");
-        setPaidBy(profiles[0]?.id || "");
+        setPaidBy(payerOptions[0]?.id || "");
         setProjectId(projects[0]?.id || "");
         setEnableSplit(true);
       }
@@ -58,10 +65,10 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: Q
 
     setIsSaving(true);
 
-    const splitProfiles = enableSplit ? profiles : profiles.filter((p) => p.id === paidBy);
-    const splitAmount = enableSplit ? parsedAmount / profiles.length : parsedAmount;
+    const splitProfiles = enableSplit ? payerOptions : payerOptions.filter((p: any) => p.id === paidBy);
+    const splitAmount = enableSplit ? parsedAmount / (payerOptions.length || 1) : parsedAmount;
 
-    const splits = splitProfiles.map((p) => ({
+    const splits = splitProfiles.map((p: any) => ({
       profile_id: p.id,
       amount: splitAmount,
       is_settled: p.id === paidBy,
@@ -186,7 +193,7 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: Q
                 onChange={(e) => setPaidBy(e.target.value)}
                 className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
               >
-                {profiles.map((p) => (
+                {payerOptions.map((p) => (
                   <option key={p.id} value={p.id}>
                     👤 {p.name}
                   </option>

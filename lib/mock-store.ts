@@ -304,11 +304,12 @@ export class MockStore {
     projects.unshift(newProject);
     if (this.isClient()) {
       localStorage.setItem(STORAGE_KEYS.PROJECTS, JSON.stringify(projects));
+      const currentProf = this.getCurrentProfile();
       this.addActivity({
         organization_id: activeOrgId,
         project_id: newProject.id,
-        actor_id: "usr_1",
-        actor_name: "Alex Founder",
+        actor_id: currentProf?.id || "usr_current",
+        actor_name: currentProf?.name || "Team Founder",
         type: "project.created",
         description: `created venture project ${newProject.name}`,
       });
@@ -382,13 +383,14 @@ export class MockStore {
     transactions.unshift(newTx);
     if (this.isClient()) {
       localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(transactions));
+      const currentProf = this.getCurrentProfile();
       this.addActivity({
         organization_id: activeOrgId,
-        project_id: newTx.project_id || undefined,
-        actor_id: newTx.paid_by,
-        actor_name: "Alex Founder",
-        type: "transaction.created",
-        description: `logged ${newTx.type} of $${newTx.amount.toLocaleString()} (${newTx.category})`,
+        project_id: newTx.project_id,
+        actor_id: currentProf?.id || "usr_current",
+        actor_name: currentProf?.name || "Team Founder",
+        type: "transaction.logged",
+        description: `logged ${newTx.type} of $${newTx.amount} (${newTx.category})`,
       });
     }
     return newTx;
@@ -410,13 +412,15 @@ export class MockStore {
 
     transactions[index] = updated;
     localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(transactions));
+    const currentProf = this.getCurrentProfile();
+    const activeOrgId = this.getSelectedOrgId();
     this.addActivity({
-      organization_id: updated.organization_id,
+      organization_id: activeOrgId,
       project_id: updated.project_id || undefined,
-      actor_id: "usr_1",
-      actor_name: "Alex Founder",
+      actor_id: currentProf?.id || "usr_current",
+      actor_name: currentProf?.name || "Team Founder",
       type: "transaction.updated",
-      description: `updated transaction ${updated.description || updated.category} ($${updated.amount.toLocaleString()})`,
+      description: `updated transaction $${updated.amount} (${updated.category})`,
     });
     return updated;
   }
@@ -429,13 +433,15 @@ export class MockStore {
     if (this.isClient()) {
       localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(transactions));
       if (tx) {
+        const currentProf = this.getCurrentProfile();
+        const activeOrgId = this.getSelectedOrgId();
         this.addActivity({
-          organization_id: tx.organization_id,
+          organization_id: activeOrgId,
           project_id: tx.project_id || undefined,
-          actor_id: "usr_1",
-          actor_name: "Alex Founder",
+          actor_id: currentProf?.id || "usr_current",
+          actor_name: currentProf?.name || "Team Founder",
           type: "transaction.deleted",
-          description: `deleted transaction ${tx.description || tx.category} ($${tx.amount.toLocaleString()})`,
+          description: `deleted transaction ${tx.category}`,
         });
       }
     }
@@ -507,14 +513,15 @@ export class MockStore {
     const stored = localStorage.getItem(STORAGE_KEYS.EXPORT_BATCHES);
     const batches: ExportBatch[] = stored ? JSON.parse(stored) : INITIAL_EXPORT_BATCHES;
 
+    const currentProf = this.getCurrentProfile();
     const batch: ExportBatch = {
       id: `batch_${Date.now()}`,
       organization_id: activeOrgId,
       export_type: exportType,
       record_count: recordCount,
       total_amount: totalAmount,
-      downloaded_by: "usr_1",
-      downloaded_by_name: "Alex Founder",
+      downloaded_by: currentProf?.id || "usr_current",
+      downloaded_by_name: currentProf?.name || "Team Founder",
       created_at: new Date().toISOString(),
     };
 
@@ -523,10 +530,10 @@ export class MockStore {
       localStorage.setItem(STORAGE_KEYS.EXPORT_BATCHES, JSON.stringify(batches));
       this.addActivity({
         organization_id: activeOrgId,
-        actor_id: "usr_1",
-        actor_name: "Alex Founder",
-        type: "export_generated",
-        description: `exported ${exportType.toUpperCase()} (${recordCount} records, $${totalAmount.toLocaleString()})`,
+        actor_id: currentProf?.id || "usr_current",
+        actor_name: currentProf?.name || "Team Founder",
+        type: "export.generated",
+        description: `exported ${batch.export_type} (${batch.record_count} entries)`,
       });
     }
     return batch;

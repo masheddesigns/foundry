@@ -23,10 +23,11 @@ export function NoteEditorModal({ isOpen, projectId, onClose, onSaved }: NoteEdi
     if (!title.trim()) return;
 
     setIsSaving(true);
+    const currentProfile = MockStore.getCurrentProfile();
     MockStore.addNote({
       project_id: projectId,
-      author_id: "usr_1",
-      author_name: "Alex Founder",
+      author_id: currentProfile?.id || "usr_current",
+      author_name: currentProfile?.name || "Team Founder",
       title: title.trim(),
       content: content.trim(),
     });

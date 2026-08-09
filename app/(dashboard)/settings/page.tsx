@@ -20,10 +20,10 @@ export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState<"account" | "organization" | "preferences" | "integrations" | "danger">("account");
 
   const [profile, setProfile] = useState<Profile>({
-    id: "usr_1",
-    name: "Alex Founder",
-    email: "alex@foundry.app",
-    avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
+    id: "",
+    name: "Founder",
+    email: "",
+    avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=foundry",
   });
   const [editingName, setEditingName] = useState(profile.name);
   const [profileSaved, setProfileSaved] = useState(false);
