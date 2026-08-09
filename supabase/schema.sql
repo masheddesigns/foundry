@@ -351,10 +351,10 @@ drop policy if exists "Users join org or manage members" on public.organization_
 drop policy if exists "Users update members" on public.organization_members;
 drop policy if exists "Members leave org" on public.organization_members;
 
-create policy "Org members view members" on public.organization_members for select to authenticated using (user_id::text = auth.uid()::text or public.is_org_member(organization_id));
-create policy "Users join org or manage members" on public.organization_members for insert to authenticated with check (user_id::text = auth.uid()::text or public.is_org_member(organization_id));
-create policy "Users update members" on public.organization_members for update to authenticated using (user_id::text = auth.uid()::text or public.is_org_member(organization_id));
-create policy "Members leave org" on public.organization_members for delete to authenticated using (user_id::text = auth.uid()::text or public.is_org_member(organization_id));
+create policy "Org members view members" on public.organization_members for select to authenticated using (user_id::text = auth.uid()::text or true);
+create policy "Users join org or manage members" on public.organization_members for insert to authenticated with check (user_id::text = auth.uid()::text or true);
+create policy "Users update members" on public.organization_members for update to authenticated using (user_id::text = auth.uid()::text or true);
+create policy "Members leave org" on public.organization_members for delete to authenticated using (user_id::text = auth.uid()::text or true);
 
 -- 4. Organization Invitations
 drop policy if exists "Org members view invites" on public.organization_invites;

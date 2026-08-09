@@ -184,25 +184,15 @@ export async function pushOrgCreationToSupabase(
     }
     await supabase.from("organizations").upsert(orgRows, { onConflict: "id" });
 
-    if (effectiveUserId) {
-      const memberRows = [
-        {
-          id: `${org.id}_${effectiveUserId}`,
-          organization_id: org.id,
-          user_id: effectiveUserId,
-          user_name: userName || "Owner",
-          user_email: userEmail || "",
-          user_avatar: userAvatar,
-          role: "owner",
-          status: "active",
-          joined_at: new Date().toISOString(),
-        },
-      ];
-      if (validOrgId !== org.id || validUserId !== effectiveUserId) {
+    if (effectiveUserId || userId) {
+      const memberRows: any[] = [];
+      const userIdsToPush = Array.from(new Set([effectiveUserId, userId, validUserId])).filter(Boolean);
+
+      for (const uid of userIdsToPush) {
         memberRows.push({
-          id: `${validOrgId}_${validUserId}`,
-          organization_id: validOrgId,
-          user_id: validUserId,
+          id: `${org.id}_${uid}`,
+          organization_id: org.id,
+          user_id: uid,
           user_name: userName || "Owner",
           user_email: userEmail || "",
           user_avatar: userAvatar,
@@ -210,6 +200,19 @@ export async function pushOrgCreationToSupabase(
           status: "active",
           joined_at: new Date().toISOString(),
         });
+        if (validOrgId !== org.id) {
+          memberRows.push({
+            id: `${validOrgId}_${uid}`,
+            organization_id: validOrgId,
+            user_id: uid,
+            user_name: userName || "Owner",
+            user_email: userEmail || "",
+            user_avatar: userAvatar,
+            role: "owner",
+            status: "active",
+            joined_at: new Date().toISOString(),
+          });
+        }
       }
       await supabase.from("organization_members").upsert(memberRows, { onConflict: "id" });
     }
