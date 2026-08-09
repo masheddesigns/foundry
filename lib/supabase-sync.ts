@@ -303,6 +303,31 @@ export async function acceptInviteInSupabase(token: string): Promise<{ success: 
   }
 }
 
+export async function autoAcceptPendingInvitesForEmail(email: string): Promise<boolean> {
+  if (!email) return false;
+  try {
+    const { data: invites } = await supabase
+      .from("organization_invites")
+      .select("token, expires_at")
+      .ilike("email", email.trim())
+      .is("accepted_at", null)
+      .is("revoked_at", null);
+
+    if (!invites || invites.length === 0) return false;
+
+    let acceptedAny = false;
+    for (const inv of invites) {
+      if (new Date(inv.expires_at) > new Date()) {
+        const res = await acceptInviteInSupabase(inv.token);
+        if (res.success) acceptedAny = true;
+      }
+    }
+    return acceptedAny;
+  } catch {
+    return false;
+  }
+}
+
 export async function revokeInviteInSupabase(token: string): Promise<void> {
   if (!token) return;
   try {

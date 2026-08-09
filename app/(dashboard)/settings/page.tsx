@@ -44,6 +44,7 @@ export default function SettingsPage() {
   const [newZohoAcc, setNewZohoAcc] = useState("Advertising Expense");
   const [mappingSaved, setMappingSaved] = useState(false);
 
+  const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<OrgRole>("member");
   const [pendingInvites, setPendingInvites] = useState<OrganizationInvite[]>([]);
   const [copiedInviteToken, setCopiedInviteToken] = useState<string | null>(null);
@@ -154,15 +155,16 @@ export default function SettingsPage() {
     const targetOrgId = currentOrg?.id || currentOrgId || MockStore.getSelectedOrgId();
     if (!targetOrgId) return;
 
+    const targetEmail = inviteEmail.trim().toLowerCase();
     const role = inviteRole === "owner" ? "member" : inviteRole;
     const expiresAt = new Date(Date.now() + 86400000 * 7).toISOString();
-    const token = await createInviteInSupabase(targetOrgId, "", role, profile?.id || "");
+    const token = await createInviteInSupabase(targetOrgId, targetEmail, role, profile?.id || "");
     const finalToken = token || `INV_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
 
     const newInvite: OrganizationInvite = {
       id: `inv_${Date.now()}`,
       organization_id: targetOrgId,
-      email: "",
+      email: targetEmail,
       role,
       token: finalToken,
       expires_at: expiresAt,
@@ -175,11 +177,15 @@ export default function SettingsPage() {
     allInvites.unshift(newInvite);
     localStorage.setItem("foundry_org_invites", JSON.stringify(allInvites));
 
+    setInviteEmail("");
     loadPendingInvites(targetOrgId);
   };
 
-  const handleCopyInviteToken = (token: string) => {
-    const inviteUrl = `${window.location.origin}/join?token=${encodeURIComponent(token)}`;
+  const handleCopyInviteToken = (token: string, recipientEmail: string = "") => {
+    let inviteUrl = `${window.location.origin}/join?token=${encodeURIComponent(token)}`;
+    if (recipientEmail) {
+      inviteUrl += `&email=${encodeURIComponent(recipientEmail)}`;
+    }
     navigator.clipboard.writeText(inviteUrl);
     setCopiedInviteToken(token);
     setTimeout(() => setCopiedInviteToken(null), 2500);
@@ -492,21 +498,32 @@ export default function SettingsPage() {
             {currentUserRole === "owner" || currentUserRole === "admin" ? (
               <form onSubmit={handleGenerateInvite} className="flex flex-col sm:flex-row gap-2">
                 <div className="flex-1">
-                  <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Select Role for Invite Link</label>
+                  <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Recipient Email Address (Optional for direct auto-join)</label>
+                  <input
+                    type="email"
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    placeholder="e.g. colleague@company.com"
+                    className="w-full rounded-xl bg-surface border border-border px-3 py-2 text-xs font-medium text-foreground focus:border-accent focus:outline-none"
+                  />
+                </div>
+
+                <div className="w-full sm:w-44">
+                  <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Select Role</label>
                   <select
                     value={inviteRole}
                     onChange={(e) => setInviteRole(e.target.value as OrgRole)}
-                    className="w-full rounded-xl bg-surface border border-border px-3 py-2.5 text-xs font-semibold text-foreground focus:border-accent focus:outline-none"
+                    className="w-full rounded-xl bg-surface border border-border px-3 py-2 text-xs font-semibold text-foreground focus:border-accent focus:outline-none"
                   >
-                    <option value="member">Member (Can manage projects & transactions)</option>
-                    <option value="viewer">Viewer (Read-only access)</option>
+                    <option value="member">Member</option>
+                    <option value="viewer">Viewer</option>
                   </select>
                 </div>
 
                 <div className="flex items-end">
                   <button
                     type="submit"
-                    className="w-full sm:w-auto rounded-xl bg-accent px-5 py-2.5 text-xs font-bold text-accent-foreground shadow hover:bg-indigo-600 transition-all flex items-center justify-center gap-1.5"
+                    className="w-full sm:w-auto rounded-xl bg-accent px-4 py-2 text-xs font-bold text-accent-foreground shadow hover:bg-indigo-600 transition-all flex items-center justify-center gap-1.5"
                   >
                     <Plus className="h-4 w-4" /> Generate Invite Link
                   </button>
@@ -528,11 +545,10 @@ export default function SettingsPage() {
                 <div className="space-y-2">
                   {pendingInvites.map((inv) => {
                     const origin = typeof window !== "undefined" ? window.location.origin : "https://foundersneverlies.vercel.app";
-                    const inviteUrl = `${origin}/join?token=${inv.token}`;
+                    const inviteUrl = `${origin}/join?token=${inv.token}${inv.email ? `&email=${encodeURIComponent(inv.email)}` : ""}`;
                     const isCopied = copiedInviteToken === inv.token;
 
-                    // Show only the FOUND-XXXX prefix, not the full base64 payload
-                    const displayToken = inv.token.split("-").slice(0, 2).join("-");
+                    const displayToken = inv.token.substring(0, 16);
                     return (
                       <div key={inv.id} className="glass-card rounded-xl p-3 border border-border space-y-2 overflow-hidden min-w-0">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -540,6 +556,11 @@ export default function SettingsPage() {
                             <span className="font-mono text-xs font-bold text-foreground bg-accent/10 px-2 py-0.5 rounded text-accent border border-accent/20 shrink-0">
                               {displayToken}…
                             </span>
+                            {inv.email && (
+                              <span className="rounded bg-accent/10 px-2 py-0.5 text-[11px] font-semibold text-accent border border-accent/20 truncate">
+                                ✉️ {inv.email}
+                              </span>
+                            )}
                             <span className="rounded bg-surface-muted px-2 py-0.5 text-[10px] font-bold text-muted-foreground uppercase border border-border shrink-0">
                               {inv.role}
                             </span>
@@ -548,11 +569,13 @@ export default function SettingsPage() {
                           <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
-                              onClick={() => handleCopyInviteToken(inv.token)}
-                              className="rounded-lg bg-surface border border-border px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-surface-muted transition-all flex items-center gap-1"
+                              onClick={() => handleCopyInviteToken(inv.token, inv.email)}
+                              className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all flex items-center gap-1 ${
+                                isCopied ? "bg-emerald-500 text-white" : "bg-surface border border-border text-foreground hover:border-accent"
+                              }`}
                             >
-                              {isCopied ? <Check className="h-3 w-3 text-emerald-500" /> : <Link2 className="h-3 w-3" />}
-                              <span>{isCopied ? "Copied!" : "Copy Link"}</span>
+                              {isCopied ? <Check className="h-3 w-3" /> : <Link2 className="h-3 w-3 text-accent" />}
+                              {isCopied ? "Copied Link!" : "Copy Link"}
                             </button>
 
                             {typeof navigator !== "undefined" && navigator.share && (

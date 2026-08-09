@@ -10,6 +10,7 @@ import {
   fetchAndMergeProjects,
   fetchAndMergeTransactions,
   pushOrgCreationToSupabase,
+  autoAcceptPendingInvitesForEmail,
 } from "@/lib/supabase-sync";
 import { ShieldCheck, Loader2 } from "lucide-react";
 
@@ -25,16 +26,11 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
         const session = await getCurrentSession();
         const user = session?.user;
 
-        // Public routes do not require session check inside guard
-        const isPublicRoute =
-          pathname === "/login" ||
-          pathname === "/join" ||
-          pathname.startsWith("/auth/") ||
-          pathname === "/manifest.webmanifest";
-
-        if (!user && !isPublicRoute) {
+        if (!user) {
           setIsAuthenticated(false);
-          router.push(`/login?next=${encodeURIComponent(pathname)}`);
+          if (pathname !== "/login" && pathname !== "/join") {
+            router.push(`/login?next=${encodeURIComponent(pathname)}`);
+          }
           return;
         }
 
@@ -47,6 +43,12 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
             if (resolvedProfile) {
               MockStore.setCurrentProfile(resolvedProfile);
             }
+          }
+
+          // 0. Auto-accept any pending invitations created for this user's email address
+          const userEmail = resolvedProfile?.email || user.email;
+          if (userEmail) {
+            await autoAcceptPendingInvitesForEmail(userEmail);
           }
 
           // 1. Fetch remote user organizations from Supabase to guarantee server truth & evict removed members
