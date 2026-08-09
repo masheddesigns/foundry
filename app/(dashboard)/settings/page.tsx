@@ -10,6 +10,7 @@ import { Settings, ShieldCheck, Mail, UserPlus, Download, CheckCircle2, Calendar
 import Image from "next/image";
 import Link from "next/link";
 import { fetchAndMergeOrgMembers, pushOrgCreationToSupabase } from "@/lib/supabase-sync";
+import { signOutUser } from "@/lib/supabase-client";
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -252,12 +253,9 @@ export default function SettingsPage() {
     setMembers(MockStore.getOrgMembers(currentOrgId));
   };
 
-  const handleConfirmLogout = () => {
-    if (typeof window !== "undefined") {
-      document.cookie = "foundry_demo_session=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-    }
-    MockStore.signOut();
+  const handleConfirmLogout = async () => {
     setIsLogoutOpen(false);
+    await signOutUser();
     window.location.href = "/login";
   };
 

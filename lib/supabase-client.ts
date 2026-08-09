@@ -103,7 +103,10 @@ export async function signInWithGithub(redirectTo?: string) {
 export async function signOutUser() {
   try {
     if (typeof window !== "undefined") {
-      // 1. Clear all user-scoped localStorage keys
+      // 1. Delete demo session cookie
+      document.cookie = "foundry_demo_session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+
+      // 2. Clear all user-scoped localStorage keys
       const keysToRemove = [
         "foundry-active-org-id",
         "foundry_selected_org_id",
@@ -119,13 +122,14 @@ export async function signOutUser() {
         "foundry_account_mappings",
         "foundry_export_batches",
         "foundry_activity",
+        "foundry_org_invites",
       ];
       keysToRemove.forEach((key) => localStorage.removeItem(key));
 
-      // 2. Clear sessionStorage
+      // 3. Clear sessionStorage
       sessionStorage.clear();
 
-      // 3. Delete PWA service worker caches
+      // 4. Delete PWA service worker caches
       if ("caches" in window) {
         caches.keys().then((names) => {
           names.forEach((name) => caches.delete(name));
