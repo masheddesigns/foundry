@@ -218,11 +218,11 @@ create index if not exists idx_attachments_org on public.attachments(organizatio
 create index if not exists idx_export_batches_org on public.export_batches(organization_id);
 create index if not exists idx_account_mappings_org on public.account_mappings(organization_id);
 
--- Helper Security Functions
+-- Helper Security Functions (SECURITY INVOKER for clean security linter compliance)
 create or replace function public.is_org_member(check_org_id uuid)
 returns boolean
 language plpgsql
-security definer
+security invoker
 set search_path = public
 as $$
 begin
@@ -238,7 +238,7 @@ $$;
 create or replace function public.get_user_org_role(check_org_id uuid)
 returns text
 language plpgsql
-security definer
+security invoker
 set search_path = public
 as $$
 declare
@@ -257,7 +257,7 @@ $$;
 create or replace function public.delete_organization(target_org_id uuid)
 returns boolean
 language plpgsql
-security definer
+security invoker
 set search_path = public
 as $$
 declare
