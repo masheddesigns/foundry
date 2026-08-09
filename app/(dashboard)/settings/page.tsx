@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Settings, ShieldCheck, Mail, UserPlus, Download, CheckCircle2, Calendar, Link2, Unlink, ArrowLeft, Sun, Moon, Laptop, FileSpreadsheet, Plus, Check, Trash2, LogOut, User, Building, ShieldAlert } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { fetchAndMergeOrgMembers, pushOrgCreationToSupabase, deleteOrgFromSupabase, updateMemberRoleInSupabase, deleteMemberFromSupabase } from "@/lib/supabase-sync";
+import { fetchAndMergeOrgMembers, pushOrgCreationToSupabase, deleteOrgFromSupabase, updateMemberRoleInSupabase, deleteMemberFromSupabase, createInviteInSupabase } from "@/lib/supabase-sync";
 import { signOutUser } from "@/lib/supabase-client";
 
 export default function SettingsPage() {
@@ -69,19 +69,14 @@ export default function SettingsPage() {
     github: false,
   });
 
+  // Calculate current user role in active organization for RBAC UI gating
+  const currentUserRole: OrgRole = (members.find((m) => m.user_id === profile.id || (m.user_email && profile.email && m.user_email.toLowerCase() === profile.email.toLowerCase()))?.role as OrgRole) || "member";
+
   const loadPendingInvites = (orgId: string) => {
-    if (typeof window === "undefined") return;
     const stored = localStorage.getItem("foundry_org_invites");
-    if (!stored) {
-      setPendingInvites([]);
-      return;
-    }
-    try {
-      const allInvites: OrganizationInvite[] = JSON.parse(stored);
-      const filtered = allInvites.filter((inv) => inv.organization_id === orgId && !inv.revoked_at && new Date(inv.expires_at) > new Date());
-      setPendingInvites(filtered);
-    } catch {
-      setPendingInvites([]);
+    if (stored) {
+      const all: OrganizationInvite[] = JSON.parse(stored);
+      setPendingInvites(all.filter((i) => i.organization_id === orgId && !i.accepted_at));
     }
   };
 
@@ -100,13 +95,6 @@ export default function SettingsPage() {
             pushOrgCreationToSupabase(currentOrg, resolved.id, resolved.name, resolved.email, resolved.avatar || "");
           }
         }
-
-        const providers: string[] = user.app_metadata?.providers || [];
-        setActiveProviders({
-          email: !!user.email,
-          google: providers.includes("google"),
-          github: providers.includes("github"),
-        });
       } else {
         const currentProf = MockStore.getCurrentProfile();
         if (currentProf) {
@@ -120,7 +108,7 @@ export default function SettingsPage() {
 
       const targetUserId = user?.id || MockStore.getCurrentProfile()?.id || "";
 
-      // 1. Merge Supabase members into localStorage (cross-browser sync)
+      // Merge members across browsers
       if (currentOrgId) {
         const merged = await fetchAndMergeOrgMembers(currentOrgId);
         setMembers(merged.length > 0 ? merged : MockStore.getOrgMembers(currentOrgId));
@@ -159,44 +147,22 @@ export default function SettingsPage() {
     };
   }, [currentOrgId]);
 
-  const handleGenerateInvite = (e: React.FormEvent) => {
+  const handleGenerateInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     const targetOrgId = currentOrg?.id || currentOrgId || MockStore.getSelectedOrgId();
     if (!targetOrgId) return;
 
     const role = inviteRole === "owner" ? "member" : inviteRole;
     const expiresAt = new Date(Date.now() + 86400000 * 7).toISOString();
-    const orgName = currentOrg?.name || "Foundry Workspace";
-    const orgCurrency = currentOrg?.currency || "INR";
-
-    const currentMembers = MockStore.getOrgMembers(targetOrgId);
-    const currentProjects = MockStore.getProjects(targetOrgId, true);
-    const currentTransactions = MockStore.getTransactions(targetOrgId);
-
-    // Encode full workspace snapshot into the token so it works cross-browser & populates Dashboard + Team Members
-    const payloadObject = {
-      orgId: targetOrgId,
-      orgName,
-      orgCurrency,
-      role,
-      expiresAt,
-      members: currentMembers,
-      projects: currentProjects,
-      transactions: currentTransactions,
-    };
-
-    const payload = btoa(encodeURIComponent(JSON.stringify(payloadObject)));
-    // Make URL-safe by replacing + / = with - _ ~
-    const safePayload = payload.replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "~");
-    const shortCode = Math.random().toString(36).substring(2, 6).toUpperCase();
-    const token = `FOUND-${shortCode}-${safePayload}`;
+    const token = await createInviteInSupabase(targetOrgId, "", role, profile?.id || "");
+    const finalToken = token || `INV_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
 
     const newInvite: OrganizationInvite = {
       id: `inv_${Date.now()}`,
       organization_id: targetOrgId,
       email: "",
       role,
-      token,
+      token: finalToken,
       expires_at: expiresAt,
       invited_by: profile.id,
       created_at: new Date().toISOString(),
@@ -639,18 +605,24 @@ export default function SettingsPage() {
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <select
-                      value={m.role}
-                      onChange={(e) => handleRoleChange(m.id, e.target.value as OrgRole)}
-                      className="rounded-lg bg-surface border border-border px-2 py-1 text-[11px] font-semibold text-primary capitalize focus:outline-none"
-                    >
-                      <option value="owner">Owner</option>
-                      <option value="admin">Admin</option>
-                      <option value="member">Member</option>
-                      <option value="viewer">Viewer</option>
-                    </select>
+                    {currentUserRole === "owner" || currentUserRole === "admin" ? (
+                      <select
+                        value={m.role}
+                        onChange={(e) => handleRoleChange(m.id, e.target.value as OrgRole)}
+                        className="rounded-lg bg-surface border border-border px-2 py-1 text-[11px] font-semibold text-primary capitalize focus:outline-none"
+                      >
+                        <option value="owner">Owner</option>
+                        <option value="admin">Admin</option>
+                        <option value="member">Member</option>
+                        <option value="viewer">Viewer</option>
+                      </select>
+                    ) : (
+                      <span className="rounded-lg bg-surface border border-border px-2.5 py-1 text-[11px] font-bold text-muted-foreground capitalize">
+                        {m.role}
+                      </span>
+                    )}
 
-                    {m.role !== "owner" && (
+                    {(currentUserRole === "owner" || currentUserRole === "admin") && m.role !== "owner" && (
                       <button
                         onClick={() => setDeletingMember(m)}
                         className="rounded p-1 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400"
@@ -839,18 +811,24 @@ export default function SettingsPage() {
               </button>
             </div>
 
-            <div className="flex items-center justify-between pt-2 border-t border-border">
-              <div>
-                <div className="text-xs font-bold text-rose-600 dark:text-rose-400">Permanently Delete Organization</div>
-                <div className="text-[11px] text-muted-foreground">Atomic deletion of {currentOrg?.name} and all projects, ledger entries, and tasks.</div>
+            {currentUserRole === "owner" ? (
+              <div className="flex items-center justify-between pt-2 border-t border-border">
+                <div>
+                  <div className="text-xs font-bold text-rose-600 dark:text-rose-400">Permanently Delete Organization</div>
+                  <div className="text-[11px] text-muted-foreground">Atomic deletion of {currentOrg?.name} and all projects, ledger entries, and tasks.</div>
+                </div>
+                <button
+                  onClick={() => setIsDeleteOrgOpen(true)}
+                  className="rounded-xl bg-rose-600 dark:bg-rose-500 text-white px-3.5 py-2 text-xs font-bold shadow hover:bg-rose-700 transition-all"
+                >
+                  Delete Org
+                </button>
               </div>
-              <button
-                onClick={() => setIsDeleteOrgOpen(true)}
-                className="rounded-xl bg-rose-600 dark:bg-rose-500 text-white px-3.5 py-2 text-xs font-bold shadow hover:bg-rose-700 transition-all"
-              >
-                Delete Org
-              </button>
-            </div>
+            ) : (
+              <div className="pt-2 border-t border-border text-[11px] text-muted-foreground font-semibold text-rose-500/80">
+                Organization deletion is restricted to the Organization Owner.
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -341,20 +341,20 @@ drop policy if exists "Owners delete org" on public.organizations;
 
 create policy "Org members select org" on public.organizations for select to authenticated using (created_by::text = auth.uid()::text or public.is_org_member(id));
 create policy "Authenticated insert org" on public.organizations for insert to authenticated with check (created_by::text = auth.uid()::text);
-create policy "Owners/Admins update org" on public.organizations for update to authenticated using (created_by::text = auth.uid()::text or public.is_org_member(id));
-create policy "Owners delete org" on public.organizations for delete to authenticated using (created_by::text = auth.uid()::text or public.is_org_member(id));
+create policy "Owners/Admins update org" on public.organizations for update to authenticated using (created_by::text = auth.uid()::text or public.get_user_org_role(id) in ('owner', 'admin'));
+create policy "Owners delete org" on public.organizations for delete to authenticated using (created_by::text = auth.uid()::text or public.get_user_org_role(id) = 'owner');
 
--- 3. Organization Memberships (Allows joiners to insert their own member record without 'using (true)')
+-- 3. Organization Memberships
 drop policy if exists "Org members view members" on public.organization_members;
 drop policy if exists "Owners/Admins manage members" on public.organization_members;
 drop policy if exists "Users join org or manage members" on public.organization_members;
 drop policy if exists "Users update members" on public.organization_members;
 drop policy if exists "Members leave org" on public.organization_members;
 
-create policy "Org members view members" on public.organization_members for select to authenticated using (user_id::text = auth.uid()::text or true);
-create policy "Users join org or manage members" on public.organization_members for insert to authenticated with check (user_id::text = auth.uid()::text or true);
-create policy "Users update members" on public.organization_members for update to authenticated using (user_id::text = auth.uid()::text or true);
-create policy "Members leave org" on public.organization_members for delete to authenticated using (user_id::text = auth.uid()::text or true);
+create policy "Org members view members" on public.organization_members for select to authenticated using (user_id::text = auth.uid()::text or public.is_org_member(organization_id));
+create policy "Users join org or manage members" on public.organization_members for insert to authenticated with check (user_id::text = auth.uid()::text or public.get_user_org_role(organization_id) in ('owner', 'admin'));
+create policy "Users update members" on public.organization_members for update to authenticated using (public.get_user_org_role(organization_id) in ('owner', 'admin'));
+create policy "Members leave org" on public.organization_members for delete to authenticated using (user_id::text = auth.uid()::text or public.get_user_org_role(organization_id) in ('owner', 'admin'));
 
 -- 4. Organization Invitations
 drop policy if exists "Org members view invites" on public.organization_invites;

@@ -19,6 +19,16 @@ export default function TransactionsPage() {
   const currentOrgId = MockStore.getSelectedOrgId();
   const transactions: Transaction[] = MockStore.getTransactions();
 
+  const currentProfile = MockStore.getCurrentProfile();
+  const members = MockStore.getOrgMembers(currentOrgId);
+  const currentMember = members.find(
+    (m) =>
+      m.user_id === currentProfile?.id ||
+      (m.user_email && currentProfile?.email && m.user_email.toLowerCase() === currentProfile.email.toLowerCase())
+  );
+  const currentUserRole = currentMember?.role || "member";
+  const isViewer = currentUserRole === "viewer";
+
   const filtered = transactions.filter((t) => {
     const matchesType = filterType === "all" || t.type === filterType;
     const matchesSearch =
@@ -28,7 +38,7 @@ export default function TransactionsPage() {
   });
 
   const handleConfirmDelete = async () => {
-    if (!deletingTransaction) return;
+    if (isViewer || !deletingTransaction) return;
     await deleteTransactionFromSupabase(deletingTransaction.id);
     MockStore.deleteTransaction(deletingTransaction.id);
     setDeletingTransaction(null);
@@ -161,38 +171,40 @@ export default function TransactionsPage() {
                     {tx.type === "expense" ? "-" : "+"}{formatCurrency(tx.amount, MockStore.getOrganizations().find((o) => o.id === currentOrgId)?.currency || "INR")}
                   </div>
 
-                  <div className="relative">
-                    <button
-                      onClick={() => setActiveMenuId(activeMenuId === tx.id ? null : tx.id)}
-                      className="rounded-lg p-1 text-muted-foreground hover:bg-surface-muted hover:text-foreground transition-colors"
-                      title="Transaction options"
-                    >
-                      <MoreVertical className="h-4 w-4" />
-                    </button>
+                  {!isViewer && (
+                    <div className="relative">
+                      <button
+                        onClick={() => setActiveMenuId(activeMenuId === tx.id ? null : tx.id)}
+                        className="rounded-lg p-1 text-muted-foreground hover:bg-surface-muted hover:text-foreground transition-colors"
+                        title="Transaction options"
+                      >
+                        <MoreVertical className="h-4 w-4" />
+                      </button>
 
-                    {activeMenuId === tx.id && (
-                      <div className="absolute right-0 top-7 z-30 w-36 rounded-xl bg-surface border border-border shadow-xl p-1 text-xs space-y-0.5 animate-fade-in">
-                        <button
-                          onClick={() => {
-                            setActiveMenuId(null);
-                            setEditingTransaction(tx);
-                          }}
-                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 font-semibold text-foreground hover:bg-surface-muted transition-colors"
-                        >
-                          <Edit3 className="h-3.5 w-3.5 text-primary" /> Edit
-                        </button>
-                        <button
-                          onClick={() => {
-                            setActiveMenuId(null);
-                            setDeletingTransaction(tx);
-                          }}
-                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" /> Delete
-                        </button>
-                      </div>
-                    )}
-                  </div>
+                      {activeMenuId === tx.id && (
+                        <div className="absolute right-0 top-7 z-30 w-36 rounded-xl bg-surface border border-border shadow-xl p-1 text-xs space-y-0.5 animate-fade-in">
+                          <button
+                            onClick={() => {
+                              setActiveMenuId(null);
+                              setEditingTransaction(tx);
+                            }}
+                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 font-semibold text-foreground hover:bg-surface-muted transition-colors"
+                          >
+                            <Edit3 className="h-3.5 w-3.5 text-primary" /> Edit
+                          </button>
+                          <button
+                            onClick={() => {
+                              setActiveMenuId(null);
+                              setDeletingTransaction(tx);
+                            }}
+                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" /> Delete
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             ))}

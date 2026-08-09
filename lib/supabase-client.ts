@@ -1,4 +1,5 @@
 import { createBrowserClient } from "@supabase/ssr";
+import { MockStore } from "./mock-store";
 
 const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || "https://lrdgbkdxnyaobhwdcabn.supabase.co").trim();
 const supabaseAnonKey = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxyZGdia2R4bnlhb2Jod2RjYWJuIiwicm9sZSI6ImFub24iLCJpYXQiOjE2NzI1MzExOTksImV4cCI6MjA4ODE2NzE5OX0.placeholder").trim();
@@ -103,15 +104,7 @@ export async function signInWithGithub(redirectTo?: string) {
 export async function signOutUser() {
   try {
     if (typeof window !== "undefined") {
-      // 1. Clear session identity keys only (keep workspace database records intact)
-      const keysToRemove = [
-        "foundry-active-org-id",
-        "foundry_selected_org_id",
-        "foundry_current_user_profile",
-      ];
-      keysToRemove.forEach((key) => localStorage.removeItem(key));
-
-      // 3. Clear sessionStorage
+      MockStore.signOut();
       sessionStorage.clear();
     }
     await supabase.auth.signOut();

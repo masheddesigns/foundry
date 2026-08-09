@@ -16,7 +16,14 @@ export default function ReportsPage() {
   const orgs = MockStore.getOrganizations();
   const currentOrg = orgs.find((o) => o.id === currentOrgId) || orgs[0];
 
-  const [currentMemberRole] = useState<OrgRole>("admin"); // In production, resolved from auth context session
+  const currentProfile = MockStore.getCurrentProfile();
+  const members = MockStore.getOrgMembers(currentOrgId);
+  const currentMember = members.find(
+    (m) =>
+      m.user_id === currentProfile?.id ||
+      (m.user_email && currentProfile?.email && m.user_email.toLowerCase() === currentProfile.email.toLowerCase())
+  );
+  const currentMemberRole: OrgRole = currentMember?.role || "member";
 
   const [activeTab, setActiveTab] = useState<"overview" | "exports" | "settlements">("overview");
   const [isZohoModalOpen, setIsZohoModalOpen] = useState(false);

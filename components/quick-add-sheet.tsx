@@ -16,6 +16,7 @@ interface QuickAddSheetProps {
 export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: QuickAddSheetProps) {
   const amountInputRef = useRef<HTMLInputElement>(null);
   const currentOrgId = MockStore.getSelectedOrgId();
+  const currentOrg = MockStore.getOrganizations().find((o) => o.id === currentOrgId);
   const [activeCurrency, setActiveCurrency] = useState<string>("INR");
 
   const orgMembers = MockStore.getOrgMembers(currentOrgId);
@@ -101,7 +102,7 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: Q
       MockStore.addTransaction({
         type,
         amount: parsedAmount,
-        currency: "USD",
+        currency: currentOrg?.currency || "INR",
         category,
         description: description || null,
         paid_by: paidBy,

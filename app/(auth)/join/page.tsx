@@ -6,20 +6,9 @@ import { MockStore } from "@/lib/mock-store";
 import { getCurrentSession, signInWithGoogle, resolveUserProfile } from "@/lib/supabase-client";
 import { OrganizationInvite, Profile } from "@/types";
 import { UserPlus, ShieldCheck, AlertCircle, Loader2, CheckCircle2 } from "lucide-react";
-import { pushMemberJoinToSupabase } from "@/lib/supabase-sync";
+import { pushMemberJoinToSupabase, fetchInviteFromSupabase, acceptInviteInSupabase } from "@/lib/supabase-sync";
 
-interface DecodedToken {
-  orgId: string;
-  orgName?: string;
-  orgCurrency?: string;
-  role: string;
-  expiresAt: string;
-  members?: any[];
-  projects?: any[];
-  transactions?: any[];
-}
-
-function decodeInviteToken(token: string): DecodedToken | null {
+function decodeInviteToken(token: string): any | null {
   try {
     const parts = token.split("-");
     if (parts.length >= 3 && parts[0] === "FOUND") {
@@ -44,7 +33,7 @@ function JoinContent() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [invite, setInvite] = useState<OrganizationInvite | null>(null);
-  const [decodedMeta, setDecodedMeta] = useState<DecodedToken | null>(null);
+  const [decodedMeta, setDecodedMeta] = useState<any | null>(null);
   const [orgName, setOrgName] = useState<string>("Foundry Workspace");
   const [currentUser, setCurrentUser] = useState<Profile | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
@@ -67,6 +56,31 @@ function JoinContent() {
         if (p) setCurrentUser(p);
       }
 
+      // 1. Query Supabase for server-persisted invite record
+      const serverInvite = await fetchInviteFromSupabase(token);
+      if (serverInvite) {
+        if (serverInvite.accepted_at) {
+          setErrorMessage("This invitation link has already been used.");
+          setIsLoading(false);
+          return;
+        }
+        setDecodedMeta(serverInvite);
+        setOrgName(serverInvite.organizations?.name || "Foundry Workspace");
+        setInvite({
+          id: serverInvite.id,
+          organization_id: serverInvite.organization_id,
+          email: serverInvite.email || "",
+          role: serverInvite.role || "member",
+          token: serverInvite.token,
+          expires_at: serverInvite.expires_at,
+          invited_by: serverInvite.invited_by || "",
+          created_at: serverInvite.created_at,
+        });
+        setIsLoading(false);
+        return;
+      }
+
+      // 2. Legacy token fallback
       const decoded = decodeInviteToken(token);
       if (decoded) {
         if (new Date(decoded.expiresAt) < new Date()) {
@@ -110,6 +124,7 @@ function JoinContent() {
       }
       setIsLoading(false);
     }
+
     validate();
   }, [token]);
 
@@ -166,15 +181,7 @@ function JoinContent() {
 
     // 3. Push to Supabase so admin sees new member cross-browser
     await pushMemberJoinToSupabase(oid, oName, oCurrency, userId, userName, userEmail, userAvatar, invite.role);
-
-    // 4. Mark invite accepted in localStorage if present
-    const stored = localStorage.getItem("foundry_org_invites");
-    if (stored) {
-      const all: OrganizationInvite[] = JSON.parse(stored);
-      localStorage.setItem("foundry_org_invites", JSON.stringify(
-        all.map((i) => i.token === token ? { ...i, accepted_at: new Date().toISOString() } : i)
-      ));
-    }
+    if (token) await acceptInviteInSupabase(token);
 
     setJoinedSuccess(true);
     setTimeout(() => { window.location.href = "/"; }, 900);

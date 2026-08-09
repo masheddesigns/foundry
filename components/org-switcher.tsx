@@ -54,13 +54,11 @@ export function OrgSwitcher({ onOrgChange }: OrgSwitcherProps) {
 
   const handleJoinOrg = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inviteToken.trim()) return;
-    setJoinSuccess(true);
-    setTimeout(() => {
-      setJoinSuccess(false);
-      setIsJoinOpen(false);
-      setInviteToken("");
-    }, 2000);
+    const token = inviteToken.trim();
+    if (!token) return;
+    setIsJoinOpen(false);
+    setInviteToken("");
+    window.location.href = `/join?token=${encodeURIComponent(token)}`;
   };
 
   if (!mounted) {

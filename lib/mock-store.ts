@@ -112,12 +112,10 @@ export class MockStore {
     const orgs: Organization[] = storedOrgs ? JSON.parse(storedOrgs) : [];
     if (orgs.length === 0) return [];
 
-    if (!userId && !userEmail) return orgs;
-
     const storedMembers = localStorage.getItem(STORAGE_KEYS.ORG_MEMBERS);
     const members: OrganizationMember[] = storedMembers ? JSON.parse(storedMembers) : [];
 
-    const matched = orgs.filter(
+    return orgs.filter(
       (o) =>
         o.created_by === userId ||
         members.some(
@@ -126,11 +124,6 @@ export class MockStore {
             (m.user_id === userId || (userEmail && m.user_email?.toLowerCase() === userEmail.toLowerCase()))
         )
     );
-
-    if (matched.length > 0) return matched;
-
-    // Fallback: If local storage has orgs, return them so user is not blocked by ID mismatch
-    return orgs;
   }
 
   static getSelectedOrgId(): string {
@@ -872,13 +865,19 @@ export class MockStore {
 
   static signOut(): void {
     if (!this.isClient()) return;
+    localStorage.removeItem(STORAGE_KEYS.PROFILES);
+    localStorage.removeItem(STORAGE_KEYS.ORGS);
     localStorage.removeItem(STORAGE_KEYS.SELECTED_ORG);
+    localStorage.removeItem(STORAGE_KEYS.ORG_MEMBERS);
+    localStorage.removeItem(STORAGE_KEYS.ORG_INVITES);
+    localStorage.removeItem(STORAGE_KEYS.PROJECTS);
     localStorage.removeItem(STORAGE_KEYS.TRANSACTIONS);
     localStorage.removeItem(STORAGE_KEYS.NOTES);
     localStorage.removeItem(STORAGE_KEYS.TASKS);
     localStorage.removeItem(STORAGE_KEYS.EVENTS);
     localStorage.removeItem(STORAGE_KEYS.EXPORT_BATCHES);
     localStorage.removeItem(STORAGE_KEYS.ACTIVITY);
+    localStorage.removeItem("foundry_current_user_profile");
   }
 
   static calculateMetrics(): DashboardMetrics {

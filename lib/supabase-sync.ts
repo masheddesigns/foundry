@@ -222,17 +222,87 @@ export async function pushOrgCreationToSupabase(
   }
 }
 
+// ─── Organization Invites in Supabase ────────────────────────────────────────
+
+export async function createInviteInSupabase(
+  orgId: string,
+  email: string,
+  role: string,
+  invitedBy: string
+): Promise<string> {
+  if (!orgId) return "";
+  try {
+    const validOrgId = ensureUuid(orgId);
+    const validInvitedBy = invitedBy ? ensureUuid(invitedBy) : null;
+    const token = `INV_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
+    const expiresAt = new Date(Date.now() + 86400000 * 7).toISOString(); // 7 days
+
+    await supabase.from("organization_invites").insert({
+      id: ensureUuid(`inv_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`),
+      organization_id: validOrgId,
+      email: email || "invite@foundry.app",
+      role: role === "owner" ? "member" : role,
+      token,
+      expires_at: expiresAt,
+      invited_by: validInvitedBy,
+      created_at: new Date().toISOString(),
+    });
+
+    return token;
+  } catch (err) {
+    console.error("createInviteInSupabase error:", err);
+    return "";
+  }
+}
+
+export async function fetchInviteFromSupabase(token: string): Promise<any | null> {
+  if (!token) return null;
+  try {
+    const { data, error } = await supabase
+      .from("organization_invites")
+      .select("*, organizations(name, currency)")
+      .eq("token", token)
+      .single();
+
+    if (error || !data) return null;
+
+    // Check expiration
+    if (new Date(data.expires_at) < new Date()) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+export async function acceptInviteInSupabase(token: string): Promise<void> {
+  if (!token) return;
+  try {
+    await supabase
+      .from("organization_invites")
+      .update({ accepted_at: new Date().toISOString() })
+      .eq("token", token);
+  } catch {}
+}
+
 // ─── Delete Org from Supabase ───────────────────────────────────────────────
 
 export async function deleteOrgFromSupabase(orgId: string): Promise<void> {
   if (!orgId) return;
   try {
-    await supabase.from("organization_members").delete().eq("organization_id", orgId);
-    await supabase.from("projects").delete().eq("organization_id", orgId);
-    await supabase.from("transactions").delete().eq("organization_id", orgId);
-    await supabase.from("organization_invites").delete().eq("organization_id", orgId);
-    await supabase.from("organizations").delete().eq("id", orgId);
-  } catch {}
+    const validOrgId = ensureUuid(orgId);
+    // Execute owner-guarded atomic deletion RPC function in PostgreSQL
+    const { error } = await supabase.rpc("delete_organization", { target_org_id: orgId });
+    if (error) {
+      await supabase.rpc("delete_organization", { target_org_id: validOrgId });
+    }
+  } catch {
+    const validOrgId = ensureUuid(orgId);
+    await supabase.from("organization_members").delete().or(`organization_id.eq.${orgId},organization_id.eq.${validOrgId}`);
+    await supabase.from("projects").delete().or(`organization_id.eq.${orgId},organization_id.eq.${validOrgId}`);
+    await supabase.from("transactions").delete().or(`organization_id.eq.${orgId},organization_id.eq.${validOrgId}`);
+    await supabase.from("organization_invites").delete().or(`organization_id.eq.${orgId},organization_id.eq.${validOrgId}`);
+    await supabase.from("organizations").delete().or(`id.eq.${orgId},id.eq.${validOrgId}`);
+  }
 }
 
 // ─── Update Member Role in Supabase ─────────────────────────────────────────

@@ -26,12 +26,17 @@ export default function OnboardingPage() {
 
       const session = await getCurrentSession();
       const user = session?.user;
-      const profile = user ? await resolveUserProfile(user) : MockStore.getCurrentProfile();
 
-      const creatorId = profile?.id || user?.id || "";
-      const creatorName = profile?.name || "Founder Owner";
-      const creatorEmail = profile?.email || user?.email || "";
-      const creatorAvatar = profile?.avatar || "";
+      if (!user) {
+        router.push("/login?next=/onboarding");
+        return;
+      }
+
+      const profile = await resolveUserProfile(user);
+      const creatorId = user.id;
+      const creatorName = profile?.name || user.user_metadata?.full_name || "Founder Owner";
+      const creatorEmail = profile?.email || user.email || "";
+      const creatorAvatar = profile?.avatar || user.user_metadata?.avatar_url || "";
 
       const newOrg = MockStore.addOrganization(orgName.trim(), description.trim(), creatorId, currency);
       if (newOrg) {
@@ -39,12 +44,9 @@ export default function OnboardingPage() {
         await pushOrgCreationToSupabase(newOrg, creatorId, creatorName, creatorEmail, creatorAvatar);
         router.push("/");
       }
-    } catch {
-      const newOrg = MockStore.addOrganization(orgName.trim(), description.trim(), "", currency);
-      if (newOrg) {
-        MockStore.setSelectedOrgId(newOrg.id);
-        router.push("/");
-      }
+    } catch (err) {
+      console.error("Onboarding error:", err);
+      setIsSubmitting(false);
     }
   };
 

@@ -24,6 +24,16 @@ export default function ProjectsPage() {
 
   const [deletingProject, setDeletingProject] = useState<Project | null>(null);
 
+  const currentProfile = MockStore.getCurrentProfile();
+  const members = MockStore.getOrgMembers(currentOrgId);
+  const currentMember = members.find(
+    (m) =>
+      m.user_id === currentProfile?.id ||
+      (m.user_email && currentProfile?.email && m.user_email.toLowerCase() === currentProfile.email.toLowerCase())
+  );
+  const currentUserRole = currentMember?.role || "member";
+  const isViewer = currentUserRole === "viewer";
+
   const calculateProjectCost = (projId: string) => {
     return transactions
       .filter((t) => t.project_id === projId && t.type === "expense")
@@ -32,7 +42,7 @@ export default function ProjectsPage() {
 
   const handleCreateProject = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newProjectName.trim()) return;
+    if (isViewer || !newProjectName.trim()) return;
     const proj = MockStore.addProject({
       name: newProjectName.trim(),
       emoji: newEmoji || "🚀",
@@ -46,6 +56,7 @@ export default function ProjectsPage() {
   };
 
   const handleArchiveProject = (projId: string) => {
+    if (isViewer) return;
     MockStore.archiveProject(projId);
     const updatedProj = MockStore.getProjects(currentOrgId, true).find((p) => p.id === projId);
     if (updatedProj) pushProjectToSupabase(updatedProj);
@@ -53,6 +64,7 @@ export default function ProjectsPage() {
   };
 
   const handleRestoreProject = (projId: string) => {
+    if (isViewer) return;
     MockStore.restoreProject(projId);
     const updatedProj = MockStore.getProjects(currentOrgId, true).find((p) => p.id === projId);
     if (updatedProj) pushProjectToSupabase(updatedProj);
@@ -60,7 +72,7 @@ export default function ProjectsPage() {
   };
 
   const handleConfirmPermanentDelete = async () => {
-    if (!deletingProject) return;
+    if (isViewer || !deletingProject) return;
     await deleteProjectFromSupabase(deletingProject.id);
     MockStore.deleteProject(deletingProject.id);
     setDeletingProject(null);
