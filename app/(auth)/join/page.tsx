@@ -58,70 +58,30 @@ function JoinContent() {
 
       // 1. Query Supabase for server-persisted invite record
       const serverInvite = await fetchInviteFromSupabase(token);
-      if (serverInvite) {
-        if (serverInvite.accepted_at) {
-          setErrorMessage("This invitation link has already been used.");
-          setIsLoading(false);
-          return;
-        }
-        setDecodedMeta(serverInvite);
-        setOrgName(serverInvite.organizations?.name || "Foundry Workspace");
-        setInvite({
-          id: serverInvite.id,
-          organization_id: serverInvite.organization_id,
-          email: serverInvite.email || "",
-          role: serverInvite.role || "member",
-          token: serverInvite.token,
-          expires_at: serverInvite.expires_at,
-          invited_by: serverInvite.invited_by || "",
-          created_at: serverInvite.created_at,
-        });
+      if (!serverInvite) {
+        setErrorMessage("Invalid, revoked, or expired invitation token. Please ask a workspace admin for a new invite link.");
         setIsLoading(false);
         return;
       }
 
-      // 2. Legacy token fallback
-      const decoded = decodeInviteToken(token);
-      if (decoded) {
-        if (new Date(decoded.expiresAt) < new Date()) {
-          setErrorMessage("This invitation link has expired. Please ask an admin to generate a new one.");
-          setIsLoading(false);
-          return;
-        }
-        setDecodedMeta(decoded);
-        setOrgName(decoded.orgName || "Foundry Workspace");
-        setInvite({
-          id: `inv_${token}`,
-          organization_id: decoded.orgId,
-          email: "",
-          role: decoded.role as any,
-          token,
-          expires_at: decoded.expiresAt,
-          invited_by: "",
-          created_at: new Date().toISOString(),
-        });
-        setIsLoading(false);
-        return;
-      }
-
-      // Fallback: localStorage lookup (same browser only)
-      const stored = localStorage.getItem("foundry_org_invites");
-      const invites: OrganizationInvite[] = stored ? JSON.parse(stored) : [];
-      const found = invites.find((i) => i.token === token);
-      if (!found) {
-        setErrorMessage("Invalid invite link. Ask the workspace admin to generate a fresh one from Settings → Organization & Team.");
-      } else if (found.accepted_at) {
+      if (serverInvite.accepted_at) {
         setErrorMessage("This invitation link has already been used.");
-      } else if (found.revoked_at) {
-        setErrorMessage("This invitation link has been revoked.");
-      } else if (new Date(found.expires_at) < new Date()) {
-        setErrorMessage("This invitation link has expired.");
-      } else {
-        setInvite(found);
-        const orgs = MockStore.getOrganizations();
-        const org = orgs.find((o) => o.id === found.organization_id);
-        if (org) setOrgName(org.name);
+        setIsLoading(false);
+        return;
       }
+
+      setDecodedMeta(serverInvite);
+      setOrgName(serverInvite.organizations?.name || "Foundry Workspace");
+      setInvite({
+        id: serverInvite.id,
+        organization_id: serverInvite.organization_id,
+        email: serverInvite.email || "",
+        role: serverInvite.role || "member",
+        token: serverInvite.token,
+        expires_at: serverInvite.expires_at,
+        invited_by: serverInvite.invited_by || "",
+        created_at: serverInvite.created_at,
+      });
       setIsLoading(false);
     }
 
@@ -140,48 +100,22 @@ function JoinContent() {
   };
 
   const completeJoin = async (userId: string, userName: string, userEmail: string, userAvatar: string = "") => {
-    if (!invite) return;
+    if (!invite || !token) return;
     const oid = invite.organization_id;
-    const oName = decodedMeta?.orgName || orgName;
-    const oCurrency = decodedMeta?.orgCurrency || "INR";
+    const oName = orgName;
+    const oCurrency = decodedMeta?.organizations?.currency || "INR";
 
-    // 1. Write org & member to localStorage using correct STORAGE_KEYS
+    // 1. Execute database-level RPC function in Supabase
+    const rpcRes = await acceptInviteInSupabase(token);
+    if (!rpcRes.success) {
+      setErrorMessage(rpcRes.error || "Failed to join organization. Invite may be invalid or expired.");
+      setIsJoining(false);
+      return;
+    }
+
+    // 2. Write org & member to localStorage using correct STORAGE_KEYS
     MockStore.addOrgFromInvite(oid, oName, oCurrency, userId, userName, userEmail, invite.role);
-
-    // 2. Seed token snapshot data (members, projects, transactions) into joiner's browser
-    if (decodedMeta?.members && Array.isArray(decodedMeta.members)) {
-      const storedMembers = JSON.parse(localStorage.getItem("foundry_org_members") || "[]");
-      for (const m of decodedMeta.members) {
-        if (!storedMembers.some((em: any) => em.user_id === m.user_id && em.organization_id === oid)) {
-          storedMembers.push(m);
-        }
-      }
-      localStorage.setItem("foundry_org_members", JSON.stringify(storedMembers));
-    }
-
-    if (decodedMeta?.projects && Array.isArray(decodedMeta.projects)) {
-      const storedProjects = JSON.parse(localStorage.getItem("foundry_projects") || "[]");
-      for (const p of decodedMeta.projects) {
-        if (!storedProjects.some((sp: any) => sp.id === p.id)) {
-          storedProjects.push(p);
-        }
-      }
-      localStorage.setItem("foundry_projects", JSON.stringify(storedProjects));
-    }
-
-    if (decodedMeta?.transactions && Array.isArray(decodedMeta.transactions)) {
-      const storedTxs = JSON.parse(localStorage.getItem("foundry_transactions") || "[]");
-      for (const t of decodedMeta.transactions) {
-        if (!storedTxs.some((st: any) => st.id === t.id)) {
-          storedTxs.push(t);
-        }
-      }
-      localStorage.setItem("foundry_transactions", JSON.stringify(storedTxs));
-    }
-
-    // 3. Push to Supabase so admin sees new member cross-browser
     await pushMemberJoinToSupabase(oid, oName, oCurrency, userId, userName, userEmail, userAvatar, invite.role);
-    if (token) await acceptInviteInSupabase(token);
 
     setJoinedSuccess(true);
     setTimeout(() => { window.location.href = "/"; }, 900);

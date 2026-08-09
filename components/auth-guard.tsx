@@ -10,7 +10,6 @@ import {
   fetchAndMergeProjects,
   fetchAndMergeTransactions,
   pushOrgCreationToSupabase,
-  pushFullWorkspaceToSupabase,
 } from "@/lib/supabase-sync";
 import { ShieldCheck, Loader2 } from "lucide-react";
 
@@ -50,16 +49,17 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
             }
           }
 
-          // Fetch organizations owned or joined by user (matching ID or Email)
+          // 1. Fetch remote user organizations from Supabase to guarantee server truth & evict removed members
+          const remoteOrgs = await fetchUserOrgsFromSupabase(user.id);
+          for (const { org, role } of remoteOrgs) {
+            MockStore.addOrgFromInvite(org.id, org.name, org.currency || "INR", user.id, resolvedProfile?.name || "", resolvedProfile?.email || user.email || "", role);
+          }
+
           let userOrgs = MockStore.getOrganizationsForUser(user.id, resolvedProfile?.email || user.email);
 
-          // If no local orgs for a real Supabase user, pull from Supabase (cross-browser join case)
-          if (userOrgs.length === 0 && session?.user) {
-            const remoteOrgs = await fetchUserOrgsFromSupabase(user.id);
-            for (const { org, role } of remoteOrgs) {
-              MockStore.addOrgFromInvite(org.id, org.name, org.currency || "INR", user.id, resolvedProfile?.name || "", resolvedProfile?.email || user.email || "", role);
-            }
-            userOrgs = MockStore.getOrganizationsForUser(user.id, resolvedProfile?.email || user.email);
+          // Evict any local orgs where the user is no longer a remote member in Supabase
+          if (remoteOrgs.length > 0) {
+            userOrgs = userOrgs.filter((lo) => remoteOrgs.some((ro) => ro.org.id === lo.id));
           }
 
           if (userOrgs.length === 0) {
@@ -84,12 +84,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
               await pushOrgCreationToSupabase(currentOrg, resolvedProfile.id, resolvedProfile.name, resolvedProfile.email, resolvedProfile.avatar || "");
             }
 
-            // Sync members, projects, and transactions from/to Supabase
-            const localMembers = MockStore.getOrgMembers(effectiveOrgId);
-            const localProjects = MockStore.getProjects(effectiveOrgId, true);
-            const localTxs = MockStore.getTransactions(effectiveOrgId);
-
-            await pushFullWorkspaceToSupabase(effectiveOrgId, localMembers, localProjects, localTxs);
+            // Sync members, projects, and transactions down from Supabase
             await Promise.all([
               fetchAndMergeOrgMembers(effectiveOrgId),
               fetchAndMergeProjects(effectiveOrgId),

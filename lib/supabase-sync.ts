@@ -222,6 +222,16 @@ export async function pushOrgCreationToSupabase(
   }
 }
 
+function generateSecureToken(): string {
+  if (typeof window !== "undefined" && window.crypto && window.crypto.getRandomValues) {
+    const bytes = new Uint8Array(24);
+    window.crypto.getRandomValues(bytes);
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    return `INV_${hex}`;
+  }
+  return `INV_${Date.now()}_${Math.random().toString(36).substring(2, 10)}${Math.random().toString(36).substring(2, 10)}`;
+}
+
 // ─── Organization Invites in Supabase ────────────────────────────────────────
 
 export async function createInviteInSupabase(
@@ -234,7 +244,7 @@ export async function createInviteInSupabase(
   try {
     const validOrgId = ensureUuid(orgId);
     const validInvitedBy = invitedBy ? ensureUuid(invitedBy) : null;
-    const token = `INV_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
+    const token = generateSecureToken();
     const expiresAt = new Date(Date.now() + 86400000 * 7).toISOString(); // 7 days
 
     await supabase.from("organization_invites").insert({
@@ -266,42 +276,53 @@ export async function fetchInviteFromSupabase(token: string): Promise<any | null
 
     if (error || !data) return null;
 
-    // Check expiration
-    if (new Date(data.expires_at) < new Date()) return null;
+    // Check expiration and revocation
+    if (data.revoked_at || new Date(data.expires_at) < new Date()) return null;
     return data;
   } catch {
     return null;
   }
 }
 
-export async function acceptInviteInSupabase(token: string): Promise<void> {
+export async function acceptInviteInSupabase(token: string): Promise<{ success: boolean; error?: string }> {
+  if (!token) return { success: false, error: "No token provided" };
+  try {
+    const { data, error } = await supabase.rpc("accept_organization_invite", { invite_token: token });
+    if (error) {
+      console.error("accept_organization_invite RPC error:", error);
+      return { success: false, error: error.message };
+    }
+    return data || { success: true };
+  } catch (err: any) {
+    console.error("acceptInviteInSupabase error:", err);
+    return { success: false, error: err.message || "Failed to accept invite" };
+  }
+}
+
+export async function revokeInviteInSupabase(token: string): Promise<void> {
   if (!token) return;
   try {
     await supabase
       .from("organization_invites")
-      .update({ accepted_at: new Date().toISOString() })
+      .update({ revoked_at: new Date().toISOString() })
       .eq("token", token);
-  } catch {}
+  } catch (err) {
+    console.error("revokeInviteInSupabase error:", err);
+  }
 }
 
-// ─── Delete Org from Supabase ───────────────────────────────────────────────
+// ─── Delete Org from Supabase (Strict RPC Enforcement) ──────────────────────
 
 export async function deleteOrgFromSupabase(orgId: string): Promise<void> {
   if (!orgId) return;
   try {
     const validOrgId = ensureUuid(orgId);
-    // Execute owner-guarded atomic deletion RPC function in PostgreSQL
     const { error } = await supabase.rpc("delete_organization", { target_org_id: orgId });
     if (error) {
       await supabase.rpc("delete_organization", { target_org_id: validOrgId });
     }
-  } catch {
-    const validOrgId = ensureUuid(orgId);
-    await supabase.from("organization_members").delete().or(`organization_id.eq.${orgId},organization_id.eq.${validOrgId}`);
-    await supabase.from("projects").delete().or(`organization_id.eq.${orgId},organization_id.eq.${validOrgId}`);
-    await supabase.from("transactions").delete().or(`organization_id.eq.${orgId},organization_id.eq.${validOrgId}`);
-    await supabase.from("organization_invites").delete().or(`organization_id.eq.${orgId},organization_id.eq.${validOrgId}`);
-    await supabase.from("organizations").delete().or(`id.eq.${orgId},id.eq.${validOrgId}`);
+  } catch (err) {
+    console.error("deleteOrgFromSupabase RPC error:", err);
   }
 }
 

@@ -328,7 +328,13 @@ alter table public.attachments enable row level security;
 
 -- 1. Profiles
 drop policy if exists "View shared profiles" on public.profiles;
-create policy "View shared profiles" on public.profiles for select to authenticated using (id::text = auth.uid()::text or true);
+create policy "View shared profiles" on public.profiles for select to authenticated using (
+  id::text = auth.uid()::text or exists (
+    select 1 from public.organization_members m1
+    join public.organization_members m2 on m1.organization_id = m2.organization_id
+    where m1.user_id::text = auth.uid()::text and m2.user_id::text = public.profiles.id::text
+  )
+);
 
 drop policy if exists "Users update own profile" on public.profiles;
 create policy "Users update own profile" on public.profiles for update to authenticated using (id::text = auth.uid()::text);
@@ -344,7 +350,7 @@ create policy "Authenticated insert org" on public.organizations for insert to a
 create policy "Owners/Admins update org" on public.organizations for update to authenticated using (created_by::text = auth.uid()::text or public.get_user_org_role(id) in ('owner', 'admin'));
 create policy "Owners delete org" on public.organizations for delete to authenticated using (created_by::text = auth.uid()::text or public.get_user_org_role(id) = 'owner');
 
--- 3. Organization Memberships
+-- 3. Organization Memberships (Self-join blocked; non-admin cannot elevate to owner)
 drop policy if exists "Org members view members" on public.organization_members;
 drop policy if exists "Owners/Admins manage members" on public.organization_members;
 drop policy if exists "Users join org or manage members" on public.organization_members;
@@ -352,8 +358,12 @@ drop policy if exists "Users update members" on public.organization_members;
 drop policy if exists "Members leave org" on public.organization_members;
 
 create policy "Org members view members" on public.organization_members for select to authenticated using (user_id::text = auth.uid()::text or public.is_org_member(organization_id));
-create policy "Users join org or manage members" on public.organization_members for insert to authenticated with check (user_id::text = auth.uid()::text or public.get_user_org_role(organization_id) in ('owner', 'admin'));
-create policy "Users update members" on public.organization_members for update to authenticated using (public.get_user_org_role(organization_id) in ('owner', 'admin'));
+create policy "Owners/Admins manage members" on public.organization_members for insert to authenticated with check (public.get_user_org_role(organization_id) in ('owner', 'admin'));
+create policy "Users update members" on public.organization_members for update to authenticated using (
+  public.get_user_org_role(organization_id) = 'owner' or (
+    public.get_user_org_role(organization_id) = 'admin' and role != 'owner'
+  )
+);
 create policy "Members leave org" on public.organization_members for delete to authenticated using (user_id::text = auth.uid()::text or public.get_user_org_role(organization_id) in ('owner', 'admin'));
 
 -- 4. Organization Invitations
@@ -363,20 +373,24 @@ drop policy if exists "Owners/Admins manage invites" on public.organization_invi
 create policy "Org members view invites" on public.organization_invites for select to authenticated using (invited_by::text = auth.uid()::text or public.is_org_member(organization_id));
 create policy "Owners/Admins manage invites" on public.organization_invites for all to authenticated using (invited_by::text = auth.uid()::text or public.is_org_member(organization_id));
 
--- 5. Projects
+-- 5. Projects (Viewers explicitly blocked from write/delete)
 drop policy if exists "Org members view projects" on public.projects;
 drop policy if exists "Non-viewers insert/update projects" on public.projects;
 drop policy if exists "Owners/Admins delete projects" on public.projects;
 
 create policy "Org members view projects" on public.projects for select to authenticated using (public.is_org_member(organization_id));
-create policy "Non-viewers insert/update projects" on public.projects for all to authenticated using (public.is_org_member(organization_id));
+create policy "Non-viewers write projects" on public.projects for insert to authenticated with check (public.get_user_org_role(organization_id) in ('owner', 'admin', 'member'));
+create policy "Non-viewers update projects" on public.projects for update to authenticated using (public.get_user_org_role(organization_id) in ('owner', 'admin', 'member'));
+create policy "Owners/Admins delete projects" on public.projects for delete to authenticated using (public.get_user_org_role(organization_id) in ('owner', 'admin'));
 
--- 6. Transactions
+-- 6. Transactions (Viewers explicitly blocked from write/delete)
 drop policy if exists "Org members view transactions" on public.transactions;
 drop policy if exists "Non-viewers write transactions" on public.transactions;
 
 create policy "Org members view transactions" on public.transactions for select to authenticated using (paid_by::text = auth.uid()::text or public.is_org_member(organization_id));
-create policy "Non-viewers write transactions" on public.transactions for all to authenticated using (paid_by::text = auth.uid()::text or public.is_org_member(organization_id));
+create policy "Non-viewers write transactions" on public.transactions for insert to authenticated with check (public.get_user_org_role(organization_id) in ('owner', 'admin', 'member'));
+create policy "Non-viewers update transactions" on public.transactions for update to authenticated using (public.get_user_org_role(organization_id) in ('owner', 'admin', 'member'));
+create policy "Owners/Admins delete transactions" on public.transactions for delete to authenticated using (public.get_user_org_role(organization_id) in ('owner', 'admin'));
 
 -- 7. Transaction Splits
 drop policy if exists "Org members view splits" on public.transaction_splits;
@@ -436,3 +450,53 @@ create policy "Org members view attachments" on public.attachments for select us
 
 drop policy if exists "Non-viewers write attachments" on public.attachments;
 create policy "Non-viewers write attachments" on public.attachments for all using (public.is_org_member(organization_id) and public.get_user_org_role(organization_id) != 'viewer');
+
+-- 13. Secure RPC for Invite Acceptance
+create or replace function public.accept_organization_invite(invite_token text)
+returns json
+language plpgsql
+security definer
+as $$
+declare
+  inv_record record;
+  caller_id uuid;
+  member_id uuid;
+begin
+  caller_id := auth.uid();
+  if caller_id is null then
+    return json_build_object('success', false, 'error', 'Not authenticated');
+  end if;
+
+  select * into inv_record
+  from public.organization_invites
+  where token = invite_token
+    and (accepted_at is null)
+    and (revoked_at is null)
+    and (expires_at > now());
+
+  if inv_record is null then
+    return json_build_object('success', false, 'error', 'Invalid, expired, or revoked invitation');
+  end if;
+
+  -- Generate deterministic member ID
+  member_id := md5(inv_record.organization_id::text || '_' || caller_id::text)::uuid;
+
+  -- Insert member record with invited role
+  insert into public.organization_members (id, organization_id, user_id, role, joined_at)
+  values (member_id, inv_record.organization_id, caller_id, inv_record.role, now())
+  on conflict (organization_id, user_id) do update set role = inv_record.role;
+
+  -- Mark invite as accepted
+  update public.organization_invites
+  set accepted_at = now()
+  where id = inv_record.id;
+
+  return json_build_object(
+    'success', true,
+    'organization_id', inv_record.organization_id,
+    'role', inv_record.role
+  );
+end;
+$$;
+
+grant execute on function public.accept_organization_invite(text) to authenticated;

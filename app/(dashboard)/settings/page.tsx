@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Settings, ShieldCheck, Mail, UserPlus, Download, CheckCircle2, Calendar, Link2, Unlink, ArrowLeft, Sun, Moon, Laptop, FileSpreadsheet, Plus, Check, Trash2, LogOut, User, Building, ShieldAlert } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { fetchAndMergeOrgMembers, pushOrgCreationToSupabase, deleteOrgFromSupabase, updateMemberRoleInSupabase, deleteMemberFromSupabase, createInviteInSupabase } from "@/lib/supabase-sync";
+import { fetchAndMergeOrgMembers, pushOrgCreationToSupabase, deleteOrgFromSupabase, updateMemberRoleInSupabase, deleteMemberFromSupabase, createInviteInSupabase, revokeInviteInSupabase } from "@/lib/supabase-sync";
 import { signOutUser } from "@/lib/supabase-client";
 
 export default function SettingsPage() {
@@ -183,11 +183,15 @@ export default function SettingsPage() {
     setTimeout(() => setCopiedInviteToken(null), 2500);
   };
 
-  const handleRevokeInvite = (inviteId: string) => {
+  const handleRevokeInvite = async (inviteId: string) => {
     const stored = localStorage.getItem("foundry_org_invites");
     if (!stored) return;
     try {
       const allInvites: OrganizationInvite[] = JSON.parse(stored);
+      const target = allInvites.find((i) => i.id === inviteId);
+      if (target?.token) {
+        await revokeInviteInSupabase(target.token);
+      }
       const updated = allInvites.map((inv) => (inv.id === inviteId ? { ...inv, revoked_at: new Date().toISOString() } : inv));
       localStorage.setItem("foundry_org_invites", JSON.stringify(updated));
       loadPendingInvites(currentOrgId);
