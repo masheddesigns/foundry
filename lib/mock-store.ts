@@ -184,8 +184,16 @@ export class MockStore {
   static updateOrganization(orgId: string, updates: Partial<Organization>): Organization | null {
     if (!this.isClient()) return null;
     const storedOrgs = localStorage.getItem(STORAGE_KEYS.ORGS);
-    const orgs: Organization[] = storedOrgs ? JSON.parse(storedOrgs) : [];
-    const index = orgs.findIndex((o) => o.id === orgId);
+    let orgs: Organization[] = storedOrgs ? JSON.parse(storedOrgs) : [];
+
+    if (orgs.length === 0) {
+      orgs = this.getOrganizations();
+    }
+
+    let index = orgs.findIndex((o) => o.id === orgId);
+    if (index === -1 && orgs.length > 0) {
+      index = 0;
+    }
     if (index === -1) return null;
 
     const updated = { ...orgs[index], ...updates };

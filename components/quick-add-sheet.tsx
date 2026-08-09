@@ -16,10 +16,7 @@ interface QuickAddSheetProps {
 export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: QuickAddSheetProps) {
   const amountInputRef = useRef<HTMLInputElement>(null);
   const currentOrgId = MockStore.getSelectedOrgId();
-  const orgs = MockStore.getOrganizations();
-  const currentOrg = orgs.find((o) => o.id === currentOrgId);
-  const orgCurrency = currentOrg?.currency || "INR";
-  const currencySymbol = getCurrencySymbol(orgCurrency);
+  const [activeCurrency, setActiveCurrency] = useState<string>("INR");
 
   const orgMembers = MockStore.getOrgMembers(currentOrgId);
   const currentProfile = MockStore.getCurrentProfile();
@@ -39,8 +36,18 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: Q
   const [enableSplit, setEnableSplit] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
 
+  const orgCurrency = activeCurrency;
+  const currencySymbol = getCurrencySymbol(orgCurrency);
+
   useEffect(() => {
     if (isOpen) {
+      const activeOrgId = MockStore.getSelectedOrgId();
+      const orgList = MockStore.getOrganizations();
+      const foundOrg = orgList.find((o) => o.id === activeOrgId) || orgList[0];
+      if (foundOrg?.currency) {
+        setActiveCurrency(foundOrg.currency);
+      }
+
       if (transactionToEdit) {
         setType(transactionToEdit.type);
         setAmount(transactionToEdit.amount.toString());
