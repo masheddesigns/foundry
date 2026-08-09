@@ -284,10 +284,6 @@ $$;
 grant execute on function public.is_org_member(text) to authenticated;
 grant execute on function public.get_user_org_role(text) to authenticated;
 grant execute on function public.delete_organization(text) to authenticated;
-grant execute on function public.get_user_org_role(uuid) to authenticated;
-
-revoke execute on function public.delete_organization(uuid) from public, anon;
-grant execute on function public.delete_organization(uuid) to authenticated;
 
 -- Enable RLS Across All Tables
 alter table public.profiles enable row level security;
