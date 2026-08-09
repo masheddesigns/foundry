@@ -220,7 +220,11 @@ create index if not exists idx_account_mappings_org on public.account_mappings(o
 
 -- Helper Security Functions
 create or replace function public.is_org_member(check_org_id uuid)
-returns boolean as $$
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
 begin
   return exists (
     select 1 from public.organization_members
@@ -229,10 +233,14 @@ begin
       and status = 'active'
   );
 end;
-$$ language plpgsql security definer;
+$$;
 
 create or replace function public.get_user_org_role(check_org_id uuid)
-returns text as $$
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
 declare
   user_role text;
 begin
@@ -243,11 +251,15 @@ begin
     and status = 'active';
   return user_role;
 end;
-$$ language plpgsql security definer;
+$$;
 
 -- ATOMIC ORGANIZATION DELETION FUNCTION (Owner Secured)
 create or replace function public.delete_organization(target_org_id uuid)
-returns boolean as $$
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
 declare
   caller_role text;
 begin
@@ -259,7 +271,17 @@ begin
   delete from public.organizations where id = target_org_id;
   return true;
 end;
-$$ language plpgsql security definer;
+$$;
+
+-- Revoke public execution on SECURITY DEFINER functions (Only authenticated users can execute)
+revoke execute on function public.is_org_member(uuid) from public, anon;
+grant execute on function public.is_org_member(uuid) to authenticated;
+
+revoke execute on function public.get_user_org_role(uuid) from public, anon;
+grant execute on function public.get_user_org_role(uuid) to authenticated;
+
+revoke execute on function public.delete_organization(uuid) from public, anon;
+grant execute on function public.delete_organization(uuid) to authenticated;
 
 -- Enable RLS Across All Tables
 alter table public.profiles enable row level security;
