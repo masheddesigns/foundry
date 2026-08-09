@@ -9,8 +9,8 @@ import { UserPlus, ShieldCheck, AlertCircle, Loader2, CheckCircle2 } from "lucid
 
 interface DecodedToken {
   orgId: string;
-  orgName: string;
-  orgCurrency: string;
+  orgName?: string;
+  orgCurrency?: string;
   role: string;
   expiresAt: string;
 }
@@ -28,24 +28,6 @@ function decodeInviteToken(token: string): DecodedToken | null {
   return null;
 }
 
-function ensureOrgInLocalStorage(orgId: string, orgName: string, orgCurrency: string, userId: string): void {
-  // Make sure the organization record exists in the joiner's localStorage
-  const storedOrgs = localStorage.getItem("foundry_orgs");
-  const orgs = storedOrgs ? JSON.parse(storedOrgs) : [];
-  const alreadyExists = orgs.some((o: any) => o.id === orgId);
-  if (!alreadyExists) {
-    orgs.push({
-      id: orgId,
-      name: orgName,
-      description: "Joined via invitation link",
-      currency: orgCurrency || "INR",
-      created_by: userId,
-      created_at: new Date().toISOString(),
-    });
-    localStorage.setItem("foundry_orgs", JSON.stringify(orgs));
-  }
-}
-
 function JoinContent() {
   const searchParams = useSearchParams();
   const token = searchParams.get("token");
@@ -60,38 +42,35 @@ function JoinContent() {
   const [joinedSuccess, setJoinedSuccess] = useState(false);
 
   useEffect(() => {
-    async function validateTokenAndSession() {
+    async function validate() {
       if (!token) {
-        setErrorMessage("No invitation token provided. Please check the invite link sent to you.");
+        setErrorMessage("No invitation token provided. Please check the invite link.");
         setIsLoading(false);
         return;
       }
 
       const session = await getCurrentSession();
       const user = session?.user;
-
       const isDemoCookie = typeof window !== "undefined" && document.cookie.includes("foundry_demo_session=true");
       const localProfile = MockStore.getCurrentProfile();
 
       if (!user && isDemoCookie && localProfile) {
         setCurrentUser(localProfile);
       } else if (user) {
-        const resolvedProfile = await resolveUserProfile(user);
-        if (resolvedProfile) setCurrentUser(resolvedProfile);
+        const p = await resolveUserProfile(user);
+        if (p) setCurrentUser(p);
       }
 
-      // Decode org metadata from the token itself (cross-browser, cross-device)
       const decoded = decodeInviteToken(token);
       if (decoded) {
         if (new Date(decoded.expiresAt) < new Date()) {
-          setErrorMessage("This invitation link has expired. Please ask an admin to generate a new invite link.");
+          setErrorMessage("This invitation link has expired. Please ask an admin to generate a new one.");
           setIsLoading(false);
           return;
         }
         setDecodedMeta(decoded);
         setOrgName(decoded.orgName || "Foundry Workspace");
-
-        const syntheticInvite: OrganizationInvite = {
+        setInvite({
           id: `inv_${token}`,
           organization_id: decoded.orgId,
           email: "",
@@ -100,36 +79,32 @@ function JoinContent() {
           expires_at: decoded.expiresAt,
           invited_by: "",
           created_at: new Date().toISOString(),
-        };
-        setInvite(syntheticInvite);
+        });
         setIsLoading(false);
         return;
       }
 
-      // Fallback: check localStorage (same browser only)
-      const stored = typeof window !== "undefined" ? localStorage.getItem("foundry_org_invites") : null;
+      // Fallback: localStorage lookup (same browser only)
+      const stored = localStorage.getItem("foundry_org_invites");
       const invites: OrganizationInvite[] = stored ? JSON.parse(stored) : [];
       const found = invites.find((i) => i.token === token);
-
       if (!found) {
-        setErrorMessage("This invitation link is invalid or was generated on another device. Please ask the workspace admin to generate a fresh invite link from Settings.");
+        setErrorMessage("Invalid invite link. Ask the workspace admin to generate a fresh one from Settings → Organization & Team.");
       } else if (found.accepted_at) {
         setErrorMessage("This invitation link has already been used.");
       } else if (found.revoked_at) {
-        setErrorMessage("This invitation link has been revoked by an organization administrator.");
+        setErrorMessage("This invitation link has been revoked.");
       } else if (new Date(found.expires_at) < new Date()) {
-        setErrorMessage("This invitation link has expired. Please ask an admin to generate a new invite link.");
+        setErrorMessage("This invitation link has expired.");
       } else {
         setInvite(found);
         const orgs = MockStore.getOrganizations();
-        const targetOrg = orgs.find((o) => o.id === found.organization_id);
-        if (targetOrg) setOrgName(targetOrg.name);
+        const org = orgs.find((o) => o.id === found.organization_id);
+        if (org) setOrgName(org.name);
       }
-
       setIsLoading(false);
     }
-
-    validateTokenAndSession();
+    validate();
   }, [token]);
 
   const handleJoinWithGoogle = async () => {
@@ -138,83 +113,59 @@ function JoinContent() {
     try {
       await signInWithGoogle(`/join?token=${encodeURIComponent(token)}`);
     } catch {
-      setErrorMessage("Google OAuth failed. Please try again.");
+      setErrorMessage("Google sign-in failed. Please try again.");
       setIsJoining(false);
     }
   };
 
-  const doJoin = (userId: string, userName: string, userEmail: string, userAvatar: string) => {
+  const completeJoin = (userId: string, userName: string, userEmail: string) => {
     if (!invite) return;
-    const orgId = invite.organization_id;
-    const resolvedOrgName = decodedMeta?.orgName || orgName;
-    const orgCurrency = decodedMeta?.orgCurrency || "INR";
+    const oid = invite.organization_id;
+    const oName = decodedMeta?.orgName || orgName;
+    const oCurrency = decodedMeta?.orgCurrency || "INR";
 
-    // 1. Ensure org record exists in this browser's localStorage
-    ensureOrgInLocalStorage(orgId, resolvedOrgName, orgCurrency, userId);
+    // Use MockStore method which uses correct STORAGE_KEYS
+    MockStore.addOrgFromInvite(oid, oName, oCurrency, userId, userName, userEmail, invite.role);
 
-    // 2. Add member record
-    const members = MockStore.getOrgMembers(orgId);
-    if (!members.some((m) => m.user_id === userId)) {
-      members.push({
-        id: `om_${Date.now()}`,
-        organization_id: orgId,
-        user_id: userId,
-        user_name: userName,
-        user_email: userEmail,
-        user_avatar: userAvatar,
-        role: invite.role === "owner" ? "member" : invite.role,
-        status: "active",
-        joined_at: new Date().toISOString(),
-      });
-      localStorage.setItem("foundry_org_members", JSON.stringify(members));
-    }
-
-    // 3. Mark local invite as accepted if stored
+    // Mark invite accepted if stored locally
     const stored = localStorage.getItem("foundry_org_invites");
     if (stored) {
-      const invites: OrganizationInvite[] = JSON.parse(stored);
-      const updated = invites.map((i) =>
-        i.token === invite.token ? { ...i, accepted_at: new Date().toISOString() } : i
-      );
-      localStorage.setItem("foundry_org_invites", JSON.stringify(updated));
+      const all: OrganizationInvite[] = JSON.parse(stored);
+      localStorage.setItem("foundry_org_invites", JSON.stringify(
+        all.map((i) => i.token === token ? { ...i, accepted_at: new Date().toISOString() } : i)
+      ));
     }
 
-    // 4. Set active org and navigate
-    MockStore.setSelectedOrgId(orgId);
     setJoinedSuccess(true);
-    setTimeout(() => { window.location.href = "/"; }, 800);
+    setTimeout(() => { window.location.href = "/"; }, 900);
   };
 
   const handleInstantDemoJoin = () => {
     if (!invite) return;
     setIsJoining(true);
     document.cookie = "foundry_demo_session=true; path=/; max-age=604800";
+    const id = `usr_demo_${Date.now()}`;
     const demoProfile = {
-      id: `usr_demo_${Date.now()}`,
+      id,
       name: "New Member",
       email: `member${Date.now()}@foundry.app`,
       avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=member",
     };
     MockStore.setCurrentProfile(demoProfile as any);
-    doJoin(demoProfile.id, demoProfile.name, demoProfile.email, demoProfile.avatar);
+    completeJoin(id, demoProfile.name, demoProfile.email);
   };
 
-  const handleAcceptInvite = async () => {
+  const handleAcceptInvite = () => {
     if (!invite || !currentUser) return;
     setIsJoining(true);
-    try {
-      doJoin(currentUser.id, currentUser.name, currentUser.email, currentUser.avatar || "");
-    } catch {
-      setErrorMessage("Failed to join workspace. Please try again.");
-      setIsJoining(false);
-    }
+    completeJoin(currentUser.id, currentUser.name, currentUser.email);
   };
 
   if (isLoading) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 text-center py-8">
         <Loader2 className="h-7 w-7 text-primary animate-spin" />
-        <div className="text-xs font-semibold text-muted-foreground">Validating invitation token...</div>
+        <div className="text-xs font-semibold text-muted-foreground">Validating invitation...</div>
       </div>
     );
   }
@@ -232,26 +183,26 @@ function JoinContent() {
       </div>
 
       {errorMessage && (
-        <div className="rounded-xl bg-rose-500/10 p-3 text-xs font-semibold text-rose-600 dark:text-rose-400 border border-rose-500/20 flex items-center gap-2 animate-fade-in">
-          <AlertCircle className="h-4 w-4 shrink-0" />
+        <div className="rounded-xl bg-rose-500/10 p-3 text-xs font-semibold text-rose-600 dark:text-rose-400 border border-rose-500/20 flex items-start gap-2">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
           <span>{errorMessage}</span>
         </div>
       )}
 
       {joinedSuccess && (
-        <div className="rounded-xl bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-2 animate-fade-in">
+        <div className="rounded-xl bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-2">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>Joined {orgName}! Opening dashboard...</span>
         </div>
       )}
 
-      {!errorMessage && invite && (
+      {!errorMessage && !joinedSuccess && invite && (
         <div className="space-y-4 pt-2">
           {currentUser ? (
             <div className="space-y-3">
               <div className="glass-card rounded-2xl p-4 border border-border text-center space-y-1">
                 <span className="text-[11px] text-muted-foreground">Joining as</span>
-                <div className="text-xs font-bold text-foreground">{currentUser.name}</div>
+                <div className="text-sm font-bold text-foreground">{currentUser.name}</div>
                 <div className="text-[11px] text-muted-foreground">{currentUser.email}</div>
               </div>
               <button

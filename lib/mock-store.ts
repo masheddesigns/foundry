@@ -145,6 +145,47 @@ export class MockStore {
     }
   }
 
+  // Used when joining via invite link — preserves the exact orgId from the token
+  static addOrgFromInvite(orgId: string, orgName: string, orgCurrency: string, userId: string, userName: string, userEmail: string, role: string): void {
+    if (!this.isClient()) return;
+
+    // 1. Ensure org record exists with exact ID
+    const storedOrgs = localStorage.getItem(STORAGE_KEYS.ORGS);
+    const orgs: Organization[] = storedOrgs ? JSON.parse(storedOrgs) : [];
+    if (!orgs.some((o) => o.id === orgId)) {
+      orgs.unshift({
+        id: orgId,
+        name: orgName || "Foundry Workspace",
+        slug: (orgName || "foundry-workspace").toLowerCase().replace(/[^a-z0-9]/g, "-"),
+        description: "Joined via invitation",
+        currency: orgCurrency || "INR",
+        created_by: userId,
+        created_at: new Date().toISOString(),
+      } as Organization);
+      localStorage.setItem(STORAGE_KEYS.ORGS, JSON.stringify(orgs));
+    }
+
+    // 2. Ensure member record exists
+    const storedMembers = localStorage.getItem(STORAGE_KEYS.ORG_MEMBERS);
+    const members: OrganizationMember[] = storedMembers ? JSON.parse(storedMembers) : [];
+    if (!members.some((m) => m.organization_id === orgId && m.user_id === userId)) {
+      members.push({
+        id: `om_${Date.now()}`,
+        organization_id: orgId,
+        user_id: userId,
+        user_name: userName,
+        user_email: userEmail,
+        role: role === "owner" ? "member" : role,
+        status: "active",
+        joined_at: new Date().toISOString(),
+      } as OrganizationMember);
+      localStorage.setItem(STORAGE_KEYS.ORG_MEMBERS, JSON.stringify(members));
+    }
+
+    // 3. Set this as the active org
+    this.setSelectedOrgId(orgId);
+  }
+
   static addOrganization(name: string, description?: string, creatorIdInput?: string, currencyInput: string = "INR"): Organization {
     const profile = this.getCurrentProfile();
     const creatorId = creatorIdInput || profile?.id || `usr_${Date.now()}`;
