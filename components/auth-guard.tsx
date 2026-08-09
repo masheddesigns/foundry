@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { MockStore } from "@/lib/mock-store";
-import { getCurrentSession } from "@/lib/supabase-client";
+import { getCurrentSession, resolveUserProfile } from "@/lib/supabase-client";
 import { ShieldCheck, Loader2 } from "lucide-react";
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
@@ -16,22 +16,50 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     async function checkAuth() {
       try {
         const session = await getCurrentSession();
-        // Allow mock session in development if session is null
-        const isAuth = !!session || typeof window !== "undefined";
+        const user = session?.user;
 
-        if (!isAuth) {
+        // Public routes do not require session check inside guard
+        const isPublicRoute =
+          pathname === "/login" ||
+          pathname === "/join" ||
+          pathname.startsWith("/auth/") ||
+          pathname === "/manifest.webmanifest";
+
+        if (!user && !isPublicRoute) {
           setIsAuthenticated(false);
           router.push(`/login?next=${encodeURIComponent(pathname)}`);
           return;
         }
 
-        setIsAuthenticated(true);
+        if (user) {
+          setIsAuthenticated(true);
 
-        // Check organization membership count
-        const orgs = MockStore.getOrganizations();
-        if (orgs.length === 0 && pathname !== "/onboarding" && pathname !== "/join") {
-          router.push("/onboarding");
-          return;
+          // Resolve dynamic profile for authenticated user ID
+          const profile = await resolveUserProfile(user);
+          if (profile) {
+            MockStore.setCurrentProfile(profile);
+          }
+
+          // Fetch organizations owned or joined by user.id ONLY
+          const userOrgs = MockStore.getOrganizationsForUser(user.id);
+
+          if (userOrgs.length === 0) {
+            // ZERO ORGANIZATIONS -> Must land on /onboarding
+            MockStore.setActiveOrganization(null);
+            if (pathname !== "/onboarding" && pathname !== "/join") {
+              router.push("/onboarding");
+              return;
+            }
+          } else {
+            // Validate stored activeOrgId against user's actual memberships
+            const activeOrgId = MockStore.getSelectedOrgId();
+            const isValidMember = userOrgs.some((o) => o.id === activeOrgId);
+
+            if (!isValidMember) {
+              // Discard unauthorized org ID and select user's first legitimate org
+              MockStore.setActiveOrganization(userOrgs[0].id);
+            }
+          }
         }
       } catch (err) {
         console.error("Auth guard error:", err);
@@ -60,8 +88,6 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
-
-  if (!isAuthenticated) return null;
 
   return <>{children}</>;
 }

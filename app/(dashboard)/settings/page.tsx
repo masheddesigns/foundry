@@ -52,15 +52,45 @@ export default function SettingsPage() {
   const [isLeaveOrgOpen, setIsLeaveOrgOpen] = useState(false);
   const [isDeleteOrgOpen, setIsDeleteOrgOpen] = useState(false);
 
+  const [activeProviders, setActiveProviders] = useState<{ email: boolean; google: boolean; github: boolean }>({
+    email: true,
+    google: false,
+    github: false,
+  });
+
   useEffect(() => {
-    const profiles = MockStore.getProfiles();
-    if (profiles.length > 0) {
-      setProfile(profiles[0]);
-      setEditingName(profiles[0].name);
+    async function loadUserData() {
+      const { getCurrentSession, resolveUserProfile } = await import("@/lib/supabase-client");
+      const session = await getCurrentSession();
+      const user = session?.user;
+
+      if (user) {
+        const resolved = await resolveUserProfile(user);
+        if (resolved) {
+          setProfile(resolved);
+          setEditingName(resolved.name || "");
+        }
+
+        const providers: string[] = user.app_metadata?.providers || [];
+        setActiveProviders({
+          email: !!user.email,
+          google: providers.includes("google"),
+          github: providers.includes("github"),
+        });
+      } else {
+        const currentProf = MockStore.getCurrentProfile();
+        if (currentProf) {
+          setProfile(currentProf);
+          setEditingName(currentProf.name || "");
+        }
+      }
+
+      setMembers(MockStore.getOrgMembers(currentOrgId));
+      setIntegration(MockStore.getCalendarIntegration("usr_1"));
+      setMappings(MockStore.getAccountMappings(currentOrgId));
     }
-    setMembers(MockStore.getOrgMembers(currentOrgId));
-    setIntegration(MockStore.getCalendarIntegration("usr_1"));
-    setMappings(MockStore.getAccountMappings(currentOrgId));
+
+    loadUserData();
   }, [currentOrgId]);
 
   const handleSaveProfile = (e: React.FormEvent) => {
@@ -249,11 +279,15 @@ export default function SettingsPage() {
               </div>
               <div className="flex items-center justify-between p-2.5 rounded-xl bg-surface-muted border border-border">
                 <span className="font-semibold text-foreground">Google OAuth 2.0</span>
-                <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">Active</span>
+                <span className={`rounded px-2 py-0.5 text-[10px] font-bold border ${activeProviders.google ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20" : "bg-muted text-muted-foreground border-border"}`}>
+                  {activeProviders.google ? "Connected" : "Available"}
+                </span>
               </div>
               <div className="flex items-center justify-between p-2.5 rounded-xl bg-surface-muted border border-border">
                 <span className="font-semibold text-foreground">GitHub OAuth</span>
-                <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">Active</span>
+                <span className={`rounded px-2 py-0.5 text-[10px] font-bold border ${activeProviders.github ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20" : "bg-muted text-muted-foreground border-border"}`}>
+                  {activeProviders.github ? "Connected" : "Available"}
+                </span>
               </div>
             </div>
           </div>

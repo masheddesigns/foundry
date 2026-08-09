@@ -267,14 +267,35 @@ export class MockStore {
     return typeof window !== "undefined";
   }
 
-  static getProfiles(): Profile[] {
-    if (!this.isClient()) return INITIAL_PROFILES;
-    const stored = localStorage.getItem(STORAGE_KEYS.PROFILES);
-    if (!stored) {
-      localStorage.setItem(STORAGE_KEYS.PROFILES, JSON.stringify(INITIAL_PROFILES));
-      return INITIAL_PROFILES;
+  private static currentProfile: Profile | null = null;
+
+  static setCurrentProfile(profile: Profile): void {
+    this.currentProfile = profile;
+    if (this.isClient()) {
+      localStorage.setItem("foundry_current_user_profile", JSON.stringify(profile));
     }
-    return JSON.parse(stored);
+  }
+
+  static getCurrentProfile(): Profile | null {
+    if (this.currentProfile) return this.currentProfile;
+    if (this.isClient()) {
+      const stored = localStorage.getItem("foundry_current_user_profile");
+      if (stored) {
+        try {
+          this.currentProfile = JSON.parse(stored);
+          return this.currentProfile;
+        } catch {
+          return null;
+        }
+      }
+    }
+    return null;
+  }
+
+  static getProfiles(): Profile[] {
+    if (!this.isClient()) return [];
+    const stored = localStorage.getItem(STORAGE_KEYS.PROFILES);
+    return stored ? JSON.parse(stored) : [];
   }
 
   static updateProfile(profileId: string, updates: Partial<Profile>): Profile | null {
@@ -290,29 +311,47 @@ export class MockStore {
   }
 
   static getOrganizations(): Organization[] {
-    if (!this.isClient()) return INITIAL_ORGS;
-    const stored = localStorage.getItem(STORAGE_KEYS.ORGS);
-    if (!stored) {
-      localStorage.setItem(STORAGE_KEYS.ORGS, JSON.stringify(INITIAL_ORGS));
-      return INITIAL_ORGS;
+    const profile = this.getCurrentProfile();
+    if (profile && profile.id) {
+      return this.getOrganizationsForUser(profile.id);
     }
-    return JSON.parse(stored);
+    return [];
+  }
+
+  static getOrganizationsForUser(userId?: string): Organization[] {
+    if (!userId) return [];
+    if (!this.isClient()) return [];
+
+    const storedOrgs = localStorage.getItem(STORAGE_KEYS.ORGS);
+    const orgs: Organization[] = storedOrgs ? JSON.parse(storedOrgs) : [];
+
+    const storedMembers = localStorage.getItem(STORAGE_KEYS.ORG_MEMBERS);
+    const members: OrganizationMember[] = storedMembers ? JSON.parse(storedMembers) : [];
+
+    return orgs.filter((o) => o.created_by === userId || members.some((m) => m.organization_id === o.id && m.user_id === userId));
   }
 
   static getSelectedOrgId(): string {
-    if (!this.isClient()) return INITIAL_ORGS[0]?.id || "";
+    if (!this.isClient()) return "";
     const stored = localStorage.getItem(STORAGE_KEYS.SELECTED_ORG);
-    if (!stored) {
-      const defaultId = INITIAL_ORGS[0]?.id || "";
-      localStorage.setItem(STORAGE_KEYS.SELECTED_ORG, defaultId);
-      return defaultId;
-    }
-    return stored;
+    return stored || "";
   }
 
   static setSelectedOrgId(orgId: string): void {
     if (this.isClient()) {
-      localStorage.setItem(STORAGE_KEYS.SELECTED_ORG, orgId);
+      if (orgId) {
+        localStorage.setItem(STORAGE_KEYS.SELECTED_ORG, orgId);
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.SELECTED_ORG);
+      }
+    }
+  }
+
+  static setActiveOrganization(orgId: string | null): void {
+    if (orgId) {
+      this.setSelectedOrgId(orgId);
+    } else if (this.isClient()) {
+      localStorage.removeItem(STORAGE_KEYS.SELECTED_ORG);
     }
   }
 

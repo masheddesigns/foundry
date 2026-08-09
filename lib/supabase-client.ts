@@ -31,6 +31,49 @@ export async function getCurrentSession() {
   }
 }
 
+export async function resolveUserProfile(user: any) {
+  if (!user || !user.id) return null;
+
+  try {
+    const { data: existingProfile } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", user.id)
+      .single();
+
+    if (existingProfile) return existingProfile;
+
+    const email = user.email || "";
+    const name = user.user_metadata?.full_name || user.user_metadata?.name || (email ? email.split("@")[0] : "New Founder");
+    const avatar = user.user_metadata?.avatar_url || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.id}`;
+
+    const newProfile = {
+      id: user.id,
+      name,
+      email,
+      avatar,
+      created_at: new Date().toISOString(),
+    };
+
+    const { data: insertedProfile } = await supabase
+      .from("profiles")
+      .insert(newProfile)
+      .select()
+      .single();
+
+    return insertedProfile || newProfile;
+  } catch {
+    const email = user.email || "";
+    return {
+      id: user.id,
+      name: user.user_metadata?.full_name || (email ? email.split("@")[0] : "New Founder"),
+      email,
+      avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.id}`,
+      created_at: new Date().toISOString(),
+    };
+  }
+}
+
 export async function signInWithEmailOtp(email: string) {
   return await supabase.auth.signInWithOtp({
     email,
@@ -74,6 +117,15 @@ export async function signInWithGithub(redirectTo?: string) {
 
 export async function signOutUser() {
   try {
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("foundry-active-org-id");
+      localStorage.removeItem("foundry-user-profile");
+      localStorage.removeItem("foundry-transactions");
+      localStorage.removeItem("foundry-projects");
+      localStorage.removeItem("foundry-tasks");
+      localStorage.removeItem("foundry-notes");
+      localStorage.removeItem("foundry-calendar");
+    }
     await supabase.auth.signOut();
   } catch {
     // Ignore signout errors
