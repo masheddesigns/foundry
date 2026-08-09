@@ -176,8 +176,9 @@ export default function SettingsPage() {
 
   const handleSaveOrgCurrency = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentOrgId) return;
-    MockStore.updateOrganization(currentOrgId, { currency: orgCurrency });
+    const targetOrgId = currentOrg?.id || currentOrgId || MockStore.getSelectedOrgId();
+    if (!targetOrgId) return;
+    MockStore.updateOrganization(targetOrgId, { currency: orgCurrency });
     setOrgCurrencySaved(true);
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event("storage"));
@@ -185,7 +186,7 @@ export default function SettingsPage() {
     setTimeout(() => {
       setOrgCurrencySaved(false);
       window.location.reload();
-    }, 400);
+    }, 300);
   };
 
   const handleSaveMapping = (e: React.FormEvent) => {

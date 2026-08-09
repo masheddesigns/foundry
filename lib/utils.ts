@@ -27,17 +27,22 @@ export function formatCurrency(
   compact: boolean = false
 ): string {
   const code = (currency || "INR").toUpperCase();
-  try {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: code,
-      notation: compact ? "compact" : "standard",
-      maximumFractionDigits: 2,
+  const symbol = getCurrencySymbol(code);
+
+  if (compact && Math.abs(amount) >= 1000) {
+    const formattedNum = new Intl.NumberFormat("en-US", {
+      notation: "compact",
+      maximumFractionDigits: 1,
     }).format(amount);
-  } catch {
-    const symbol = getCurrencySymbol(code);
-    return `${symbol}${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+    return `${symbol}${formattedNum}`;
   }
+
+  const formattedNum = (amount || 0).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+
+  return `${symbol}${formattedNum}`;
 }
 
 export function formatDate(dateString: string | Date): string {

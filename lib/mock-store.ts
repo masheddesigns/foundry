@@ -118,7 +118,13 @@ export class MockStore {
   static getSelectedOrgId(): string {
     if (!this.isClient()) return "";
     const stored = localStorage.getItem(STORAGE_KEYS.SELECTED_ORG);
-    return stored || "";
+    if (stored) return stored;
+    const orgs = this.getOrganizations();
+    if (orgs.length > 0) {
+      localStorage.setItem(STORAGE_KEYS.SELECTED_ORG, orgs[0].id);
+      return orgs[0].id;
+    }
+    return "";
   }
 
   static setSelectedOrgId(orgId: string): void {
