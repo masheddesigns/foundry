@@ -1,17 +1,12 @@
 /**
  * supabase-sync.ts
  * ----------------
- * Syncs org membership and workspace data to/from Supabase so it's visible across all browsers.
- * Uses correct table name 'organization_members' and joins with 'profiles'.
+ * Syncs org membership, projects, and transactions to/from Supabase so all
+ * members see real-time workspace data, members list, and financial totals across browsers.
  */
 
 import { supabase } from "./supabase-client";
 import { Organization, OrganizationMember, Project, Transaction } from "@/types";
-
-// Helper to sanitize UUID if needed or return string
-function isUuid(id: string): boolean {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-}
 
 // ─── Push member join to Supabase ────────────────────────────────────────────
 
@@ -26,7 +21,6 @@ export async function pushMemberJoinToSupabase(
   role: string
 ): Promise<void> {
   try {
-    // 1. Upsert user profile first so foreign keys don't fail
     if (userId && userEmail) {
       await supabase.from("profiles").upsert(
         {
@@ -40,7 +34,6 @@ export async function pushMemberJoinToSupabase(
       );
     }
 
-    // 2. Upsert the organization record
     await supabase.from("organizations").upsert(
       {
         id: orgId,
@@ -54,7 +47,6 @@ export async function pushMemberJoinToSupabase(
       { onConflict: "id" }
     );
 
-    // 3. Upsert the member record into 'organization_members'
     await supabase.from("organization_members").upsert(
       {
         id: `${orgId}_${userId}`,
@@ -70,11 +62,11 @@ export async function pushMemberJoinToSupabase(
       { onConflict: "organization_id,user_id" }
     );
   } catch {
-    // Silently continue — localStorage fallback handles local state
+    // Silently continue — localStorage handles offline mode
   }
 }
 
-// ─── Push owner record to Supabase when org is created or viewed ──────────────
+// ─── Push owner record to Supabase ───────────────────────────────────────────
 
 export async function pushOrgCreationToSupabase(
   org: Organization,
@@ -129,19 +121,17 @@ export async function pushOrgCreationToSupabase(
   }
 }
 
-// ─── Fetch members from Supabase and merge into localStorage ─────────────────
+// ─── Fetch & merge members from Supabase ─────────────────────────────────────
 
 export async function fetchAndMergeOrgMembers(orgId: string): Promise<OrganizationMember[]> {
   if (!orgId) return [];
   try {
-    // Query 'organization_members' with optional join on 'profiles'
     const { data: memberRows, error } = await supabase
       .from("organization_members")
       .select("*, profiles(*)")
       .eq("organization_id", orgId);
 
     if (error || !memberRows || memberRows.length === 0) {
-      // Fallback query without profile join
       const { data: rawRows } = await supabase
         .from("organization_members")
         .select("*")
@@ -204,6 +194,142 @@ function mergeMembersIntoLocalStorage(orgId: string, remoteMembers: any[]): Orga
   }
 
   return merged.filter((m) => m.organization_id === orgId);
+}
+
+// ─── Sync Projects ──────────────────────────────────────────────────────────
+
+export async function pushProjectToSupabase(project: Project): Promise<void> {
+  try {
+    await supabase.from("projects").upsert(
+      {
+        id: project.id,
+        organization_id: project.organization_id,
+        name: project.name,
+        emoji: project.emoji || "🚀",
+        color: project.color || "#3b82f6",
+        is_active: project.is_active ?? true,
+        is_archived: project.is_archived ?? false,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" }
+    );
+  } catch {}
+}
+
+export async function fetchAndMergeProjects(orgId: string): Promise<Project[]> {
+  if (!orgId) return [];
+  try {
+    const { data: remoteProjects } = await supabase
+      .from("projects")
+      .select("*")
+      .eq("organization_id", orgId);
+
+    if (!remoteProjects || remoteProjects.length === 0) return [];
+
+    const localKey = "foundry_projects";
+    const stored = typeof window !== "undefined" ? localStorage.getItem(localKey) : null;
+    const localProjects: Project[] = stored ? JSON.parse(stored) : [];
+
+    const merged = [...localProjects];
+    for (const remote of remoteProjects) {
+      const idx = merged.findIndex((p) => p.id === remote.id);
+      if (idx >= 0) {
+        merged[idx] = { ...merged[idx], ...remote };
+      } else {
+        merged.push(remote as Project);
+      }
+    }
+
+    if (typeof window !== "undefined") {
+      localStorage.setItem(localKey, JSON.stringify(merged));
+    }
+    return merged.filter((p) => p.organization_id === orgId);
+  } catch {
+    return [];
+  }
+}
+
+// ─── Sync Transactions ──────────────────────────────────────────────────────
+
+export async function pushTransactionToSupabase(tx: Transaction): Promise<void> {
+  try {
+    await supabase.from("transactions").upsert(
+      {
+        id: tx.id,
+        organization_id: tx.organization_id,
+        type: tx.type,
+        project_id: tx.project_id || null,
+        amount: tx.amount,
+        currency: tx.currency || "USD",
+        category: tx.category,
+        description: tx.description || "",
+        paid_by: tx.paid_by,
+        payment_method: tx.payment_method || "card",
+        receipt: tx.receipt || null,
+        sync_state: "synced",
+        transaction_date: tx.transaction_date || new Date().toISOString(),
+        created_by: tx.created_by || tx.paid_by,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" }
+    );
+  } catch {}
+}
+
+export async function fetchAndMergeTransactions(orgId: string): Promise<Transaction[]> {
+  if (!orgId) return [];
+  try {
+    const { data: remoteTxs } = await supabase
+      .from("transactions")
+      .select("*")
+      .eq("organization_id", orgId);
+
+    if (!remoteTxs || remoteTxs.length === 0) return [];
+
+    const localKey = "foundry_transactions";
+    const stored = typeof window !== "undefined" ? localStorage.getItem(localKey) : null;
+    const localTxs: Transaction[] = stored ? JSON.parse(stored) : [];
+
+    const merged = [...localTxs];
+    for (const remote of remoteTxs) {
+      const idx = merged.findIndex((t) => t.id === remote.id);
+      if (idx >= 0) {
+        merged[idx] = { ...merged[idx], ...remote };
+      } else {
+        merged.push(remote as Transaction);
+      }
+    }
+
+    if (typeof window !== "undefined") {
+      localStorage.setItem(localKey, JSON.stringify(merged));
+    }
+    return merged.filter((t) => t.organization_id === orgId);
+  } catch {
+    return [];
+  }
+}
+
+// ─── Push entire local state to Supabase (Initial Upload) ───────────────────
+
+export async function pushFullWorkspaceToSupabase(orgId: string, members: OrganizationMember[], projects: Project[], transactions: Transaction[]): Promise<void> {
+  if (!orgId) return;
+  try {
+    for (const m of members) {
+      if (m.organization_id === orgId) {
+        await pushMemberJoinToSupabase(orgId, "", "INR", m.user_id, m.user_name || "", m.user_email || "", m.user_avatar || "", m.role);
+      }
+    }
+    for (const p of projects) {
+      if (p.organization_id === orgId) {
+        await pushProjectToSupabase(p);
+      }
+    }
+    for (const t of transactions) {
+      if (t.organization_id === orgId) {
+        await pushTransactionToSupabase(t);
+      }
+    }
+  } catch {}
 }
 
 // ─── Fetch org from Supabase by ID ───────────────────────────────────────────

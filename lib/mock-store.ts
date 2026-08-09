@@ -20,6 +20,7 @@ import {
   ExportType,
 } from "@/types";
 import { FinancialEngine } from "./financial-engine";
+import { pushProjectToSupabase, pushTransactionToSupabase } from "./supabase-sync";
 
 const INITIAL_PROFILES: Profile[] = [];
 const INITIAL_ORGS: Organization[] = [];
@@ -372,6 +373,7 @@ export class MockStore {
     projects.unshift(newProject);
     if (this.isClient()) {
       localStorage.setItem(STORAGE_KEYS.PROJECTS, JSON.stringify(projects));
+      pushProjectToSupabase(newProject);
       const currentProf = this.getCurrentProfile();
       this.addActivity({
         organization_id: activeOrgId,
@@ -451,6 +453,7 @@ export class MockStore {
     transactions.unshift(newTx);
     if (this.isClient()) {
       localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(transactions));
+      pushTransactionToSupabase(newTx);
       const currentProf = this.getCurrentProfile();
       this.addActivity({
         organization_id: activeOrgId,

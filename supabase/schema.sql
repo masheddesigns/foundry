@@ -219,7 +219,7 @@ create index if not exists idx_export_batches_org on public.export_batches(organ
 create index if not exists idx_account_mappings_org on public.account_mappings(organization_id);
 
 -- Helper Security Functions (SECURITY INVOKER for clean security linter compliance)
-create or replace function public.is_org_member(check_org_id uuid)
+create or replace function public.is_org_member(check_org_id text)
 returns boolean
 language plpgsql
 security invoker
@@ -228,14 +228,14 @@ as $$
 begin
   return exists (
     select 1 from public.organization_members
-    where organization_id = check_org_id
-      and user_id = auth.uid()
+    where organization_id::text = check_org_id::text
+      and (user_id::text = auth.uid()::text or user_id::text = (select id::text from public.profiles where id::text = auth.uid()::text limit 1))
       and status = 'active'
   );
 end;
 $$;
 
-create or replace function public.get_user_org_role(check_org_id uuid)
+create or replace function public.get_user_org_role(check_org_id text)
 returns text
 language plpgsql
 security invoker
@@ -246,15 +246,15 @@ declare
 begin
   select role into user_role
   from public.organization_members
-  where organization_id = check_org_id
-    and user_id = auth.uid()
+  where organization_id::text = check_org_id::text
+    and (user_id::text = auth.uid()::text or user_id::text = (select id::text from public.profiles where id::text = auth.uid()::text limit 1))
     and status = 'active';
   return user_role;
 end;
 $$;
 
 -- ATOMIC ORGANIZATION DELETION FUNCTION (Owner Secured)
-create or replace function public.delete_organization(target_org_id uuid)
+create or replace function public.delete_organization(target_org_id text)
 returns boolean
 language plpgsql
 security invoker
@@ -268,16 +268,15 @@ begin
     raise exception 'Unauthorized: Only the organization owner can permanently delete an organization.';
   end if;
 
-  delete from public.organizations where id = target_org_id;
+  delete from public.organizations where id::text = target_org_id::text;
   return true;
 end;
 $$;
 
--- Revoke public execution on SECURITY DEFINER functions (Only authenticated users can execute)
-revoke execute on function public.is_org_member(uuid) from public, anon;
-grant execute on function public.is_org_member(uuid) to authenticated;
-
-revoke execute on function public.get_user_org_role(uuid) from public, anon;
+-- Grant permissions for authenticated users
+grant execute on function public.is_org_member(text) to authenticated;
+grant execute on function public.get_user_org_role(text) to authenticated;
+grant execute on function public.delete_organization(text) to authenticated;
 grant execute on function public.get_user_org_role(uuid) to authenticated;
 
 revoke execute on function public.delete_organization(uuid) from public, anon;

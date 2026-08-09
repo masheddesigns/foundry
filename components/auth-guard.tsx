@@ -4,7 +4,14 @@ import { useState, useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { MockStore } from "@/lib/mock-store";
 import { getCurrentSession, resolveUserProfile } from "@/lib/supabase-client";
-import { fetchUserOrgsFromSupabase, fetchAndMergeOrgMembers, pushOrgCreationToSupabase } from "@/lib/supabase-sync";
+import {
+  fetchUserOrgsFromSupabase,
+  fetchAndMergeOrgMembers,
+  fetchAndMergeProjects,
+  fetchAndMergeTransactions,
+  pushOrgCreationToSupabase,
+  pushFullWorkspaceToSupabase,
+} from "@/lib/supabase-sync";
 import { ShieldCheck, Loader2 } from "lucide-react";
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
@@ -83,9 +90,20 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
 
             const currentOrg = userOrgs.find((o) => o.id === effectiveOrgId) || userOrgs[0];
             if (resolvedProfile && currentOrg) {
-              pushOrgCreationToSupabase(currentOrg, resolvedProfile.id, resolvedProfile.name, resolvedProfile.email, resolvedProfile.avatar || "");
+              await pushOrgCreationToSupabase(currentOrg, resolvedProfile.id, resolvedProfile.name, resolvedProfile.email, resolvedProfile.avatar || "");
             }
-            fetchAndMergeOrgMembers(effectiveOrgId);
+
+            // Sync members, projects, and transactions from/to Supabase
+            const localMembers = MockStore.getOrgMembers(effectiveOrgId);
+            const localProjects = MockStore.getProjects(effectiveOrgId, true);
+            const localTxs = MockStore.getTransactions(effectiveOrgId);
+
+            await pushFullWorkspaceToSupabase(effectiveOrgId, localMembers, localProjects, localTxs);
+            await Promise.all([
+              fetchAndMergeOrgMembers(effectiveOrgId),
+              fetchAndMergeProjects(effectiveOrgId),
+              fetchAndMergeTransactions(effectiveOrgId),
+            ]);
           }
         }
       } catch (err) {
