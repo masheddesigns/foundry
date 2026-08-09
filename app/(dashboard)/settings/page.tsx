@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Settings, ShieldCheck, Mail, UserPlus, Download, CheckCircle2, Calendar, Link2, Unlink, ArrowLeft, Sun, Moon, Laptop, FileSpreadsheet, Plus, Check, Trash2, LogOut, User, Building, ShieldAlert } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { fetchAndMergeOrgMembers, pushOrgCreationToSupabase } from "@/lib/supabase-sync";
+import { fetchAndMergeOrgMembers, pushOrgCreationToSupabase, deleteOrgFromSupabase, updateMemberRoleInSupabase, deleteMemberFromSupabase } from "@/lib/supabase-sync";
 import { signOutUser } from "@/lib/supabase-client";
 
 export default function SettingsPage() {
@@ -187,9 +187,8 @@ export default function SettingsPage() {
     loadPendingInvites(targetOrgId);
   };
 
-  const handleCopyInviteLink = (token: string) => {
-    const origin = typeof window !== "undefined" ? window.location.origin : "https://foundersneverlies.vercel.app";
-    const inviteUrl = `${origin}/join?token=${token}`;
+  const handleCopyInviteToken = (token: string) => {
+    const inviteUrl = `${window.location.origin}/join?token=${encodeURIComponent(token)}`;
     navigator.clipboard.writeText(inviteUrl);
     setCopiedInviteToken(token);
     setTimeout(() => setCopiedInviteToken(null), 2500);
@@ -217,11 +216,10 @@ export default function SettingsPage() {
     }
   };
 
-  const handleSaveOrgCurrency = (e: React.FormEvent) => {
+  const handleSaveCurrency = (e: React.FormEvent) => {
     e.preventDefault();
-    const targetOrgId = currentOrg?.id || currentOrgId || MockStore.getSelectedOrgId();
-    if (!targetOrgId) return;
-    MockStore.updateOrganization(targetOrgId, { currency: orgCurrency });
+    if (!currentOrgId || !orgCurrency) return;
+    MockStore.updateOrganization(currentOrgId, { currency: orgCurrency });
     setOrgCurrencySaved(true);
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event("storage"));
@@ -248,8 +246,12 @@ export default function SettingsPage() {
     setIntegration(updated);
   };
 
-  const handleRoleChange = (memberId: string, role: OrgRole) => {
+  const handleRoleChange = async (memberId: string, role: OrgRole) => {
     MockStore.updateMemberRole(memberId, role);
+    const targetMember = members.find((m) => m.id === memberId);
+    if (targetMember && currentOrgId) {
+      await updateMemberRoleInSupabase(currentOrgId, targetMember.user_id, role);
+    }
     setMembers(MockStore.getOrgMembers(currentOrgId));
   };
 
@@ -259,14 +261,20 @@ export default function SettingsPage() {
     window.location.href = "/login";
   };
 
-  const handleConfirmRemoveMember = () => {
+  const handleConfirmRemoveMember = async () => {
     if (!deletingMember) return;
     MockStore.removeOrgMember(deletingMember.id);
+    if (currentOrgId && deletingMember.user_id) {
+      await deleteMemberFromSupabase(currentOrgId, deletingMember.user_id);
+    }
     setDeletingMember(null);
     setMembers(MockStore.getOrgMembers(currentOrgId));
   };
 
-  const handleConfirmLeaveOrg = () => {
+  const handleConfirmLeaveOrg = async () => {
+    if (currentOrgId && profile.id) {
+      await deleteMemberFromSupabase(currentOrgId, profile.id);
+    }
     const success = MockStore.leaveOrganization(currentOrgId, profile.id);
     setIsLeaveOrgOpen(false);
     if (success) {
@@ -274,7 +282,10 @@ export default function SettingsPage() {
     }
   };
 
-  const handleConfirmDeleteOrg = () => {
+  const handleConfirmDeleteOrg = async () => {
+    if (currentOrgId) {
+      await deleteOrgFromSupabase(currentOrgId);
+    }
     MockStore.deleteOrganization(currentOrgId);
     setIsDeleteOrgOpen(false);
     window.location.href = "/onboarding";
@@ -440,7 +451,7 @@ export default function SettingsPage() {
             <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
               <Building className="h-4 w-4 text-primary" /> Workspace Currency & Financial Settings
             </h3>
-            <form onSubmit={handleSaveOrgCurrency} className="flex flex-col sm:flex-row gap-3 items-end">
+            <form onSubmit={handleSaveCurrency} className="flex flex-col sm:flex-row gap-3 items-end">
               <div className="flex-1">
                 <label className="text-xs font-semibold text-muted-foreground block mb-1">Primary Workspace Currency</label>
                 <select
@@ -536,7 +547,7 @@ export default function SettingsPage() {
                           <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
-                              onClick={() => handleCopyInviteLink(inv.token)}
+                              onClick={() => handleCopyInviteToken(inv.token)}
                               className="rounded-lg bg-surface border border-border px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-surface-muted transition-all flex items-center gap-1"
                             >
                               {isCopied ? <Check className="h-3 w-3 text-emerald-500" /> : <Link2 className="h-3 w-3" />}

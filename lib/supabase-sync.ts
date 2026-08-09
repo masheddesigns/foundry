@@ -126,6 +126,45 @@ export async function pushOrgCreationToSupabase(
   }
 }
 
+// ─── Delete Org from Supabase ───────────────────────────────────────────────
+
+export async function deleteOrgFromSupabase(orgId: string): Promise<void> {
+  if (!orgId) return;
+  try {
+    await supabase.from("organization_members").delete().eq("organization_id", orgId);
+    await supabase.from("projects").delete().eq("organization_id", orgId);
+    await supabase.from("transactions").delete().eq("organization_id", orgId);
+    await supabase.from("organization_invites").delete().eq("organization_id", orgId);
+    await supabase.from("organizations").delete().eq("id", orgId);
+  } catch {}
+}
+
+// ─── Update Member Role in Supabase ─────────────────────────────────────────
+
+export async function updateMemberRoleInSupabase(orgId: string, userId: string, role: string): Promise<void> {
+  if (!orgId || !userId) return;
+  try {
+    await supabase
+      .from("organization_members")
+      .update({ role })
+      .eq("organization_id", orgId)
+      .eq("user_id", userId);
+  } catch {}
+}
+
+// ─── Delete Member from Supabase ─────────────────────────────────────────────
+
+export async function deleteMemberFromSupabase(orgId: string, userId: string): Promise<void> {
+  if (!orgId || !userId) return;
+  try {
+    await supabase
+      .from("organization_members")
+      .delete()
+      .eq("organization_id", orgId)
+      .eq("user_id", userId);
+  } catch {}
+}
+
 // ─── Fetch & merge members from Supabase ─────────────────────────────────────
 
 export async function fetchAndMergeOrgMembers(orgId: string): Promise<OrganizationMember[]> {
