@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import { MockStore } from "@/lib/mock-store";
 import { Transaction, TransactionType, Profile, Project } from "@/types";
+import { getCurrencySymbol } from "@/lib/utils";
 import { X, DollarSign, ArrowUpRight, TrendingDown, RefreshCw, Check } from "lucide-react";
 
 interface QuickAddSheetProps {
@@ -15,6 +16,11 @@ interface QuickAddSheetProps {
 export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: QuickAddSheetProps) {
   const amountInputRef = useRef<HTMLInputElement>(null);
   const currentOrgId = MockStore.getSelectedOrgId();
+  const orgs = MockStore.getOrganizations();
+  const currentOrg = orgs.find((o) => o.id === currentOrgId);
+  const orgCurrency = currentOrg?.currency || "INR";
+  const currencySymbol = getCurrencySymbol(orgCurrency);
+
   const orgMembers = MockStore.getOrgMembers(currentOrgId);
   const currentProfile = MockStore.getCurrentProfile();
 
@@ -152,9 +158,9 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: Q
         <form onSubmit={handleSubmit} className="space-y-4 pt-1">
           {/* Dominant Amount Input */}
           <div className="rounded-2xl bg-surface-muted p-4 border border-border text-center space-y-1">
-            <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Amount ($ USD)</label>
+            <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Amount ({currencySymbol} {orgCurrency.toUpperCase()})</label>
             <div className="flex items-center justify-center gap-1">
-              <span className="text-3xl font-extrabold text-muted-foreground">$</span>
+              <span className="text-3xl font-extrabold text-muted-foreground">{currencySymbol}</span>
               <input
                 ref={amountInputRef}
                 type="number"

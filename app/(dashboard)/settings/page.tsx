@@ -46,6 +46,15 @@ export default function SettingsPage() {
   const [pendingInvites, setPendingInvites] = useState<OrganizationInvite[]>([]);
   const [copiedInviteToken, setCopiedInviteToken] = useState<string | null>(null);
 
+  const [orgCurrency, setOrgCurrency] = useState<string>(currentOrg?.currency || "INR");
+  const [orgCurrencySaved, setOrgCurrencySaved] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (currentOrg?.currency) {
+      setOrgCurrency(currentOrg.currency);
+    }
+  }, [currentOrg]);
+
   // Modal states
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
   const [deletingMember, setDeletingMember] = useState<OrganizationMember | null>(null);
@@ -163,6 +172,14 @@ export default function SettingsPage() {
       setProfileSaved(true);
       setTimeout(() => setProfileSaved(false), 3000);
     }
+  };
+
+  const handleSaveOrgCurrency = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentOrgId) return;
+    MockStore.updateOrganization(currentOrgId, { currency: orgCurrency });
+    setOrgCurrencySaved(true);
+    setTimeout(() => setOrgCurrencySaved(false), 3000);
   };
 
   const handleSaveMapping = (e: React.FormEvent) => {
@@ -367,13 +384,50 @@ export default function SettingsPage() {
       {/* 2. ORGANIZATION & TEAM TAB */}
       {activeTab === "organization" && (
         <div className="space-y-5 animate-fade-in">
+          {/* Workspace Currency Selector */}
+          <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
+            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+              <Building className="h-4 w-4 text-primary" /> Workspace Currency & Financial Settings
+            </h3>
+            <form onSubmit={handleSaveOrgCurrency} className="flex flex-col sm:flex-row gap-3 items-end">
+              <div className="flex-1">
+                <label className="text-xs font-semibold text-muted-foreground block mb-1">Primary Workspace Currency</label>
+                <select
+                  value={orgCurrency}
+                  onChange={(e) => setOrgCurrency(e.target.value)}
+                  className="w-full rounded-xl bg-surface border border-border p-2.5 text-xs font-bold text-foreground focus:border-primary focus:outline-none"
+                >
+                  <option value="INR">₹ INR — Indian Rupee</option>
+                  <option value="USD">$ USD — US Dollar</option>
+                  <option value="EUR">€ EUR — Euro</option>
+                  <option value="GBP">£ GBP — British Pound</option>
+                  <option value="AED">AED — UAE Dirham</option>
+                  <option value="CAD">CA$ CAD — Canadian Dollar</option>
+                  <option value="SGD">S$ SGD — Singapore Dollar</option>
+                  <option value="AUD">A$ AUD — Australian Dollar</option>
+                </select>
+              </div>
+              <button
+                type="submit"
+                className="rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground shadow hover:bg-blue-600 transition-all whitespace-nowrap"
+              >
+                Save Currency
+              </button>
+            </form>
+            {orgCurrencySaved && (
+              <div className="rounded-xl bg-emerald-500/10 p-2.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-2">
+                <Check className="h-4 w-4" /> Workspace currency updated successfully!
+              </div>
+            )}
+          </div>
+
           <div className="glass-card rounded-2xl p-5 border border-border space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
                 <UserPlus className="h-4 w-4 text-accent" /> Organization Members ({members.length})
               </h3>
               <span suppressHydrationWarning className="rounded bg-accent/10 px-2.5 py-0.5 text-[10px] font-bold text-accent border border-accent/20">
-                {currentOrg?.name}
+                {currentOrg?.name} ({currentOrg?.currency || "INR"})
               </span>
             </div>
 

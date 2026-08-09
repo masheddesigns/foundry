@@ -147,7 +147,7 @@ export default function TransactionsPage() {
 
                   {tx.splits && tx.splits.length > 0 && (
                     <div className="text-[11px] text-muted-foreground font-medium pt-0.5">
-                      Split ({tx.splits.length} members): {formatCurrency(tx.splits[0].amount)} each
+                      Split ({tx.splits.length} members): {formatCurrency(tx.splits[0].amount, MockStore.getOrganizations().find((o) => o.id === currentOrgId)?.currency || "INR")} each
                     </div>
                   )}
                 </div>
@@ -156,7 +156,7 @@ export default function TransactionsPage() {
                   <div className={`text-sm font-extrabold font-numeric ${
                     tx.type === "expense" ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"
                   }`}>
-                    {tx.type === "expense" ? "-" : "+"}{formatCurrency(tx.amount)}
+                    {tx.type === "expense" ? "-" : "+"}{formatCurrency(tx.amount, MockStore.getOrganizations().find((o) => o.id === currentOrgId)?.currency || "INR")}
                   </div>
 
                   <div className="relative">

@@ -9,6 +9,8 @@ import { Layers, Plus, ChevronRight, Archive, RotateCcw, Trash2, MoreVertical, E
 import Link from "next/link";
 
 export default function ProjectsPage() {
+  const currentOrgId = MockStore.getSelectedOrgId();
+  const currentOrg = MockStore.getOrganizations().find((o) => o.id === currentOrgId);
   const [showArchived, setShowArchived] = useState(false);
   const projects: Project[] = MockStore.getProjects(undefined, showArchived);
   const transactions: Transaction[] = MockStore.getTransactions();
@@ -175,7 +177,7 @@ export default function ProjectsPage() {
               <div className="flex items-center justify-between pt-2 border-t border-border text-xs">
                 <span className="text-muted-foreground font-medium">Total Product Burn</span>
                 <span className="font-extrabold text-foreground font-numeric text-sm">
-                  {formatCurrency(totalSpent)}
+                  {formatCurrency(totalSpent, currentOrg?.currency || "INR")}
                 </span>
               </div>
             </div>

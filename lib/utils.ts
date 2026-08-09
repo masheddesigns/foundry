@@ -5,17 +5,39 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+export function getCurrencySymbol(currency: string = "INR"): string {
+  const code = (currency || "INR").toUpperCase();
+  const symbols: Record<string, string> = {
+    INR: "₹",
+    USD: "$",
+    EUR: "€",
+    GBP: "£",
+    AED: "AED ",
+    CAD: "CA$",
+    SGD: "S$",
+    AUD: "A$",
+    JPY: "¥",
+  };
+  return symbols[code] || code;
+}
+
 export function formatCurrency(
   amount: number,
-  currency: string = "USD",
+  currency: string = "INR",
   compact: boolean = false
 ): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: currency,
-    notation: compact ? "compact" : "standard",
-    maximumFractionDigits: 2,
-  }).format(amount);
+  const code = (currency || "INR").toUpperCase();
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: code,
+      notation: compact ? "compact" : "standard",
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    const symbol = getCurrencySymbol(code);
+    return `${symbol}${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  }
 }
 
 export function formatDate(dateString: string | Date): string {

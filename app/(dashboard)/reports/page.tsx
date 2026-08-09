@@ -138,19 +138,19 @@ export default function ReportsPage() {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="glass-card rounded-2xl p-4 border border-border">
               <div className="text-[11px] text-muted-foreground font-semibold uppercase">Available Cash</div>
-              <div className="mt-1 text-xl font-extrabold text-foreground font-numeric">{formatCurrency(metrics.availableCash)}</div>
+              <div className="mt-1 text-xl font-extrabold text-foreground font-numeric">{formatCurrency(metrics.availableCash, currentOrg?.currency || "INR")}</div>
             </div>
             <div className="glass-card rounded-2xl p-4 border border-border">
               <div className="text-[11px] text-muted-foreground font-semibold uppercase">Monthly Burn</div>
-              <div className="mt-1 text-xl font-extrabold text-rose-600 dark:text-rose-400 font-numeric">{formatCurrency(metrics.monthlyBurnRate)}</div>
+              <div className="mt-1 text-xl font-extrabold text-rose-600 dark:text-rose-400 font-numeric">{formatCurrency(metrics.monthlyBurnRate, currentOrg?.currency || "INR")}</div>
             </div>
             <div className="glass-card rounded-2xl p-4 border border-border">
               <div className="text-[11px] text-muted-foreground font-semibold uppercase">Total Income</div>
-              <div className="mt-1 text-xl font-extrabold text-blue-600 dark:text-blue-400 font-numeric">{formatCurrency(metrics.totalIncome)}</div>
+              <div className="mt-1 text-xl font-extrabold text-blue-600 dark:text-blue-400 font-numeric">{formatCurrency(metrics.totalIncome, currentOrg?.currency || "INR")}</div>
             </div>
             <div className="glass-card rounded-2xl p-4 border border-border">
               <div className="text-[11px] text-muted-foreground font-semibold uppercase">Founder Funding</div>
-              <div className="mt-1 text-xl font-extrabold text-emerald-600 dark:text-emerald-400 font-numeric">{formatCurrency(metrics.totalFunding)}</div>
+              <div className="mt-1 text-xl font-extrabold text-emerald-600 dark:text-emerald-400 font-numeric">{formatCurrency(metrics.totalFunding, currentOrg?.currency || "INR")}</div>
             </div>
           </div>
         </div>
