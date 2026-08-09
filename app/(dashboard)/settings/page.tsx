@@ -53,7 +53,7 @@ export default function SettingsPage() {
     if (currentOrg?.currency) {
       setOrgCurrency(currentOrg.currency);
     }
-  }, [currentOrg]);
+  }, [currentOrg?.id, currentOrg?.currency]);
 
   // Modal states
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
