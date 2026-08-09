@@ -270,6 +270,9 @@ export async function createInviteInSupabase(
 export async function fetchInviteFromSupabase(token: string): Promise<any | null> {
   if (!token) return null;
   try {
+    const { data: rpcData, error: rpcErr } = await supabase.rpc("get_invite_by_token", { p_token: token });
+    if (!rpcErr && rpcData) return rpcData;
+
     const { data, error } = await supabase
       .from("organization_invites")
       .select("*, organizations(name, currency)")
@@ -278,7 +281,6 @@ export async function fetchInviteFromSupabase(token: string): Promise<any | null
 
     if (error || !data) return null;
 
-    // Check expiration and revocation
     if (data.revoked_at || new Date(data.expires_at) < new Date()) return null;
     return data;
   } catch {

@@ -368,9 +368,10 @@ create policy "Members leave org" on public.organization_members for delete to a
 
 -- 4. Organization Invitations
 drop policy if exists "Org members view invites" on public.organization_invites;
+drop policy if exists "Anyone select active invite by token" on public.organization_invites;
 drop policy if exists "Owners/Admins manage invites" on public.organization_invites;
 
-create policy "Org members view invites" on public.organization_invites for select to authenticated using (invited_by::text = auth.uid()::text or public.is_org_member(organization_id));
+create policy "Anyone select active invite by token" on public.organization_invites for select using (expires_at > now() and revoked_at is null);
 create policy "Owners/Admins manage invites" on public.organization_invites for all to authenticated using (invited_by::text = auth.uid()::text or public.get_user_org_role(organization_id) in ('owner', 'admin'));
 
 -- 5. Projects (Viewers explicitly blocked from write/delete)
@@ -501,3 +502,44 @@ end;
 $$;
 
 grant execute on function public.accept_organization_invite(text) to authenticated;
+
+-- 14. Secure RPC to fetch active invite by token (bypasses member check for join page)
+create or replace function public.get_invite_by_token(p_token text)
+returns json
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  inv_record record;
+  org_name text;
+  org_currency text;
+begin
+  select i.*, o.name as org_name, o.currency as org_currency
+  into inv_record
+  from public.organization_invites i
+  left join public.organizations o on o.id = i.organization_id
+  where i.token = p_token
+    and i.revoked_at is null
+    and i.expires_at > now();
+
+  if inv_record is null then
+    return null;
+  end if;
+
+  return json_build_object(
+    'id', inv_record.id,
+    'organization_id', inv_record.organization_id,
+    'email', inv_record.email,
+    'role', inv_record.role,
+    'token', inv_record.token,
+    'expires_at', inv_record.expires_at,
+    'accepted_at', inv_record.accepted_at,
+    'invited_by', inv_record.invited_by,
+    'created_at', inv_record.created_at,
+    'organizations', json_build_object('name', inv_record.org_name, 'currency', inv_record.org_currency)
+  );
+end;
+$$;
+
+grant execute on function public.get_invite_by_token(text) to anon, authenticated;
