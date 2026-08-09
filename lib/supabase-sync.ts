@@ -93,7 +93,7 @@ export async function pushMemberJoinToSupabase(
 
     const memberRows = [
       {
-        id: `${orgId}_${userId}`,
+        id: ensureUuid(`${orgId}_${userId}`),
         organization_id: orgId,
         user_id: userId,
         user_name: userName,
@@ -106,7 +106,7 @@ export async function pushMemberJoinToSupabase(
     ];
     if (validOrgId !== orgId || validUserId !== userId) {
       memberRows.push({
-        id: `${validOrgId}_${validUserId}`,
+        id: ensureUuid(`${validOrgId}_${validUserId}`),
         organization_id: validOrgId,
         user_id: validUserId,
         user_name: userName,
@@ -117,9 +117,10 @@ export async function pushMemberJoinToSupabase(
         joined_at: new Date().toISOString(),
       });
     }
-    await supabase.from("organization_members").upsert(memberRows, { onConflict: "id" });
-  } catch {
-    // Silently continue — localStorage handles offline mode
+    const { error: memberErr } = await supabase.from("organization_members").upsert(memberRows, { onConflict: "id" });
+    if (memberErr) console.error("pushMemberJoinToSupabase member error:", memberErr);
+  } catch (err) {
+    console.error("pushMemberJoinToSupabase error:", err);
   }
 }
 
@@ -190,7 +191,7 @@ export async function pushOrgCreationToSupabase(
 
       for (const uid of userIdsToPush) {
         memberRows.push({
-          id: `${org.id}_${uid}`,
+          id: ensureUuid(`${org.id}_${uid}`),
           organization_id: org.id,
           user_id: uid,
           user_name: userName || "Owner",
@@ -202,7 +203,7 @@ export async function pushOrgCreationToSupabase(
         });
         if (validOrgId !== org.id) {
           memberRows.push({
-            id: `${validOrgId}_${uid}`,
+            id: ensureUuid(`${validOrgId}_${uid}`),
             organization_id: validOrgId,
             user_id: uid,
             user_name: userName || "Owner",
@@ -216,8 +217,8 @@ export async function pushOrgCreationToSupabase(
       }
       await supabase.from("organization_members").upsert(memberRows, { onConflict: "id" });
     }
-  } catch {
-    // Silently continue
+  } catch (err) {
+    console.error("pushOrgCreationToSupabase error:", err);
   }
 }
 
