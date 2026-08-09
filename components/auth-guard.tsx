@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { MockStore } from "@/lib/mock-store";
 import { getCurrentSession, resolveUserProfile } from "@/lib/supabase-client";
+import { fetchUserOrgsFromSupabase } from "@/lib/supabase-sync";
 import { ShieldCheck, Loader2 } from "lucide-react";
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
@@ -49,7 +50,17 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
           }
 
           // Fetch organizations owned or joined by user.id ONLY
-          const userOrgs = MockStore.getOrganizationsForUser(user.id);
+          let userOrgs = MockStore.getOrganizationsForUser(user.id);
+
+          // If no local orgs for a real Supabase user, pull from Supabase (cross-browser join case)
+          if (userOrgs.length === 0 && session?.user) {
+            const resolvedProfile = await resolveUserProfile(session.user);
+            const remoteOrgs = await fetchUserOrgsFromSupabase(user.id);
+            for (const { org, role } of remoteOrgs) {
+              MockStore.addOrgFromInvite(org.id, org.name, org.currency || "INR", user.id, resolvedProfile?.name || "", resolvedProfile?.email || "", role);
+            }
+            userOrgs = MockStore.getOrganizationsForUser(user.id);
+          }
 
           if (userOrgs.length === 0) {
             // ZERO ORGANIZATIONS -> Must land on /onboarding

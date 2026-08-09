@@ -6,6 +6,7 @@ import { MockStore } from "@/lib/mock-store";
 import { getCurrentSession, signInWithGoogle, resolveUserProfile } from "@/lib/supabase-client";
 import { OrganizationInvite, Profile } from "@/types";
 import { UserPlus, ShieldCheck, AlertCircle, Loader2, CheckCircle2 } from "lucide-react";
+import { pushMemberJoinToSupabase } from "@/lib/supabase-sync";
 
 interface DecodedToken {
   orgId: string;
@@ -118,16 +119,19 @@ function JoinContent() {
     }
   };
 
-  const completeJoin = (userId: string, userName: string, userEmail: string) => {
+  const completeJoin = async (userId: string, userName: string, userEmail: string, userAvatar: string = "") => {
     if (!invite) return;
     const oid = invite.organization_id;
     const oName = decodedMeta?.orgName || orgName;
     const oCurrency = decodedMeta?.orgCurrency || "INR";
 
-    // Use MockStore method which uses correct STORAGE_KEYS
+    // 1. Write to localStorage using correct STORAGE_KEYS
     MockStore.addOrgFromInvite(oid, oName, oCurrency, userId, userName, userEmail, invite.role);
 
-    // Mark invite accepted if stored locally
+    // 2. Push to Supabase so admin sees new member cross-browser
+    await pushMemberJoinToSupabase(oid, oName, oCurrency, userId, userName, userEmail, userAvatar, invite.role);
+
+    // 3. Mark invite accepted in localStorage if present
     const stored = localStorage.getItem("foundry_org_invites");
     if (stored) {
       const all: OrganizationInvite[] = JSON.parse(stored);
@@ -152,13 +156,13 @@ function JoinContent() {
       avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=member",
     };
     MockStore.setCurrentProfile(demoProfile as any);
-    completeJoin(id, demoProfile.name, demoProfile.email);
+    completeJoin(id, demoProfile.name, demoProfile.email, demoProfile.avatar);
   };
 
   const handleAcceptInvite = () => {
     if (!invite || !currentUser) return;
     setIsJoining(true);
-    completeJoin(currentUser.id, currentUser.name, currentUser.email);
+    completeJoin(currentUser.id, currentUser.name, currentUser.email, currentUser.avatar || "");
   };
 
   if (isLoading) {

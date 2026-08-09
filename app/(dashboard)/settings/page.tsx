@@ -9,6 +9,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Settings, ShieldCheck, Mail, UserPlus, Download, CheckCircle2, Calendar, Link2, Unlink, ArrowLeft, Sun, Moon, Laptop, FileSpreadsheet, Plus, Check, Trash2, LogOut, User, Building, ShieldAlert } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { fetchAndMergeOrgMembers } from "@/lib/supabase-sync";
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -111,7 +112,15 @@ export default function SettingsPage() {
       }
 
       const targetUserId = user?.id || MockStore.getCurrentProfile()?.id || "";
-      setMembers(MockStore.getOrgMembers(currentOrgId));
+
+      // 1. Merge Supabase members into localStorage (cross-browser sync)
+      if (currentOrgId) {
+        const merged = await fetchAndMergeOrgMembers(currentOrgId);
+        setMembers(merged.length > 0 ? merged : MockStore.getOrgMembers(currentOrgId));
+      } else {
+        setMembers(MockStore.getOrgMembers(currentOrgId));
+      }
+
       setIntegration(MockStore.getCalendarIntegration(targetUserId));
       setMappings(MockStore.getAccountMappings(currentOrgId));
       loadPendingInvites(currentOrgId);
