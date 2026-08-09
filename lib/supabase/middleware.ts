@@ -28,8 +28,10 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  // Verify authenticated user
+  // Verify authenticated user or demo session cookie
   const { data: { user } } = await supabase.auth.getUser();
+  const isDemoSession = request.cookies.get("foundry_demo_session")?.value === "true";
+  const isAuthenticated = !!user || isDemoSession;
 
   const pathname = request.nextUrl.pathname;
 
@@ -44,7 +46,7 @@ export async function updateSession(request: NextRequest) {
     pathname.includes(".");
 
   // 1. GATE 1: Authentication Gate (Unauthenticated -> /login)
-  if (!user && !isPublicRoute) {
+  if (!isAuthenticated && !isPublicRoute) {
     const searchParams = request.nextUrl.searchParams.toString();
     const targetUrl = searchParams ? `${pathname}?${searchParams}` : pathname;
 
@@ -57,7 +59,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   // 2. GATE 2: If authenticated user opens /login, redirect to target or /
-  if (user && pathname === "/login") {
+  if (isAuthenticated && pathname === "/login") {
     const nextParam = request.nextUrl.searchParams.get("next");
     const safeNext = nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//") ? nextParam : "/";
     return NextResponse.redirect(new URL(safeNext, request.url));

@@ -91,6 +91,7 @@ function LoginContent() {
         <button
           type="button"
           onClick={() => {
+            document.cookie = "foundry_demo_session=true; path=/; max-age=604800";
             const demoProfile = {
               id: "usr_demo",
               name: "Founder",
@@ -102,10 +103,11 @@ function LoginContent() {
             if (userOrgs.length === 0) {
               const newOrg = MockStore.addOrganization("Foundry Workspace", "Local Demo Workspace", demoProfile.id, "INR");
               userOrgs = [newOrg];
+              MockStore.setActiveOrganization(newOrg.id);
             } else {
               MockStore.setActiveOrganization(userOrgs[0].id);
             }
-            router.push(nextUrl);
+            window.location.href = nextUrl;
           }}
           className="flex w-full items-center justify-center gap-2 rounded-2xl bg-surface-muted py-3 px-4 text-xs font-bold text-foreground border border-border hover:bg-surface transition-all"
         >

@@ -16,7 +16,14 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     async function checkAuth() {
       try {
         const session = await getCurrentSession();
-        const user = session?.user;
+        let user = session?.user;
+
+        const isDemoCookie = typeof window !== "undefined" && document.cookie.includes("foundry_demo_session=true");
+        const currentLocalProfile = MockStore.getCurrentProfile();
+
+        if (!user && isDemoCookie && currentLocalProfile) {
+          user = { id: currentLocalProfile.id, email: currentLocalProfile.email } as any;
+        }
 
         // Public routes do not require session check inside guard
         const isPublicRoute =
@@ -34,10 +41,11 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
         if (user) {
           setIsAuthenticated(true);
 
-          // Resolve dynamic profile for authenticated user ID
-          const profile = await resolveUserProfile(user);
-          if (profile) {
-            MockStore.setCurrentProfile(profile);
+          if (session?.user) {
+            const profile = await resolveUserProfile(session.user);
+            if (profile) {
+              MockStore.setCurrentProfile(profile);
+            }
           }
 
           // Fetch organizations owned or joined by user.id ONLY

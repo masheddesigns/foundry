@@ -211,9 +211,12 @@ export default function SettingsPage() {
   };
 
   const handleConfirmLogout = () => {
+    if (typeof window !== "undefined") {
+      document.cookie = "foundry_demo_session=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+    }
     MockStore.signOut();
     setIsLogoutOpen(false);
-    router.push("/onboarding");
+    window.location.href = "/login";
   };
 
   const handleConfirmRemoveMember = () => {
