@@ -242,6 +242,15 @@ begin
 end;
 $$;
 
+create or replace function public.is_org_member(check_org_id uuid)
+returns boolean
+language sql
+security invoker
+set search_path = public
+as $$
+  select public.is_org_member(check_org_id::text);
+$$;
+
 create or replace function public.get_user_org_role(check_org_id text)
 returns text
 language plpgsql
@@ -258,6 +267,15 @@ begin
     and status = 'active';
   return user_role;
 end;
+$$;
+
+create or replace function public.get_user_org_role(check_org_id uuid)
+returns text
+language sql
+security invoker
+set search_path = public
+as $$
+  select public.get_user_org_role(check_org_id::text);
 $$;
 
 -- ATOMIC ORGANIZATION DELETION FUNCTION (Owner Secured)
@@ -282,7 +300,9 @@ $$;
 
 -- Grant permissions for authenticated users
 grant execute on function public.is_org_member(text) to authenticated;
+grant execute on function public.is_org_member(uuid) to authenticated;
 grant execute on function public.get_user_org_role(text) to authenticated;
+grant execute on function public.get_user_org_role(uuid) to authenticated;
 grant execute on function public.delete_organization(text) to authenticated;
 
 -- Enable RLS Across All Tables
