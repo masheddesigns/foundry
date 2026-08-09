@@ -353,26 +353,39 @@ export async function fetchOrgFromSupabase(orgId: string): Promise<Organization 
 
 export async function fetchUserOrgsFromSupabase(userId: string): Promise<{ org: Organization; role: string }[]> {
   try {
-    const { data: memberRows, error } = await supabase
+    const { data: memberRows } = await supabase
       .from("organization_members")
       .select("organization_id, role")
       .eq("user_id", userId)
       .eq("status", "active");
 
-    if (error || !memberRows || memberRows.length === 0) return [];
+    const memberOrgIds = memberRows ? memberRows.map((r: any) => r.organization_id) : [];
 
-    const orgIds = memberRows.map((r: any) => r.organization_id);
+    const { data: createdOrgs } = await supabase
+      .from("organizations")
+      .select("*")
+      .eq("created_by", userId);
+
+    const createdOrgIds = createdOrgs ? createdOrgs.map((o: any) => o.id) : [];
+    const allOrgIds = Array.from(new Set([...memberOrgIds, ...createdOrgIds]));
+
+    if (allOrgIds.length === 0) return [];
+
     const { data: orgs } = await supabase
       .from("organizations")
       .select("*")
-      .in("id", orgIds);
+      .in("id", allOrgIds);
 
     if (!orgs) return [];
 
-    return orgs.map((org: any) => ({
-      org: org as Organization,
-      role: memberRows.find((r: any) => r.organization_id === org.id)?.role || "member",
-    }));
+    return orgs.map((org: any) => {
+      const memberMatch = memberRows?.find((r: any) => r.organization_id === org.id);
+      const isCreator = org.created_by === userId;
+      return {
+        org: org as Organization,
+        role: memberMatch?.role || (isCreator ? "owner" : "member"),
+      };
+    });
   } catch {
     return [];
   }

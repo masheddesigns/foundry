@@ -106,35 +106,16 @@ export async function signOutUser() {
       // 1. Delete demo session cookie
       document.cookie = "foundry_demo_session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
 
-      // 2. Clear all user-scoped localStorage keys
+      // 2. Clear session identity keys only (keep workspace database records intact)
       const keysToRemove = [
         "foundry-active-org-id",
         "foundry_selected_org_id",
         "foundry_current_user_profile",
-        "foundry_profiles",
-        "foundry_organizations",
-        "foundry_org_members",
-        "foundry_projects",
-        "foundry_transactions",
-        "foundry_tasks",
-        "foundry_notes",
-        "foundry_calendar_events",
-        "foundry_account_mappings",
-        "foundry_export_batches",
-        "foundry_activity",
-        "foundry_org_invites",
       ];
       keysToRemove.forEach((key) => localStorage.removeItem(key));
 
       // 3. Clear sessionStorage
       sessionStorage.clear();
-
-      // 4. Delete PWA service worker caches
-      if ("caches" in window) {
-        caches.keys().then((names) => {
-          names.forEach((name) => caches.delete(name));
-        });
-      }
     }
     await supabase.auth.signOut();
   } catch {
