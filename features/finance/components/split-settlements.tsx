@@ -1,0 +1,206 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { OrganizationMember, Settlement, Transaction } from "@/types";
+import { formatCurrency } from "@/lib/utils";
+import { useCreateSettlement } from "@/features/shared/hooks/use-org-data";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { Check, Copy, ExternalLink, Smartphone } from "lucide-react";
+
+interface PendingAction {
+  splitId: string;
+  transactionId: string;
+  payerUserId: string;
+  payeeUserId: string;
+  amount: number;
+  direction: "pay" | "received";
+  payeeName: string;
+}
+
+interface SplitSettlementsProps {
+  transaction: Transaction;
+  currentUserId: string;
+  members: OrganizationMember[];
+  settlements: Settlement[];
+  currency: string;
+}
+
+function buildUpiLink(upiId: string, name: string, amount: number, note: string, currency: string): string {
+  const params = new URLSearchParams({
+    pa: upiId,
+    pn: name,
+    am: amount.toFixed(2),
+    cu: currency,
+    tn: note,
+  });
+  return `upi://pay?${params.toString()}`;
+}
+
+export function SplitSettlements({ transaction, currentUserId, members, settlements, currency }: SplitSettlementsProps) {
+  const createSettlement = useCreateSettlement();
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const memberById = useMemo(() => new Map(members.map((m) => [m.user_id, m])), [members]);
+
+  const settledBySplit = useMemo(() => {
+    const map = new Map<string, number>();
+    settlements.forEach((s) => {
+      if (s.status === "confirmed") {
+        map.set(s.split_id, (map.get(s.split_id) || 0) + s.amount);
+      }
+    });
+    return map;
+  }, [settlements]);
+
+  const payerMember = memberById.get(transaction.paid_by);
+
+  const handleCopy = async (upiId: string, splitId: string) => {
+    try {
+      await navigator.clipboard.writeText(upiId);
+      setCopiedId(splitId);
+      setTimeout(() => setCopiedId(null), 1500);
+    } catch {
+      // clipboard unavailable — no-op
+    }
+  };
+
+  const handleConfirm = async () => {
+    if (!pendingAction) return;
+    try {
+      await createSettlement.mutateAsync({
+        organization_id: transaction.organization_id,
+        transaction_id: pendingAction.transactionId,
+        split_id: pendingAction.splitId,
+        payer_user_id: pendingAction.payerUserId,
+        payee_user_id: pendingAction.payeeUserId,
+        amount: pendingAction.amount,
+        method: "upi",
+      });
+      setPendingAction(null);
+    } catch (err) {
+      console.error("Failed to record settlement:", err);
+    }
+  };
+
+  if (!transaction.splits || transaction.splits.length === 0) return null;
+
+  return (
+    <div className="mt-2 space-y-1 border-t border-border pt-2">
+      {transaction.splits.map((split) => {
+        const splitId = split.id ?? "";
+        const settledAmount = settledBySplit.get(splitId) || 0;
+        const outstanding = Math.max(0, (split.amount || 0) - settledAmount);
+        const isSettled = outstanding <= 0 || split.is_settled === true;
+        const splitMember = memberById.get(split.profile_id);
+        const name = splitMember?.user_name || split.profile_name || "Teammate";
+        const isMine = split.profile_id === currentUserId;
+        const isPayer = transaction.paid_by === currentUserId;
+
+        return (
+          <div key={split.id ?? `${transaction.id}-${split.profile_id}`} className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span className="text-muted-foreground font-medium">
+              {name} · {formatCurrency(split.amount, currency)}
+            </span>
+
+            {isSettled ? (
+              <span className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                <Check className="h-3 w-3" /> Settled
+              </span>
+            ) : isMine && !isPayer && payerMember ? (
+              <span className="flex items-center gap-1.5">
+                <span className="font-bold text-amber-600 dark:text-amber-400">
+                  You owe {formatCurrency(outstanding, currency)}
+                </span>
+                {payerMember.upi_id ? (
+                  <>
+                    <a
+                      href={buildUpiLink(payerMember.upi_id, payerMember.user_name || "Team Member", outstanding, `Foundry settlement · ${transaction.description || transaction.category}`, currency)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg bg-primary px-2 py-1 font-semibold text-primary-foreground shadow hover:bg-blue-600 transition-colors"
+                    >
+                      <Smartphone className="h-3 w-3" /> Pay
+                    </a>
+                    <button
+                      onClick={() => setPendingAction({
+                        splitId,
+                        transactionId: transaction.id,
+                        payerUserId: currentUserId,
+                        payeeUserId: transaction.paid_by,
+                        amount: outstanding,
+                        direction: "pay",
+                        payeeName: payerMember.user_name || "Team Member",
+                      })}
+                      className="rounded-lg bg-surface-muted border border-border px-2 py-1 font-semibold text-foreground hover:bg-surface-elevated transition-colors"
+                    >
+                      Mark as Paid
+                    </button>
+                    <button
+                      onClick={() => handleCopy(payerMember.upi_id!, splitId)}
+                      title={payerMember.upi_id}
+                      className="rounded-lg p-1 text-muted-foreground hover:text-foreground transition-colors"
+                    >
+                      {copiedId === splitId ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+                    </button>
+                  </>
+                ) : (
+                  <span className="rounded-full bg-surface-muted px-2 py-0.5 font-semibold text-muted-foreground border border-border" title="Recipient hasn't set a UPI ID yet">
+                    UPI not set
+                  </span>
+                )}
+              </span>
+            ) : isPayer ? (
+              <span className="flex items-center gap-1.5">
+                <span className="font-bold text-blue-600 dark:text-blue-400">
+                  Owes you {formatCurrency(outstanding, currency)}
+                </span>
+                <button
+                  onClick={() => setPendingAction({
+                    splitId,
+                    transactionId: transaction.id,
+                    payerUserId: split.profile_id,
+                    payeeUserId: currentUserId,
+                    amount: outstanding,
+                    direction: "received",
+                    payeeName: name,
+                  })}
+                  className="rounded-lg bg-surface-muted border border-border px-2 py-1 font-semibold text-foreground hover:bg-surface-elevated transition-colors"
+                >
+                  Mark as Received
+                </button>
+              </span>
+            ) : (
+              <span className="font-bold text-blue-600 dark:text-blue-400">
+                {formatCurrency(outstanding, currency)} outstanding
+              </span>
+            )}
+          </div>
+        );
+      })}
+
+      <ConfirmDialog
+        isOpen={pendingAction !== null}
+        title={pendingAction?.direction === "pay" ? "Confirm payment?" : "Confirm receipt?"}
+        description={
+          pendingAction ? (
+            <div>
+              <p className="font-bold text-foreground">
+                {pendingAction.direction === "pay"
+                  ? `Did you pay ${formatCurrency(pendingAction.amount, currency)} to ${pendingAction.payeeName}?`
+                  : `Did ${pendingAction.payeeName} pay you ${formatCurrency(pendingAction.amount, currency)}?`}
+              </p>
+              <p className="mt-1">
+                This records a settlement against the original transaction. The transaction is never changed and this cannot be undone.
+              </p>
+            </div>
+          ) : ""
+        }
+        confirmLabel={pendingAction?.direction === "pay" ? "Yes, Mark as Paid" : "Yes, Mark as Received"}
+        variant="default"
+        onConfirm={handleConfirm}
+        onClose={() => setPendingAction(null)}
+      />
+    </div>
+  );
+}

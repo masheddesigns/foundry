@@ -6,6 +6,8 @@ export type TaskPriority = "low" | "medium" | "high" | "urgent";
 export type CalendarSyncStatus = "synced" | "pending_sync" | "not_synced" | "sync_error";
 export type CalendarViewMode = "month" | "week" | "agenda";
 export type ExportType = "zoho_csv" | "standard_csv" | "excel" | "pdf" | "founder_settlements";
+export type SettlementMethod = "upi" | "cash" | "bank" | "other";
+export type SettlementStatus = "pending" | "confirmed" | "failed";
 
 export interface Profile {
   id: string;
@@ -13,6 +15,7 @@ export interface Profile {
   email: string;
   avatar?: string;
   phone?: string;
+  upi_id?: string;
   created_at?: string;
 }
 
@@ -35,6 +38,7 @@ export interface OrganizationMember {
   user_name?: string;
   user_email?: string;
   user_avatar?: string;
+  upi_id?: string;
   role: OrgRole;
   status: "active" | "pending";
   joined_at?: string;
@@ -75,6 +79,8 @@ export interface TransactionSplit {
   amount: number;
   percentage?: number;
   is_settled?: boolean;
+  settled_amount?: number;
+  outstanding?: number;
   created_at?: string;
 }
 
@@ -168,6 +174,8 @@ export interface Task {
   created_at: string;
   updated_at?: string;
   subtasks?: Task[];
+  subtask_count?: number;
+  subtasks_done?: number;
 }
 
 export interface CalendarEvent {
@@ -230,4 +238,24 @@ export interface DebtOwed {
   to_id: string;
   to_name: string;
   amount: number;
+}
+
+export interface Settlement {
+  id: string;
+  organization_id: string;
+  transaction_id: string;
+  split_id: string;
+  payer_user_id: string;
+  payee_user_id: string;
+  payer_name?: string;
+  payee_name?: string;
+  amount: number;
+  method: SettlementMethod;
+  upi_txn_ref?: string | null;
+  status: SettlementStatus;
+  marked_by: string;
+  marked_by_name?: string;
+  marked_at: string;
+  note?: string | null;
+  created_at: string;
 }

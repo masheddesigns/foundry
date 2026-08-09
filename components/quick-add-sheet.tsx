@@ -12,6 +12,7 @@ import {
   useCurrentUser,
 } from "@/features/shared/hooks/use-org-data";
 import { X, DollarSign, ArrowUpRight, TrendingDown, RefreshCw, Check } from "lucide-react";
+import { useFocusTrap } from "@/hooks/use-focus-trap";
 
 interface QuickAddSheetProps {
   isOpen: boolean;
@@ -22,6 +23,7 @@ interface QuickAddSheetProps {
 
 export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: QuickAddSheetProps) {
   const amountInputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const { currentOrg } = useOrg();
   const { data: members = [] } = useOrgMembers();
   const { data: projects = [] } = useProjects();
@@ -84,6 +86,17 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: Q
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
+
+  useFocusTrap(isOpen, panelRef);
+
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -145,7 +158,7 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: Q
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center p-0 sm:p-4 animate-fade-in" suppressHydrationWarning>
-      <div className="glass-card w-full max-w-lg rounded-t-3xl sm:rounded-3xl border border-border p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+      <div ref={panelRef} className="glass-card w-full max-w-lg rounded-t-3xl sm:rounded-3xl border border-border p-6 shadow-2xl space-y-4 max-h-[100dvh] sm:max-h-[92vh] overflow-y-auto" role="dialog" aria-modal="true" aria-label={transactionToEdit ? "Edit transaction" : "Log transaction"}>
         <div className="flex items-center justify-between border-b border-border pb-3">
           <h3 className="text-base font-bold text-foreground flex items-center gap-2">
             <DollarSign className="h-5 w-5 text-rose-600 dark:text-rose-400" /> {transactionToEdit ? "Edit Transaction" : "Log Transaction"}

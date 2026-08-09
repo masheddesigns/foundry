@@ -54,7 +54,7 @@ export function Navbar({ onOpenCommand }: NavbarProps) {
 
           <button
             onClick={onOpenCommand}
-            className="flex items-center gap-2 rounded-xl bg-surface-muted px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground border border-border transition-colors shadow-sm"
+            className="flex items-center gap-2 rounded-xl bg-surface-muted px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground border border-border transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <Search className="h-3.5 w-3.5" />
             <span className="hidden md:inline">Search...</span>
@@ -66,7 +66,7 @@ export function Navbar({ onOpenCommand }: NavbarProps) {
           {/* Theme Toggle Button */}
           <button
             onClick={toggleTheme}
-            className="flex h-8 w-8 items-center justify-center rounded-xl bg-surface-muted border border-border text-muted-foreground hover:text-foreground transition-all shadow-sm"
+            className="flex h-8 w-8 items-center justify-center rounded-xl bg-surface-muted border border-border text-muted-foreground hover:text-foreground transition-all shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             title="Toggle theme"
           >
             <Sun className="h-4 w-4 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0 text-amber-500" />
@@ -77,7 +77,7 @@ export function Navbar({ onOpenCommand }: NavbarProps) {
           {/* User Avatar Button -> Opens Full-Screen Settings Page */}
           <Link
             href="/settings"
-            className="relative h-8 w-8 overflow-hidden rounded-full ring-2 ring-primary/30 hover:ring-primary transition-all shrink-0 focus:outline-none bg-surface-muted"
+            className="relative h-8 w-8 overflow-hidden rounded-full ring-2 ring-primary/30 hover:ring-primary transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary bg-surface-muted"
             title={userName}
           >
             <Image

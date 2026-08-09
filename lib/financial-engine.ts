@@ -1,6 +1,15 @@
-import { Transaction, Project, Profile, DebtOwed, DashboardMetrics, ProductCostSummary, FounderSettlementSummary } from "@/types";
+import { Transaction, Project, Profile, DebtOwed, DashboardMetrics, ProductCostSummary, FounderSettlementSummary, Settlement } from "@/types";
 
 export class FinancialEngine {
+  /**
+   * Confirmed settlement amount recorded against a split.
+   */
+  private static settledAmountForSplit(splitId: string | undefined, settlements: Settlement[]): number {
+    if (!splitId) return 0;
+    return settlements
+      .filter((s) => s.split_id === splitId && s.status === "confirmed")
+      .reduce((sum, s) => sum + (s.amount || 0), 0);
+  }
   /**
    * Calculate Available Cash: Funding + Income - Expense
    */
@@ -61,7 +70,7 @@ export class FinancialEngine {
   /**
    * Exact Net Debt Matrix Settlement Calculation ("Who owes whom?")
    */
-  static calculateDebts(transactions: Transaction[], profiles: Profile[]): DebtOwed[] {
+  static calculateDebts(transactions: Transaction[], profiles: Profile[], settlements: Settlement[] = []): DebtOwed[] {
     const profileMap = new Map(profiles.map((p) => [p.id, p.name]));
 
     // Matrix: debtorId -> creditorId -> amount
@@ -72,12 +81,15 @@ export class FinancialEngine {
         const payerId = t.paid_by;
 
         t.splits.forEach((s) => {
-          if (s.profile_id !== payerId && s.amount > 0 && !s.is_settled) {
+          const settledAmount = FinancialEngine.settledAmountForSplit(s.id, settlements);
+          const outstanding = Math.max(0, (s.amount || 0) - settledAmount);
+
+          if (s.profile_id !== payerId && s.amount > 0 && !s.is_settled && outstanding > 0) {
             const debtor = s.profile_id;
             const creditor = payerId;
 
             if (!matrix[debtor]) matrix[debtor] = {};
-            matrix[debtor][creditor] = (matrix[debtor][creditor] || 0) + s.amount;
+            matrix[debtor][creditor] = (matrix[debtor][creditor] || 0) + outstanding;
           }
         });
       }

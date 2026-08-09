@@ -23,6 +23,7 @@ import type {
   Profile,
   Project,
   ProjectNote,
+  Settlement,
   Task,
   Transaction,
 } from "@/types";
@@ -58,6 +59,7 @@ function invalidateOrg(queryClient: ReturnType<typeof useQueryClient>, orgId: st
   queryClient.invalidateQueries({ queryKey: ["activity", ...base] });
   queryClient.invalidateQueries({ queryKey: ["invites", ...base] });
   queryClient.invalidateQueries({ queryKey: ["dashboard-data", ...base] });
+  queryClient.invalidateQueries({ queryKey: ["settlements", ...base] });
 }
 
 // ─── Members ────────────────────────────────────────────────────────────────
@@ -209,9 +211,10 @@ export function useDeleteProject() {
 // ─── Notes ──────────────────────────────────────────────────────────────────
 
 export function useNotes(projectId: string | null) {
+  const orgId = useActiveOrgId();
   return useQuery({
-    queryKey: ["notes", projectId ?? "none"],
-    enabled: !!projectId,
+    queryKey: ["notes", orgId ?? "none", projectId ?? "none"],
+    enabled: !!projectId && !!orgId,
     queryFn: () => data.getNotes(projectId!),
   });
 }
@@ -242,6 +245,18 @@ export function useDeleteNote() {
   const orgId = useActiveOrgId();
   return useMutation({
     mutationFn: (noteId: string) => data.deleteNote(noteId),
+    onSuccess: () => {
+      if (orgId) invalidateOrg(queryClient, orgId);
+    },
+  });
+}
+
+export function useUpdateNote() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: ({ noteId, input }: { noteId: string; input: { title?: string; content?: string } }) =>
+      data.updateNote(noteId, input),
     onSuccess: () => {
       if (orgId) invalidateOrg(queryClient, orgId);
     },
@@ -426,6 +441,9 @@ export interface DashboardData {
   recentTransactions: Transaction[];
   projects: Project[];
   profiles: Profile[];
+  openTasks: Task[];
+  upcomingEvents: CalendarEvent[];
+  pendingSplitTotal: number;
 }
 
 export function useDashboardData() {
@@ -434,21 +452,71 @@ export function useDashboardData() {
     queryKey: ["dashboard-data", orgId ?? "none"],
     enabled: !!orgId,
     queryFn: async () => {
-      const [transactions, projects, members] = await Promise.all([
+      const [transactions, projects, members, settlements, tasks, events] = await Promise.all([
         data.getTransactions(orgId!),
         data.getProjects(orgId!),
         data.getOrgMembers(orgId!),
+        data.getSettlements(orgId!).catch(() => [] as Settlement[]),
+        data.getTasks(orgId!).catch(() => [] as Task[]),
+        data.getCalendarEvents(orgId!).catch(() => [] as CalendarEvent[]),
       ]);
       const profiles = membersToProfiles(members);
       const currentUserId = (await data.getSessionUser())?.id ?? "";
+      const metrics = FinancialEngine.calculateMetrics(transactions, currentUserId);
+      const now = new Date();
+      const openTasks = tasks
+        .filter((t) => !t.parent_task_id && t.status !== "done")
+        .sort((a, b) => Number(new Date(a.created_at)) - Number(new Date(b.created_at)))
+        .slice(0, 6);
+      const upcomingEvents = events
+        .filter((e) => !e.end_at || new Date(e.end_at) >= now)
+        .sort((a, b) => Number(new Date(a.start_at)) - Number(new Date(b.start_at)))
+        .slice(0, 5);
       return {
-        metrics: FinancialEngine.calculateMetrics(transactions, currentUserId),
-        debts: FinancialEngine.calculateDebts(transactions, profiles),
+        metrics,
+        debts: FinancialEngine.calculateDebts(transactions, profiles, settlements),
         productCosts: FinancialEngine.calculateProductCosts(transactions, projects),
         recentTransactions: transactions.slice(0, 5),
         projects,
         profiles,
+        openTasks,
+        upcomingEvents,
+        pendingSplitTotal: metrics.pendingSplitTotal,
       };
+    },
+  });
+}
+
+// ─── Settlements & payments ─────────────────────────────────────────────────
+
+export function useSettlements() {
+  const orgId = useActiveOrgId();
+  return useQuery({
+    queryKey: ["settlements", orgId ?? "none"],
+    enabled: !!orgId,
+    queryFn: () => data.getSettlements(orgId!),
+  });
+}
+
+export function useCreateSettlement() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: (input: data.CreateSettlementInput) => data.createSettlement(input),
+    onSuccess: () => {
+      if (orgId) invalidateOrg(queryClient, orgId);
+    },
+  });
+}
+
+export function useUpdateProfileUpi() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, upiId }: { userId: string; upiId: string }) =>
+      data.updateProfileUpi(userId, upiId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["current-user"] });
+      queryClient.invalidateQueries({ queryKey: ["members"] });
     },
   });
 }

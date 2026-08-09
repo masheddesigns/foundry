@@ -6,7 +6,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { CalendarEvent, CalendarViewMode } from "@/types";
 import { useCalendarEvents, useDeleteCalendarEvent, useProjects } from "@/features/shared/hooks/use-org-data";
-import { Calendar, Plus, Trash2, Clock, CheckCircle2, CalendarDays, ListFilter } from "lucide-react";
+import { Calendar, Plus, Trash2, CheckCircle2, CalendarDays, ListFilter, RefreshCw } from "lucide-react";
 
 export default function CalendarPage() {
   const [viewMode, setViewMode] = useState<CalendarViewMode>("agenda");
@@ -14,7 +14,7 @@ export default function CalendarPage() {
   const [deletingEvent, setDeletingEvent] = useState<CalendarEvent | null>(null);
   const mounted = useHydrated();
 
-  const { data: events = [] } = useCalendarEvents();
+  const { data: events = [], isLoading: eventsLoading, isError: eventsError, refetch: refetchEvents } = useCalendarEvents();
   const { data: projects = [] } = useProjects();
   const deleteCalendarEvent = useDeleteCalendarEvent();
 
@@ -30,27 +30,12 @@ export default function CalendarPage() {
     }
   };
 
-  const renderSyncBadge = (status: string) => {
-    switch (status) {
-      case "synced":
-        return (
-          <span className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-            <CheckCircle2 className="h-3 w-3" /> Synced to Google
-          </span>
-        );
-      case "pending_sync":
-        return (
-          <span className="flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400 border border-amber-500/20">
-            <Clock className="h-3 w-3 animate-spin" /> Pending Sync
-          </span>
-        );
-      default:
-        return (
-          <span className="flex items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground border border-border">
-            Foundry Only
-          </span>
-        );
-    }
+  const renderSyncBadge = () => {
+    return (
+      <span className="flex items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground border border-border">
+        <CheckCircle2 className="h-3 w-3" /> Foundry Only
+      </span>
+    );
   };
 
   return (
@@ -61,7 +46,7 @@ export default function CalendarPage() {
           <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
             <Calendar className="h-5 w-5 text-primary" /> Venture Calendar & Schedule
           </h2>
-          <p className="text-xs text-muted-foreground">One-way sync (Foundry → Google Calendar)</p>
+          <p className="text-xs text-muted-foreground">Team events, calls and milestones</p>
         </div>
 
         <button
@@ -104,9 +89,27 @@ export default function CalendarPage() {
             Upcoming Venture Schedule
           </div>
 
-          {events.length === 0 ? (
-            <div className="py-8 text-center text-xs text-muted-foreground">
-              No calendar events scheduled yet.
+          {eventsLoading ? (
+            <div className="space-y-3">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="h-16 rounded-xl bg-surface-muted animate-pulse" />
+              ))}
+            </div>
+          ) : eventsError ? (
+            <div className="py-10 text-center space-y-3">
+              <div className="text-xs text-muted-foreground">Couldn&apos;t load calendar events.</div>
+              <button
+                onClick={() => refetchEvents()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-surface-muted border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-surface transition-all"
+              >
+                <RefreshCw className="h-3.5 w-3.5" /> Retry
+              </button>
+            </div>
+          ) : events.length === 0 ? (
+            <div className="py-8 text-center space-y-2">
+              <Calendar className="mx-auto h-8 w-8 text-primary" />
+              <div className="text-xs font-bold text-foreground">No events yet</div>
+              <div className="text-xs text-muted-foreground">Add your first event to start scheduling calls and milestones.</div>
             </div>
           ) : (
             <div className="divide-y divide-border">
@@ -129,7 +132,7 @@ export default function CalendarPage() {
                       <div className="space-y-1">
                         <div className="text-sm font-bold text-foreground flex items-center gap-2">
                           {evt.title}
-                          {renderSyncBadge(evt.sync_status)}
+                          {renderSyncBadge()}
                         </div>
 
                         {evt.description && (
@@ -177,19 +180,22 @@ export default function CalendarPage() {
                 {day}
               </div>
             ))}
-            {Array.from({ length: 31 }).map((_, i) => (
-              <div
-                key={i}
-                className="h-14 rounded-xl bg-surface-muted p-1 border border-border text-[10px] text-muted-foreground flex flex-col justify-between"
-              >
-                <span>{i + 1}</span>
-                {i === 10 || i === 12 ? (
-                  <span className="rounded bg-blue-500/20 px-1 py-0.5 text-[9px] font-semibold text-primary truncate">
-                    Foundry Event
-                  </span>
-                ) : null}
-              </div>
-            ))}
+            {Array.from({ length: 31 }).map((_, i) => {
+              const dayEvents = events.filter((evt) => new Date(evt.start_at).getDate() === i + 1);
+              return (
+                <div
+                  key={i}
+                  className="h-14 rounded-xl bg-surface-muted p-1 border border-border text-[10px] text-muted-foreground flex flex-col justify-between overflow-hidden"
+                >
+                  <span>{i + 1}</span>
+                  {dayEvents.slice(0, 2).map((evt) => (
+                    <span key={evt.id} className="rounded bg-blue-500/20 px-1 py-0.5 text-[9px] font-semibold text-primary truncate">
+                      {evt.title}
+                    </span>
+                  ))}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -207,11 +213,6 @@ export default function CalendarPage() {
           deletingEvent ? (
             <div>
               <p className="font-bold text-foreground">{deletingEvent.title}</p>
-              {deletingEvent.google_event_id && (
-                <p className="mt-1 text-blue-600 dark:text-blue-400">
-                  This event is connected to Google Calendar. Deleting will remove it from Foundry and update Google Calendar.
-                </p>
-              )}
             </div>
           ) : ""
         }

@@ -31,6 +31,9 @@ import type {
   Profile,
   Project,
   ProjectNote,
+  Settlement,
+  SettlementMethod,
+  SettlementStatus,
   Task,
   Transaction,
   TransactionSplit,
@@ -103,6 +106,7 @@ function mapProfile(row: any): Profile {
     email: row.email ?? "",
     avatar: row.avatar ?? undefined,
     phone: row.phone ?? undefined,
+    upi_id: row.upi_id ?? undefined,
     created_at: row.created_at,
   };
 }
@@ -129,6 +133,7 @@ function mapMember(row: any): OrganizationMember {
     user_name: row.profile?.name ?? "Team Member",
     user_email: row.profile?.email ?? "",
     user_avatar: row.profile?.avatar ?? `https://api.dicebear.com/7.x/avataaars/svg?seed=${row.user_id}`,
+    upi_id: row.profile?.upi_id ?? undefined,
     role: row.role as OrgRole,
     status: row.status ?? "active",
     joined_at: row.joined_at,
@@ -437,7 +442,7 @@ export async function getOrgMembers(orgId: string): Promise<OrganizationMember[]
     .from("organization_members")
     .select(
       "id, organization_id, user_id, role, status, joined_at, created_at, " +
-        "profile:profiles!organization_members_user_id_fkey(id, name, email, avatar)"
+        "profile:profiles!organization_members_user_id_fkey(id, name, email, avatar, upi_id)"
     )
     .eq("organization_id", requireUuid(orgId, "organization id"))
     .eq("status", "active")
@@ -883,6 +888,30 @@ export async function deleteNote(noteId: string): Promise<void> {
   if (error) throw toFoundryError(error, "Failed to delete note.");
 }
 
+export async function updateNote(
+  noteId: string,
+  input: { title?: string; content?: string }
+): Promise<ProjectNote> {
+  const updates: Record<string, unknown> = {};
+  if (input.title !== undefined) {
+    if (!input.title.trim()) throw new FoundryError("VALIDATION", "Note title is required.");
+    updates.title = input.title.trim();
+  }
+  if (input.content !== undefined) updates.content = input.content.trim();
+  if (Object.keys(updates).length === 0) throw new FoundryError("VALIDATION", "Nothing to update.");
+  const caller = await getCurrentUser();
+  updates.updated_by = caller.id;
+
+  const { data, error } = await supabase
+    .from("project_notes")
+    .update(updates)
+    .eq("id", requireUuid(noteId, "note id"))
+    .select("*, author:profiles!project_notes_author_id_fkey(id, name)")
+    .single();
+  if (error) throw toFoundryError(error, "Failed to update note.");
+  return mapNote(data);
+}
+
 // ─── Tasks ───────────────────────────────────────────────────────────────────
 
 export interface CreateTaskInput {
@@ -918,10 +947,15 @@ export async function getTasks(orgId: string, projectId?: string): Promise<Task[
     list.push(mapTask(row));
     childrenByParent.set(parent, list);
   }
-  return (childrenByParent.get(null) ?? []).map((task) => ({
-    ...task,
-    subtasks: childrenByParent.get(task.id) ?? [],
-  }));
+  return (childrenByParent.get(null) ?? []).map((task) => {
+    const subtasks = childrenByParent.get(task.id) ?? [];
+    return {
+      ...task,
+      subtasks,
+      subtask_count: subtasks.length,
+      subtasks_done: subtasks.filter((s) => s.status === "done").length,
+    };
+  });
 }
 
 export async function createTask(orgId: string, input: CreateTaskInput): Promise<Task> {
@@ -1170,4 +1204,93 @@ export async function addActivity(orgId: string, input: AddActivityInput): Promi
     metadata: input.metadata ?? {},
   });
   if (error) throw toFoundryError(error, "Failed to record activity.");
+}
+
+// ─── Settlements & payments ─────────────────────────────────────────────────
+
+export interface CreateSettlementInput {
+  organization_id: string;
+  transaction_id: string;
+  split_id: string;
+  payer_user_id: string;
+  payee_user_id: string;
+  amount: number;
+  method?: SettlementMethod;
+  upi_txn_ref?: string | null;
+  note?: string | null;
+}
+
+function mapSettlement(row: any): Settlement {
+  return {
+    id: row.id,
+    organization_id: row.organization_id,
+    transaction_id: row.transaction_id,
+    split_id: row.split_id,
+    payer_user_id: row.payer_user_id,
+    payee_user_id: row.payee_user_id,
+    payer_name: row.payer?.name ?? undefined,
+    payee_name: row.payee?.name ?? undefined,
+    amount: toNumber(row.amount),
+    method: (row.method ?? "upi") as SettlementMethod,
+    upi_txn_ref: row.upi_txn_ref ?? null,
+    status: (row.status ?? "confirmed") as SettlementStatus,
+    marked_by: row.marked_by ?? "",
+    marked_by_name: row.marker?.name ?? undefined,
+    marked_at: row.marked_at,
+    note: row.note ?? null,
+    created_at: row.created_at,
+  };
+}
+
+export async function getSettlements(orgId: string): Promise<Settlement[]> {
+  const { data, error } = await supabase
+    .from("settlements")
+    .select("*, payer:profiles!settlements_payer_user_id_fkey(id, name), payee:profiles!settlements_payee_user_id_fkey(id, name), marker:profiles!settlements_marked_by_fkey(id, name)")
+    .eq("organization_id", requireUuid(orgId, "organization id"))
+    .order("marked_at", { ascending: false });
+  if (error) throw toFoundryError(error, "Failed to load settlements.");
+  return (data ?? []).map(mapSettlement);
+}
+
+export async function createSettlement(input: CreateSettlementInput): Promise<Settlement> {
+  const caller = await getCurrentUser();
+  if (!input.amount || input.amount <= 0) {
+    throw new FoundryError("VALIDATION", "Settlement amount must be a positive number.");
+  }
+  const { data, error } = await supabase
+    .from("settlements")
+    .insert({
+      organization_id: requireUuid(input.organization_id, "organization id"),
+      transaction_id: requireUuid(input.transaction_id, "transaction id"),
+      split_id: requireUuid(input.split_id, "split id"),
+      payer_user_id: requireUuid(input.payer_user_id, "payer id"),
+      payee_user_id: requireUuid(input.payee_user_id, "payee id"),
+      amount: input.amount,
+      method: input.method ?? "upi",
+      upi_txn_ref: input.upi_txn_ref ?? null,
+      status: "confirmed",
+      marked_by: requireUuid(caller.id, "actor id"),
+      marked_at: new Date().toISOString(),
+      note: input.note ?? null,
+    })
+    .select("*, payer:profiles!settlements_payer_user_id_fkey(id, name), payee:profiles!settlements_payee_user_id_fkey(id, name), marker:profiles!settlements_marked_by_fkey(id, name)")
+    .single();
+  if (error) throw toFoundryError(error, "Failed to record settlement.");
+  return mapSettlement(data);
+}
+
+export async function updateProfileUpi(userId: string, upiId: string): Promise<Profile> {
+  const trimmed = (upiId || "").trim();
+  const upiRe = /^[A-Za-z0-9._-]{2,}@[A-Za-z]{2,}$/;
+  if (trimmed && !upiRe.test(trimmed)) {
+    throw new FoundryError("VALIDATION", "Enter a valid UPI ID (e.g. name@okhdfc).");
+  }
+  const { data, error } = await supabase
+    .from("profiles")
+    .update({ upi_id: trimmed || null })
+    .eq("id", requireUuid(userId, "profile id"))
+    .select("*")
+    .single();
+  if (error) throw toFoundryError(error, "Failed to update your UPI ID.");
+  return mapProfile(data);
 }

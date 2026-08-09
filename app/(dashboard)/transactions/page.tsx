@@ -11,8 +11,10 @@ import {
   useDeleteTransaction,
   useOrgMembers,
   useCurrentUser,
+  useSettlements,
 } from "@/features/shared/hooks/use-org-data";
-import { Search, Trash2, CheckCircle2, Clock, WifiOff, MoreVertical, Edit3 } from "lucide-react";
+import { SplitSettlements } from "@/features/finance/components/split-settlements";
+import { Search, Trash2, CheckCircle2, Clock, WifiOff, MoreVertical, Edit3, RefreshCw, DollarSign } from "lucide-react";
 
 export default function TransactionsPage() {
   const { currentOrg } = useOrg();
@@ -22,9 +24,10 @@ export default function TransactionsPage() {
   const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
 
-  const { data: transactions = [] } = useTransactions();
+  const { data: transactions = [], isLoading: transactionsLoading, isError: transactionsError, refetch: refetchTransactions } = useTransactions();
   const { data: members = [] } = useOrgMembers();
   const { data: current } = useCurrentUser();
+  const { data: settlements = [], isError: settlementsError } = useSettlements();
   const deleteTransaction = useDeleteTransaction();
 
   const currentProfile = current?.profile ?? null;
@@ -133,7 +136,29 @@ export default function TransactionsPage() {
 
       {/* Transactions List */}
       <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
-        {filtered.length === 0 ? (
+        {transactionsLoading ? (
+          <div className="space-y-3">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="h-16 rounded-xl bg-surface-muted animate-pulse" />
+            ))}
+          </div>
+        ) : transactionsError ? (
+          <div className="py-10 text-center space-y-3">
+            <div className="text-xs text-muted-foreground">Couldn&apos;t load transactions.</div>
+            <button
+              onClick={() => refetchTransactions()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-surface-muted border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-surface transition-all"
+            >
+              <RefreshCw className="h-3.5 w-3.5" /> Retry
+            </button>
+          </div>
+        ) : transactions.length === 0 ? (
+          <div className="py-10 text-center space-y-2">
+            <DollarSign className="mx-auto h-8 w-8 text-rose-600 dark:text-rose-400" />
+            <div className="text-xs font-bold text-foreground">No transactions yet</div>
+            <div className="text-xs text-muted-foreground">Log your first expense, funding, or income to start tracking treasury.</div>
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="py-8 text-center text-xs text-muted-foreground">
             No transactions match the selected filter.
           </div>
@@ -163,6 +188,16 @@ export default function TransactionsPage() {
                     <div className="text-[11px] text-muted-foreground font-medium pt-0.5">
                       Split ({tx.splits.length} members): {formatCurrency(tx.splits[0].amount, currency)} each
                     </div>
+                  )}
+
+                  {!settlementsError && currentProfile && (
+                    <SplitSettlements
+                      transaction={tx}
+                      currentUserId={currentProfile.id}
+                      members={members}
+                      settlements={settlements}
+                      currency={currency}
+                    />
                   )}
                 </div>
 

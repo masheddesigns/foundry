@@ -3,15 +3,15 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTheme, ThemeMode } from "@/components/theme-provider";
-import { OrganizationMember, OrgRole, Profile, OrganizationInvite, CalendarIntegration } from "@/types";
+import { OrganizationMember, OrgRole, Profile, OrganizationInvite } from "@/types";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
-  Settings, ShieldCheck, Mail, UserPlus, Download, Calendar, Link2, Unlink, ArrowLeft, Sun, Moon, Laptop,
+  Settings, ShieldCheck, Mail, UserPlus, Download, Calendar, Link2, ArrowLeft, Sun, Moon, Laptop,
   FileSpreadsheet, Plus, Check, Trash2, LogOut, User, Building, ShieldAlert,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useOrg } from "@/components/org-context";
 import { signOutUser } from "@/lib/supabase-client";
 import * as data from "@/lib/data";
@@ -41,6 +41,7 @@ export default function SettingsPage() {
   const providers: string[] = (sessionUser?.app_metadata?.providers as string[] | undefined) ?? [];
 
   const [editingName, setEditingName] = useState<string>("");
+  const [editingUpi, setEditingUpi] = useState<string>("");
   const [profileSaved, setProfileSaved] = useState(false);
 
   const [orgCurrency, setOrgCurrency] = useState<string>("INR");
@@ -49,6 +50,12 @@ export default function SettingsPage() {
   if (profile?.name && profile.name !== nameSeedKey) {
     setNameSeedKey(profile.name);
     setEditingName(profile.name);
+  }
+
+  const [upiSeedKey, setUpiSeedKey] = useState<string | undefined>(undefined);
+  if (profile && (profile.upi_id ?? "") !== (upiSeedKey ?? "")) {
+    setUpiSeedKey(profile.upi_id);
+    setEditingUpi(profile.upi_id ?? "");
   }
 
   const [currencySeedKey, setCurrencySeedKey] = useState<string | undefined>(undefined);
@@ -84,12 +91,6 @@ export default function SettingsPage() {
 
   const currentUserRole: OrgRole = currentRole || "member";
   const currentOrgId = currentOrg?.id;
-
-  const { data: integration } = useQuery<CalendarIntegration | null>({
-    queryKey: ["calendar-integration", profile?.id ?? "none"],
-    enabled: !!profile?.id,
-    queryFn: () => data.getCalendarIntegration(profile!.id),
-  });
 
   const handleGenerateInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -129,6 +130,10 @@ export default function SettingsPage() {
     if (!profile || !editingName.trim()) return;
     try {
       await data.updateProfileName(profile.id, editingName.trim());
+      const upi = editingUpi.trim();
+      if (upi) {
+        await data.updateProfileUpi(profile.id, upi);
+      }
       queryClient.invalidateQueries({ queryKey: ["current-user"] });
       setProfileSaved(true);
       setTimeout(() => setProfileSaved(false), 3000);
@@ -161,13 +166,6 @@ export default function SettingsPage() {
     } catch (err) {
       console.error("Failed to save mapping:", err);
     }
-  };
-
-  const handleToggleGoogleCalendar = async () => {
-    if (!profile) return;
-    const nextState = !(integration?.is_connected ?? false);
-    await data.setCalendarIntegration(profile.id, { is_connected: nextState });
-    queryClient.invalidateQueries({ queryKey: ["calendar-integration", profile.id] });
   };
 
   const handleRoleChange = async (member: OrganizationMember, role: OrgRole) => {
@@ -310,6 +308,20 @@ export default function SettingsPage() {
                   value={profile?.email || ""}
                   className="mt-1 w-full rounded-xl bg-surface-muted border border-border p-2.5 text-xs text-muted-foreground cursor-not-allowed opacity-75"
                 />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground">UPI ID (for receiving payments)</label>
+                <input
+                  type="text"
+                  value={editingUpi}
+                  onChange={(e) => setEditingUpi(e.target.value)}
+                  placeholder="yourname@okaxis"
+                  className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
+                />
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  Used to generate Pay links for split settlements on the Transactions page.
+                </p>
               </div>
 
               {profileSaved && (
@@ -714,25 +726,13 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              <button
-                onClick={handleToggleGoogleCalendar}
-                className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all ${
-                  integration?.is_connected
-                    ? "bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 hover:bg-rose-500/20"
-                    : "bg-primary text-primary-foreground shadow-md hover:bg-blue-600"
-                }`}
-              >
-                {integration?.is_connected ? (
-                  <>
-                    <Unlink className="h-3.5 w-3.5" /> Disconnect
-                  </>
-                ) : (
-                  <>
-                    <Link2 className="h-3.5 w-3.5" /> Connect Google Calendar
-                  </>
-                )}
-              </button>
+              <span className="rounded-full bg-muted text-muted-foreground border border-border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider">
+                Coming soon
+              </span>
             </div>
+            <p className="text-[11px] text-muted-foreground">
+              Calendar sync is not connected. This integration is planned but not yet available; events stay inside Foundry for now.
+            </p>
           </div>
         </div>
       )}

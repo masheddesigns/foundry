@@ -31,7 +31,7 @@ export function BottomNav({ onOpenQuickAdd }: BottomNavProps) {
                 <button
                   key={item.label}
                   onClick={onOpenQuickAdd}
-                  className="flex h-11 w-11 -translate-y-3 items-center justify-center rounded-2xl bg-gradient-to-tr from-rose-600 to-pink-500 text-white shadow-lg shadow-rose-500/40 transition-transform active:scale-95 hover:scale-105"
+                  className="flex h-11 w-11 -translate-y-3 items-center justify-center rounded-2xl bg-gradient-to-tr from-rose-600 to-pink-500 text-white shadow-lg shadow-rose-500/40 transition-transform active:scale-95 hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   aria-label="Add Expense"
                 >
                   <Plus className="h-6 w-6 stroke-[2.5]" />
@@ -46,7 +46,7 @@ export function BottomNav({ onOpenQuickAdd }: BottomNavProps) {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex flex-col items-center gap-0.5 py-1 px-3 text-[10px] font-medium transition-colors",
+                  "flex flex-col items-center gap-0.5 py-1 px-3 text-[10px] font-medium transition-colors rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
                   isActive
                     ? "text-primary font-semibold"
                     : "text-muted-foreground hover:text-foreground"

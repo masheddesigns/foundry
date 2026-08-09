@@ -1,20 +1,23 @@
 "use client";
 
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatDate } from "@/lib/utils";
 import { useOrg } from "@/components/org-context";
 import { useDashboardData } from "@/features/shared/hooks/use-org-data";
-import { DollarSign, TrendingDown, ArrowUpRight, Handshake, ChevronRight, Activity } from "lucide-react";
+import { DollarSign, TrendingDown, ArrowUpRight, Handshake, ChevronRight, Activity, CalendarDays, ListChecks, RefreshCw } from "lucide-react";
 import Link from "next/link";
 
 export default function DashboardPage() {
   const { currentOrg } = useOrg();
   const currency = currentOrg?.currency || "INR";
-  const { data, isLoading } = useDashboardData();
+  const { data, isLoading, isError, refetch } = useDashboardData();
 
   const metrics = data?.metrics;
   const debts = data?.debts ?? [];
   const productCosts = data?.productCosts ?? [];
   const recentTx = data?.recentTransactions ?? [];
+  const openTasks = data?.openTasks ?? [];
+  const upcomingEvents = data?.upcomingEvents ?? [];
+  const pendingSplitTotal = data?.pendingSplitTotal ?? 0;
 
   if (isLoading || !metrics) {
     return (
@@ -24,6 +27,22 @@ export default function DashboardPage() {
           {[0, 1, 2, 3].map((i) => (
             <div key={i} className="glass-card rounded-2xl p-4 border border-border h-28 animate-pulse" />
           ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="space-y-6 animate-fade-in pb-16">
+        <div className="glass-card rounded-2xl p-10 border border-border text-center space-y-3">
+          <div className="text-xs text-muted-foreground">Couldn&apos;t load your treasury data.</div>
+          <button
+            onClick={() => refetch()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-surface-muted border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-surface transition-all"
+          >
+            <RefreshCw className="h-3.5 w-3.5" /> Retry
+          </button>
         </div>
       </div>
     );
@@ -94,6 +113,104 @@ export default function DashboardPage() {
           </div>
           <div className="mt-1 text-[10px] text-muted-foreground font-medium">
             Unsettled co-founder debts
+          </div>
+        </div>
+      </div>
+
+      {/* Planning strip: upcoming events + open tasks + outstanding */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+              <CalendarDays className="h-4 w-4 text-primary" /> Upcoming Events
+            </h3>
+            <Link href="/calendar" className="text-xs font-bold text-primary hover:underline flex items-center gap-1">
+              Calendar <ChevronRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          {upcomingEvents.length === 0 ? (
+            <div className="py-4 text-center text-xs text-muted-foreground font-medium">
+              No upcoming events scheduled.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {upcomingEvents.map((ev) => (
+                <div key={ev.id} className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-foreground truncate pr-2">{ev.title}</span>
+                  <span className="text-muted-foreground shrink-0">{formatDate(ev.start_at)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+              <ListChecks className="h-4 w-4 text-primary" /> Open Tasks
+            </h3>
+            <Link href="/projects" className="text-xs font-bold text-primary hover:underline flex items-center gap-1">
+              Projects <ChevronRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          {openTasks.length === 0 ? (
+            <div className="py-4 text-center text-xs text-muted-foreground font-medium">
+              All caught up — no open tasks.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {openTasks.map((t) => (
+                <div key={t.id} className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-foreground truncate pr-2">{t.title}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase shrink-0 ${
+                    t.priority === "urgent" ? "bg-rose-500/20 text-rose-600 dark:text-rose-300" : "bg-blue-500/20 text-primary"
+                  }`}>
+                    {t.priority}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+              <Handshake className="h-4 w-4 text-amber-600 dark:text-amber-400" /> Outstanding
+            </h3>
+            <Link href="/transactions" className="text-xs font-bold text-primary hover:underline flex items-center gap-1">
+              Transactions <ChevronRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-muted-foreground font-medium">Unpaid split balance</span>
+              <span className="font-extrabold text-amber-600 dark:text-amber-400 font-numeric">
+                {formatCurrency(pendingSplitTotal, currency)}
+              </span>
+            </div>
+            {debts.length === 0 ? (
+              <div className="py-1 text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
+                ✓ Everything settled
+              </div>
+            ) : (
+              <div className="space-y-1">
+                {debts.slice(0, 3).map((d, i) => (
+                  <div key={i} className="flex items-center justify-between text-[11px]">
+                    <span className="text-muted-foreground truncate pr-2">
+                      {d.from_name} → {d.to_name}
+                    </span>
+                    <span className="font-bold text-foreground shrink-0">{formatCurrency(d.amount, currency)}</span>
+                  </div>
+                ))}
+                {debts.length > 3 && (
+                  <div className="text-[10px] text-muted-foreground">+{debts.length - 3} more pairs</div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

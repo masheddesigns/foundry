@@ -17,13 +17,13 @@ import {
   useAllNotes,
   useTasks,
 } from "@/features/shared/hooks/use-org-data";
-import { Layers, Plus, ChevronRight, Archive, RotateCcw, Trash2, MoreVertical, Edit3 } from "lucide-react";
+import { Layers, Plus, ChevronRight, Archive, RotateCcw, Trash2, MoreVertical, Edit3, RefreshCw } from "lucide-react";
 import Link from "next/link";
 
 export default function ProjectsPage() {
   const { currentOrg } = useOrg();
   const [showArchived, setShowArchived] = useState(false);
-  const { data: projects = [] } = useProjects(showArchived);
+  const { data: projects = [], isLoading: projectsLoading, isError: projectsError, refetch: refetchProjects } = useProjects(showArchived);
   const { data: transactions = [] } = useTransactions();
   const { data: allNotes = [] } = useAllNotes();
   const { data: allTasks = [] } = useTasks();
@@ -123,6 +123,31 @@ export default function ProjectsPage() {
       </div>
 
       {/* Projects Grid */}
+      {projectsLoading ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="glass-card rounded-2xl p-5 border border-border h-32 animate-pulse" />
+          ))}
+        </div>
+      ) : projectsError ? (
+        <div className="glass-card rounded-2xl p-10 border border-border text-center space-y-3">
+          <div className="text-xs text-muted-foreground">Couldn&apos;t load projects.</div>
+          <button
+            onClick={() => refetchProjects()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-surface-muted border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-surface transition-all"
+          >
+            <RefreshCw className="h-3.5 w-3.5" /> Retry
+          </button>
+        </div>
+      ) : projects.length === 0 ? (
+        <div className="glass-card rounded-2xl p-10 border border-border text-center space-y-2">
+          <Layers className="mx-auto h-8 w-8 text-primary" />
+          <div className="text-xs font-bold text-foreground">No ventures yet</div>
+          <div className="text-xs text-muted-foreground">
+            Create your first project to track product-level burn, tasks, and notes.
+          </div>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {projects.map((p) => {
           const totalSpent = calculateProjectCost(p.id);
@@ -215,6 +240,7 @@ export default function ProjectsPage() {
           );
         })}
       </div>
+      )}
 
       {/* Create Project Modal */}
       {isCreateOpen && (

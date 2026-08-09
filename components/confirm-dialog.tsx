@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { AlertTriangle, X, Loader2 } from "lucide-react";
+import { useFocusTrap } from "@/hooks/use-focus-trap";
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -30,6 +31,7 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const [matchInput, setMatchInput] = useState("");
   const [wasOpen, setWasOpen] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   // Reset the confirmation text each time the dialog (re)opens, without a
   // setState-in-effect: state is adjusted during render instead.
@@ -41,6 +43,17 @@ export function ConfirmDialog({
     setWasOpen(false);
   }
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
+
+  useFocusTrap(isOpen, panelRef);
+
   if (!isOpen) return null;
 
   const isMatchValid = !requireMatchText || matchInput.trim().toUpperCase() === requireMatchText.trim().toUpperCase();
@@ -49,7 +62,7 @@ export function ConfirmDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-fade-in" suppressHydrationWarning>
-      <div className="glass-card w-full max-w-md rounded-3xl border border-border p-6 shadow-2xl space-y-4">
+      <div ref={panelRef} className="glass-card w-full max-w-md rounded-3xl border border-border p-6 shadow-2xl space-y-4" role="dialog" aria-modal="true" aria-label={title}>
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-3">
             <div className={`flex h-10 w-10 items-center justify-center rounded-2xl shrink-0 ${

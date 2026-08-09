@@ -1,14 +1,26 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Project, Task } from "@/types";
 import { X, Calendar } from "lucide-react";
 import { useProjects, useTasks, useCreateCalendarEvent, useCurrentUser } from "@/features/shared/hooks/use-org-data";
+import { useFocusTrap } from "@/hooks/use-focus-trap";
 
 interface EventDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   onSaved: () => void;
+}
+
+function toLocalDateInput(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function toLocalTimeInput(d: Date): string {
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
 export function EventDrawer({ isOpen, onClose, onSaved }: EventDrawerProps) {
@@ -21,11 +33,27 @@ export function EventDrawer({ isOpen, onClose, onSaved }: EventDrawerProps) {
   const [description, setDescription] = useState("");
   const [projectId, setProjectId] = useState<string>(projects[0]?.id || "");
   const [taskId, setTaskId] = useState<string>("");
-  const [date, setDate] = useState<string>(new Date().toISOString().slice(0, 10));
-  const [startTime, setStartTime] = useState<string>("10:00");
-  const [endTime, setEndTime] = useState<string>("11:00");
+  const [date, setDate] = useState<string>(() => toLocalDateInput(new Date()));
+  const [startTime, setStartTime] = useState<string>(() => toLocalTimeInput(new Date()));
+  const [endTime, setEndTime] = useState<string>(() => {
+    const d = new Date();
+    d.setMinutes(d.getMinutes() + 60);
+    return toLocalTimeInput(d);
+  });
   const [location, setLocation] = useState<string>("");
   const [isSaving, setIsSaving] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
+
+  useFocusTrap(isOpen, panelRef);
 
   if (!isOpen) return null;
 
@@ -37,6 +65,7 @@ export function EventDrawer({ isOpen, onClose, onSaved }: EventDrawerProps) {
 
     const startISO = new Date(`${date}T${startTime}:00`).toISOString();
     const endISO = new Date(`${date}T${endTime}:00`).toISOString();
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
     try {
       await createCalendarEvent.mutateAsync({
@@ -46,7 +75,7 @@ export function EventDrawer({ isOpen, onClose, onSaved }: EventDrawerProps) {
         description: description || null,
         start_at: startISO,
         end_at: endISO,
-        timezone: "UTC",
+        timezone: tz,
         location: location || null,
       });
 
@@ -64,7 +93,7 @@ export function EventDrawer({ isOpen, onClose, onSaved }: EventDrawerProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center p-0 sm:p-4 animate-fade-in" suppressHydrationWarning>
-      <div className="glass-card w-full max-w-md rounded-t-3xl sm:rounded-3xl border border-border p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div ref={panelRef} className="glass-card w-full max-w-md rounded-t-3xl sm:rounded-3xl border border-border p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto" role="dialog" aria-modal="true" aria-label="Create calendar event">
         <div className="flex items-center justify-between border-b border-border pb-3">
           <h3 className="text-base font-bold text-foreground flex items-center gap-2">
             <Calendar className="h-4 w-4 text-primary" /> Create Calendar Event
@@ -182,7 +211,7 @@ export function EventDrawer({ isOpen, onClose, onSaved }: EventDrawerProps) {
             disabled={isSaving}
             className="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary py-3 text-xs font-bold text-primary-foreground shadow-lg hover:bg-blue-600 transition-all"
           >
-            Create Event & Sync (Foundry → Google)
+            {isSaving ? "Creating..." : "Create Event"}
           </button>
         </form>
       </div>

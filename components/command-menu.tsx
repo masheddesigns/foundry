@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Search, Home, Layers, Calendar, BarChart3, Settings, Plus, X } from "lucide-react";
+import { useFocusTrap } from "@/hooks/use-focus-trap";
 
 interface CommandMenuProps {
   isOpen: boolean;
@@ -13,14 +14,20 @@ interface CommandMenuProps {
 export function CommandMenu({ isOpen, onClose, onOpenQuickAdd }: CommandMenuProps) {
   const router = useRouter();
   const [query, setQuery] = useState("");
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [wasOpen, setWasOpen] = useState(false);
+
+  // Reset the search query each time the menu (re)opens (render-time seed).
+  if (isOpen && !wasOpen) {
+    setWasOpen(true);
+    setQuery("");
+  }
+  if (!isOpen && wasOpen) {
+    setWasOpen(false);
+  }
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        if (isOpen) onClose();
-        else onClose(); // parent handles toggle
-      }
       if (e.key === "Escape" && isOpen) {
         onClose();
       }
@@ -29,6 +36,8 @@ export function CommandMenu({ isOpen, onClose, onOpenQuickAdd }: CommandMenuProp
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, onClose]);
+
+  useFocusTrap(isOpen, panelRef);
 
   if (!isOpen) return null;
 
@@ -101,7 +110,7 @@ export function CommandMenu({ isOpen, onClose, onOpenQuickAdd }: CommandMenuProp
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 bg-black/70 backdrop-blur-sm p-4 animate-fade-in" suppressHydrationWarning>
-      <div className="glass-card w-full max-w-lg rounded-2xl border border-border shadow-2xl overflow-hidden">
+      <div ref={panelRef} className="glass-card w-full max-w-lg rounded-2xl border border-border shadow-2xl overflow-hidden" role="dialog" aria-modal="true" aria-label="Command menu">
         {/* Search Input */}
         <div className="flex items-center px-4 py-3 border-b border-border">
           <Search className="h-4 w-4 text-muted-foreground shrink-0 mr-3" />
