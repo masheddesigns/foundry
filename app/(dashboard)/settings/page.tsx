@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Settings, ShieldCheck, Mail, UserPlus, Download, CheckCircle2, Calendar, Link2, Unlink, ArrowLeft, Sun, Moon, Laptop, FileSpreadsheet, Plus, Check, Trash2, LogOut, User, Building, ShieldAlert } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { fetchAndMergeOrgMembers, pushOrgCreationToSupabase, deleteOrgFromSupabase, updateMemberRoleInSupabase, deleteMemberFromSupabase, createInviteInSupabase, revokeInviteInSupabase } from "@/lib/supabase-sync";
+import { fetchAndMergeOrgMembers, pushOrgCreationToSupabase, deleteOrgFromSupabase, updateMemberRoleInSupabase, deleteMemberFromSupabase, createInviteInSupabase, revokeInviteInSupabase, ensureUuid } from "@/lib/supabase-sync";
 import { signOutUser } from "@/lib/supabase-client";
 
 export default function SettingsPage() {
@@ -70,7 +70,9 @@ export default function SettingsPage() {
   });
 
   // Calculate current user role in active organization for RBAC UI gating
-  const currentUserRole: OrgRole = (members.find((m) => m.user_id === profile.id || (m.user_email && profile.email && m.user_email.toLowerCase() === profile.email.toLowerCase()))?.role as OrgRole) || "member";
+  const isOrgCreator = currentOrg?.created_by === profile.id || (profile.id && currentOrg?.created_by && ensureUuid(currentOrg.created_by) === profile.id);
+  const foundMemberRole = members.find((m) => m.user_id === profile.id || (m.user_email && profile.email && m.user_email.toLowerCase() === profile.email.toLowerCase()))?.role as OrgRole;
+  const currentUserRole: OrgRole = isOrgCreator ? "owner" : (foundMemberRole || "member");
 
   const loadPendingInvites = (orgId: string) => {
     const stored = localStorage.getItem("foundry_org_invites");

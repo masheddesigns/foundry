@@ -178,20 +178,26 @@ export class MockStore {
 
     // 2. Ensure member record exists
     const storedMembers = localStorage.getItem(STORAGE_KEYS.ORG_MEMBERS);
-    const members: OrganizationMember[] = storedMembers ? JSON.parse(storedMembers) : [];
-    if (!members.some((m) => m.organization_id === orgId && m.user_id === userId)) {
+    let members: OrganizationMember[] = storedMembers ? JSON.parse(storedMembers) : [];
+    const existingIndex = members.findIndex((m) => m.organization_id === orgId && m.user_id === userId);
+
+    if (existingIndex >= 0) {
+      if (role && role !== members[existingIndex].role) {
+        members[existingIndex].role = role as OrgRole;
+      }
+    } else {
       members.push({
         id: `om_${Date.now()}`,
         organization_id: orgId,
         user_id: userId,
         user_name: userName,
         user_email: userEmail,
-        role: role === "owner" ? "member" : role,
+        role: (role as OrgRole) || "member",
         status: "active",
         joined_at: new Date().toISOString(),
       } as OrganizationMember);
-      localStorage.setItem(STORAGE_KEYS.ORG_MEMBERS, JSON.stringify(members));
     }
+    localStorage.setItem(STORAGE_KEYS.ORG_MEMBERS, JSON.stringify(members));
 
     // 3. Set this as the active org
     this.setSelectedOrgId(orgId);

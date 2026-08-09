@@ -6,6 +6,7 @@
  */
 
 import { supabase } from "./supabase-client";
+import { MockStore } from "./mock-store";
 import { Organization, OrganizationMember, Project, Transaction } from "@/types";
 
 export function ensureUuid(str: string): string {
@@ -99,7 +100,7 @@ export async function pushMemberJoinToSupabase(
         user_name: userName,
         user_email: userEmail,
         user_avatar: userAvatar,
-        role: role === "owner" ? "member" : role,
+        role: role || "member",
         status: "active",
         joined_at: new Date().toISOString(),
       },
@@ -112,7 +113,7 @@ export async function pushMemberJoinToSupabase(
         user_name: userName,
         user_email: userEmail,
         user_avatar: userAvatar,
-        role: role === "owner" ? "member" : role,
+        role: role || "member",
         status: "active",
         joined_at: new Date().toISOString(),
       });
@@ -374,6 +375,9 @@ export async function fetchAndMergeOrgMembers(orgId: string): Promise<Organizati
       return mergeMembersIntoLocalStorage(orgId, rawRows);
     }
 
+    const targetOrg = MockStore.getOrganizations().find((o: Organization) => o.id === orgId || o.id === validOrgId);
+    const creatorId = targetOrg?.created_by;
+
     const formatted = memberRows.map((r: any) => ({
       id: r.id || `${orgId}_${r.user_id}`,
       organization_id: orgId,
@@ -381,7 +385,7 @@ export async function fetchAndMergeOrgMembers(orgId: string): Promise<Organizati
       user_name: r.user_name || r.profiles?.name || "Team Member",
       user_email: r.user_email || r.profiles?.email || "",
       user_avatar: r.user_avatar || r.profiles?.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${r.user_id}`,
-      role: r.role || "member",
+      role: (creatorId && (r.user_id === creatorId || r.user_id === ensureUuid(creatorId))) ? "owner" : (r.role || "member"),
       status: r.status || "active",
       joined_at: r.joined_at || new Date().toISOString(),
     }));
@@ -398,9 +402,12 @@ function mergeMembersIntoLocalStorage(orgId: string, remoteMembers: any[]): Orga
   const localMembers: OrganizationMember[] = stored ? JSON.parse(stored) : [];
   const validOrgId = ensureUuid(orgId);
 
+  const targetOrg = MockStore.getOrganizations().find((o: Organization) => o.id === orgId || o.id === validOrgId);
+
   const merged = [...localMembers];
   for (const remote of remoteMembers) {
     const remoteEmail = (remote.user_email || remote.profiles?.email || "").toLowerCase();
+    const isCreator = targetOrg?.created_by === remote.user_id || (targetOrg?.created_by && ensureUuid(targetOrg.created_by) === remote.user_id);
     const existingIndex = merged.findIndex(
       (m) =>
         (m.organization_id === orgId || m.organization_id === validOrgId) &&
@@ -415,7 +422,7 @@ function mergeMembersIntoLocalStorage(orgId: string, remoteMembers: any[]): Orga
       user_name: remote.user_name || remote.profiles?.name || "Team Member",
       user_email: remote.user_email || remote.profiles?.email || "",
       user_avatar: remote.user_avatar || remote.profiles?.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${remote.user_id}`,
-      role: remote.role || "member",
+      role: isCreator ? "owner" : (remote.role || "member"),
       status: remote.status || "active",
       joined_at: remote.joined_at || new Date().toISOString(),
     };
@@ -627,7 +634,7 @@ export async function fetchUserOrgsFromSupabase(userId: string): Promise<{ org: 
       const isCreator = org.created_by === userId;
       return {
         org: org as Organization,
-        role: memberMatch?.role || (isCreator ? "owner" : "member"),
+        role: isCreator ? "owner" : (memberMatch?.role || "member"),
       };
     });
   } catch {
