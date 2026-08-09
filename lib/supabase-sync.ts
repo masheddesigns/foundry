@@ -75,14 +75,17 @@ export async function pushOrgCreationToSupabase(
   userEmail: string,
   userAvatar: string
 ): Promise<void> {
+  if (!org || !org.id) return;
   try {
-    if (userId && userEmail) {
+    const effectiveUserId = userId || org.created_by || "usr_owner";
+
+    if (effectiveUserId && userEmail) {
       await supabase.from("profiles").upsert(
         {
-          id: userId,
+          id: effectiveUserId,
           name: userName || "Owner",
           email: userEmail,
-          avatar: userAvatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${userId}`,
+          avatar: userAvatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${effectiveUserId}`,
           updated_at: new Date().toISOString(),
         },
         { onConflict: "id" }
@@ -96,26 +99,28 @@ export async function pushOrgCreationToSupabase(
         slug: org.slug || org.name.toLowerCase().replace(/[^a-z0-9]/g, "-"),
         description: org.description || "",
         currency: org.currency || "INR",
-        created_by: userId,
+        created_by: effectiveUserId,
         updated_at: new Date().toISOString(),
       },
       { onConflict: "id" }
     );
 
-    await supabase.from("organization_members").upsert(
-      {
-        id: `${org.id}_${userId}`,
-        organization_id: org.id,
-        user_id: userId,
-        user_name: userName,
-        user_email: userEmail,
-        user_avatar: userAvatar,
-        role: "owner",
-        status: "active",
-        joined_at: new Date().toISOString(),
-      },
-      { onConflict: "organization_id,user_id" }
-    );
+    if (effectiveUserId) {
+      await supabase.from("organization_members").upsert(
+        {
+          id: `${org.id}_${effectiveUserId}`,
+          organization_id: org.id,
+          user_id: effectiveUserId,
+          user_name: userName || "Owner",
+          user_email: userEmail || "",
+          user_avatar: userAvatar,
+          role: "owner",
+          status: "active",
+          joined_at: new Date().toISOString(),
+        },
+        { onConflict: "organization_id,user_id" }
+      );
+    }
   } catch {
     // Silently continue
   }

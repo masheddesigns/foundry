@@ -15,15 +15,36 @@ export default function OnboardingPage() {
   const [tokenInput, setTokenInput] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleCreateOrg = (e: React.FormEvent) => {
+  const handleCreateOrg = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!orgName.trim()) return;
     setIsSubmitting(true);
 
-    const newOrg = MockStore.addOrganization(orgName.trim(), description.trim());
-    if (newOrg) {
-      MockStore.setSelectedOrgId(newOrg.id);
-      router.push("/");
+    try {
+      const { getCurrentSession, resolveUserProfile } = await import("@/lib/supabase-client");
+      const { pushOrgCreationToSupabase } = await import("@/lib/supabase-sync");
+
+      const session = await getCurrentSession();
+      const user = session?.user;
+      const profile = user ? await resolveUserProfile(user) : MockStore.getCurrentProfile();
+
+      const creatorId = profile?.id || user?.id || "";
+      const creatorName = profile?.name || "Founder Owner";
+      const creatorEmail = profile?.email || user?.email || "";
+      const creatorAvatar = profile?.avatar || "";
+
+      const newOrg = MockStore.addOrganization(orgName.trim(), description.trim(), creatorId, currency);
+      if (newOrg) {
+        MockStore.setSelectedOrgId(newOrg.id);
+        await pushOrgCreationToSupabase(newOrg, creatorId, creatorName, creatorEmail, creatorAvatar);
+        router.push("/");
+      }
+    } catch {
+      const newOrg = MockStore.addOrganization(orgName.trim(), description.trim(), "", currency);
+      if (newOrg) {
+        MockStore.setSelectedOrgId(newOrg.id);
+        router.push("/");
+      }
     }
   };
 

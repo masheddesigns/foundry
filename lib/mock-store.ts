@@ -20,7 +20,7 @@ import {
   ExportType,
 } from "@/types";
 import { FinancialEngine } from "./financial-engine";
-import { pushProjectToSupabase, pushTransactionToSupabase } from "./supabase-sync";
+import { pushOrgCreationToSupabase, pushProjectToSupabase, pushTransactionToSupabase } from "./supabase-sync";
 
 const INITIAL_PROFILES: Profile[] = [];
 const INITIAL_ORGS: Organization[] = [];
@@ -242,6 +242,7 @@ export class MockStore {
       localStorage.setItem(STORAGE_KEYS.ORGS, JSON.stringify(orgs));
       localStorage.setItem(STORAGE_KEYS.ORG_MEMBERS, JSON.stringify(members));
       this.setSelectedOrgId(newOrg.id);
+      pushOrgCreationToSupabase(newOrg, creatorId, creatorName, creatorEmail, profile?.avatar || "");
     }
     return newOrg;
   }
