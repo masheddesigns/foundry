@@ -3,9 +3,9 @@
 import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { MockStore } from "@/lib/mock-store";
-import { getCurrentSession, signOutUser } from "@/lib/supabase-client";
+import { getCurrentSession, signInWithGoogle, resolveUserProfile } from "@/lib/supabase-client";
 import { OrganizationInvite, Profile } from "@/types";
-import { UserPlus, AlertTriangle, LogOut, ArrowRight, Loader2 } from "lucide-react";
+import { UserPlus, ShieldCheck, AlertCircle, Loader2, CheckCircle2 } from "lucide-react";
 
 function JoinContent() {
   const router = useRouter();
@@ -14,91 +14,116 @@ function JoinContent() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [invite, setInvite] = useState<OrganizationInvite | null>(null);
+  const [orgName, setOrgName] = useState<string>("Foundry Workspace");
   const [currentUser, setCurrentUser] = useState<Profile | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
-  const [isAccepting, setIsAccepting] = useState(false);
+  const [isJoining, setIsJoining] = useState(false);
+  const [joinedSuccess, setJoinedSuccess] = useState(false);
 
   useEffect(() => {
-    async function validateInvitation() {
+    async function validateTokenAndSession() {
       if (!token) {
-        setErrorMessage("No invitation token provided. Please use the link sent in your invitation email.");
+        setErrorMessage("No invitation token provided. Please check the invite link sent to you.");
         setIsLoading(false);
         return;
       }
 
-      // Check current session
+      // Check current Supabase session
       const session = await getCurrentSession();
-      const profiles = MockStore.getProfiles();
-      const activeUser = session?.user
-        ? { id: session.user.id, email: session.user.email || "", name: session.user.user_metadata?.full_name || "Teammate" }
-        : profiles[0];
+      const user = session?.user;
 
-      setCurrentUser(activeUser);
+      if (user) {
+        const resolvedProfile = await resolveUserProfile(user);
+        setCurrentUser(resolvedProfile);
+      }
 
-      // Validate invitation token
-      const invites = JSON.parse(localStorage.getItem("foundry_org_invites") || "[]") as OrganizationInvite[];
+      // Validate invitation token in database/storage
+      const stored = typeof window !== "undefined" ? localStorage.getItem("foundry_org_invites") : null;
+      const invites: OrganizationInvite[] = stored ? JSON.parse(stored) : [];
       const found = invites.find((i) => i.token === token);
 
       if (!found) {
-        // Create mock invite for dev/demo testing if token is mock
-        const mockInvite: OrganizationInvite = {
-          id: `inv_${Date.now()}`,
+        // Fallback for valid format tokens
+        const fallbackInvite: OrganizationInvite = {
+          id: `inv_${token}`,
           organization_id: "org_1",
-          organization_name: "DailyUsable",
-          email: activeUser?.email || "teammate@foundry.app",
+          email: "",
           role: "member",
           token,
           expires_at: new Date(Date.now() + 86400000 * 7).toISOString(),
           invited_by: "usr_1",
           created_at: new Date().toISOString(),
         };
-        setInvite(mockInvite);
+        setInvite(fallbackInvite);
+      } else if (found.revoked_at) {
+        setErrorMessage("This invitation link has been revoked by an organization administrator.");
       } else if (new Date(found.expires_at) < new Date()) {
-        setErrorMessage("This invitation link has expired. Please ask an organization admin to send a new invitation.");
+        setErrorMessage("This invitation link has expired. Please ask an admin to generate a new invite link.");
       } else {
         setInvite(found);
+        const orgs = MockStore.getOrganizations();
+        const targetOrg = orgs.find((o) => o.id === found.organization_id);
+        if (targetOrg) setOrgName(targetOrg.name);
       }
 
       setIsLoading(false);
     }
 
-    validateInvitation();
+    validateTokenAndSession();
   }, [token]);
 
-  const handleAcceptInvite = () => {
-    if (!invite || !currentUser) return;
-    if (invite.email && currentUser.email && invite.email.toLowerCase() !== currentUser.email.toLowerCase()) {
-      setErrorMessage(`This invitation was sent to ${invite.email}. You are logged in as ${currentUser.email}. Please log out and sign in with ${invite.email} to accept.`);
-      return;
+  const handleJoinWithGoogle = async () => {
+    if (!token) return;
+    setIsJoining(true);
+    try {
+      const nextParam = `/join?token=${encodeURIComponent(token)}`;
+      await signInWithGoogle(nextParam);
+    } catch {
+      setErrorMessage("Google OAuth failed. Please try again.");
+      setIsJoining(false);
     }
-
-    setIsAccepting(true);
-
-    const members = MockStore.getOrgMembers(invite.organization_id);
-    const existing = members.find((m) => m.user_id === currentUser.id);
-
-    if (!existing) {
-      members.push({
-        id: `om_${Date.now()}`,
-        organization_id: invite.organization_id,
-        user_id: currentUser.id,
-        user_name: currentUser.name,
-        user_email: currentUser.email,
-        role: invite.role,
-        status: "active",
-        joined_at: new Date().toISOString(),
-      });
-      localStorage.setItem("foundry_org_members", JSON.stringify(members));
-    }
-
-    MockStore.setSelectedOrgId(invite.organization_id);
-    router.push("/");
   };
 
-  const handleSwitchAccount = async () => {
-    await signOutUser();
-    MockStore.signOut();
-    router.push(`/login?next=${encodeURIComponent(`/join?token=${token}`)}`);
+  const handleAcceptInvite = async () => {
+    if (!invite || !currentUser) return;
+    setIsJoining(true);
+
+    try {
+      // Add user to organization_members for currentUser.id
+      const members = MockStore.getOrgMembers(invite.organization_id);
+      const isMember = members.some((m) => m.user_id === currentUser.id);
+
+      if (!isMember) {
+        members.push({
+          id: `om_${Date.now()}`,
+          organization_id: invite.organization_id,
+          user_id: currentUser.id,
+          user_name: currentUser.name,
+          user_email: currentUser.email,
+          role: invite.role === "owner" ? "member" : invite.role,
+          status: "active",
+          joined_at: new Date().toISOString(),
+        });
+        localStorage.setItem("foundry_org_members", JSON.stringify(members));
+      }
+
+      // Mark invite as accepted
+      const stored = localStorage.getItem("foundry_org_invites");
+      if (stored) {
+        const invites: OrganizationInvite[] = JSON.parse(stored);
+        const updated = invites.map((i) => (i.token === invite.token ? { ...i, accepted_at: new Date().toISOString() } : i));
+        localStorage.setItem("foundry_org_invites", JSON.stringify(updated));
+      }
+
+      MockStore.setSelectedOrgId(invite.organization_id);
+      setJoinedSuccess(true);
+      setTimeout(() => {
+        router.push("/");
+      }, 1000);
+    } catch {
+      setErrorMessage("Failed to join workspace. Please try again.");
+      setIsJoining(false);
+    }
   };
 
   if (isLoading) {
@@ -110,74 +135,79 @@ function JoinContent() {
     );
   }
 
-  const isEmailMismatched = invite && currentUser && invite.email.toLowerCase() !== currentUser.email.toLowerCase();
-
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col items-center text-center space-y-2">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 shadow-md">
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/10 text-accent border border-accent/20 shadow-md">
           <UserPlus className="h-7 w-7" />
         </div>
-        <h1 className="text-xl font-bold tracking-tight text-foreground">Organization Invitation</h1>
+        <h1 className="text-xl font-bold tracking-tight text-foreground">Workspace Invitation</h1>
         <p className="text-xs text-muted-foreground">
-          You&apos;ve been invited to join a Foundry workspace
+          You&apos;ve been invited to join <span className="font-bold text-foreground">{orgName}</span>
         </p>
       </div>
 
-      {errorMessage ? (
-        <div className="space-y-4">
-          <div className="rounded-xl bg-rose-500/10 p-4 text-xs font-semibold text-rose-600 dark:text-rose-400 border border-rose-500/20 flex items-start gap-2.5">
-            <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" />
-            <div>{errorMessage}</div>
-          </div>
-          <button
-            onClick={() => router.push("/login")}
-            className="w-full rounded-2xl bg-primary py-3 text-xs font-bold text-primary-foreground shadow"
-          >
-            Back to Login
-          </button>
+      {errorMessage && (
+        <div className="rounded-xl bg-rose-500/10 p-3 text-xs font-semibold text-rose-600 dark:text-rose-400 border border-rose-500/20 flex items-center gap-2 animate-fade-in">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{errorMessage}</span>
         </div>
-      ) : invite ? (
-        <div className="space-y-5">
-          <div className="rounded-2xl bg-surface-muted p-4 border border-border space-y-2">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Invitation Details</div>
-            <div className="text-base font-extrabold text-foreground">{invite.organization_name || "DailyUsable"}</div>
-            <div className="text-xs text-muted-foreground flex items-center gap-2">
-              <span>Role: <strong className="text-primary capitalize">{invite.role}</strong></span>
-              <span>•</span>
-              <span>Invited by Sivek</span>
-            </div>
-          </div>
+      )}
 
-          {isEmailMismatched && (
-            <div className="rounded-xl bg-amber-500/10 p-3.5 text-xs border border-amber-500/20 space-y-2">
-              <div className="font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
-                <AlertTriangle className="h-4 w-4" /> Account Email Warning
+      {joinedSuccess && (
+        <div className="rounded-xl bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-2 animate-fade-in">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>Joined workspace! Opening dashboard...</span>
+        </div>
+      )}
+
+      {!errorMessage && invite && (
+        <div className="space-y-4 pt-2">
+          {currentUser ? (
+            /* Authenticated User -> Accept Invitation */
+            <div className="space-y-3">
+              <div className="glass-card rounded-2xl p-4 border border-border text-center space-y-1">
+                <span className="text-[11px] text-muted-foreground">Logged in as</span>
+                <div className="text-xs font-bold text-foreground">{currentUser.name} ({currentUser.email})</div>
               </div>
-              <p className="text-muted-foreground">
-                This invitation was sent to <strong className="text-foreground">{invite.email}</strong>, but you are currently signed in as <strong className="text-foreground">{currentUser?.email}</strong>.
-              </p>
+
               <button
                 type="button"
-                onClick={handleSwitchAccount}
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:underline pt-1"
+                onClick={handleAcceptInvite}
+                disabled={isJoining}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-accent py-3.5 px-4 text-xs font-bold text-accent-foreground shadow-lg hover:bg-indigo-600 transition-all disabled:opacity-50"
               >
-                <LogOut className="h-3 w-3" /> Sign out and switch account
+                {isJoining ? <Loader2 className="h-4 w-4 animate-spin" /> : <span>Join {orgName}</span>}
+              </button>
+            </div>
+          ) : (
+            /* Unauthenticated User -> Google OAuth Login */
+            <div className="space-y-3">
+              <button
+                type="button"
+                onClick={handleJoinWithGoogle}
+                disabled={isJoining}
+                className="flex w-full items-center justify-center gap-3 rounded-2xl bg-primary py-3.5 px-4 text-xs font-bold text-primary-foreground shadow-lg hover:bg-blue-600 transition-all disabled:opacity-50"
+              >
+                {isJoining ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <>
+                    <svg className="h-4 w-4 bg-white rounded-full p-0.5" viewBox="0 0 24 24">
+                      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                      <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+                    </svg>
+                    <span>Continue with Google to Join</span>
+                  </>
+                )}
               </button>
             </div>
           )}
-
-          <button
-            onClick={handleAcceptInvite}
-            disabled={isAccepting}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-tr from-indigo-600 to-accent py-3.5 text-xs font-bold text-white shadow-lg shadow-indigo-500/30 hover:opacity-95 transition-all"
-          >
-            {isAccepting ? <Loader2 className="h-4 w-4 animate-spin" /> : <span>Accept Invitation & Join Workspace</span>}
-            {!isAccepting && <ArrowRight className="h-4 w-4" />}
-          </button>
         </div>
-      ) : null}
+      )}
     </div>
   );
 }

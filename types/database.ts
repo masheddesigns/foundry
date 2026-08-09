@@ -51,6 +51,7 @@ export interface OrganizationInvite {
   expires_at: string;
   invited_by: string;
   accepted_at?: string;
+  revoked_at?: string;
   created_at?: string;
 }
 

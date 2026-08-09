@@ -74,22 +74,7 @@ export async function resolveUserProfile(user: any) {
   }
 }
 
-export async function signInWithEmailOtp(email: string) {
-  return await supabase.auth.signInWithOtp({
-    email,
-    options: {
-      shouldCreateUser: true,
-    },
-  });
-}
 
-export async function verifyEmailOtp(email: string, token: string) {
-  return await supabase.auth.verifyOtp({
-    email,
-    token,
-    type: "email",
-  });
-}
 
 export async function signInWithGoogle(redirectTo?: string) {
   const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";

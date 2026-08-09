@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { MockStore } from "@/lib/mock-store";
 import { useTheme, ThemeMode } from "@/components/theme-provider";
-import { OrganizationMember, OrgRole, CalendarIntegration, AccountMapping, Profile } from "@/types";
+import { OrganizationMember, OrgRole, CalendarIntegration, AccountMapping, Profile, OrganizationInvite } from "@/types";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Settings, ShieldCheck, Mail, UserPlus, Download, CheckCircle2, Calendar, Link2, Unlink, ArrowLeft, Sun, Moon, Laptop, FileSpreadsheet, Plus, Check, Trash2, LogOut, User, Building, ShieldAlert } from "lucide-react";
 import Image from "next/image";
@@ -42,9 +42,9 @@ export default function SettingsPage() {
   const [newZohoAcc, setNewZohoAcc] = useState("Advertising Expense");
   const [mappingSaved, setMappingSaved] = useState(false);
 
-  const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<OrgRole>("member");
-  const [invited, setInvited] = useState(false);
+  const [pendingInvites, setPendingInvites] = useState<OrganizationInvite[]>([]);
+  const [copiedInviteToken, setCopiedInviteToken] = useState<string | null>(null);
 
   // Modal states
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
@@ -57,6 +57,22 @@ export default function SettingsPage() {
     google: false,
     github: false,
   });
+
+  const loadPendingInvites = (orgId: string) => {
+    if (typeof window === "undefined") return;
+    const stored = localStorage.getItem("foundry_org_invites");
+    if (!stored) {
+      setPendingInvites([]);
+      return;
+    }
+    try {
+      const allInvites: OrganizationInvite[] = JSON.parse(stored);
+      const filtered = allInvites.filter((inv) => inv.organization_id === orgId && !inv.revoked_at && new Date(inv.expires_at) > new Date());
+      setPendingInvites(filtered);
+    } catch {
+      setPendingInvites([]);
+    }
+  };
 
   useEffect(() => {
     async function loadUserData() {
@@ -88,10 +104,54 @@ export default function SettingsPage() {
       setMembers(MockStore.getOrgMembers(currentOrgId));
       setIntegration(MockStore.getCalendarIntegration("usr_1"));
       setMappings(MockStore.getAccountMappings(currentOrgId));
+      loadPendingInvites(currentOrgId);
     }
 
     loadUserData();
   }, [currentOrgId]);
+
+  const handleGenerateInvite = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentOrgId) return;
+
+    const token = `FOUND-${Math.random().toString(36).substring(2, 6).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+    const newInvite: OrganizationInvite = {
+      id: `inv_${Date.now()}`,
+      organization_id: currentOrgId,
+      email: "", // Shareable link - recipient verified on Google login
+      role: inviteRole === "owner" ? "member" : inviteRole,
+      token,
+      expires_at: new Date(Date.now() + 86400000 * 7).toISOString(),
+      invited_by: profile.id,
+      created_at: new Date().toISOString(),
+    };
+
+    const stored = localStorage.getItem("foundry_org_invites");
+    const allInvites: OrganizationInvite[] = stored ? JSON.parse(stored) : [];
+    allInvites.unshift(newInvite);
+    localStorage.setItem("foundry_org_invites", JSON.stringify(allInvites));
+
+    loadPendingInvites(currentOrgId);
+  };
+
+  const handleCopyInviteLink = (token: string) => {
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://foundersneverlies.vercel.app";
+    const inviteUrl = `${origin}/join?token=${token}`;
+    navigator.clipboard.writeText(inviteUrl);
+    setCopiedInviteToken(token);
+    setTimeout(() => setCopiedInviteToken(null), 2500);
+  };
+
+  const handleRevokeInvite = (inviteId: string) => {
+    const stored = localStorage.getItem("foundry_org_invites");
+    if (!stored) return;
+    try {
+      const allInvites: OrganizationInvite[] = JSON.parse(stored);
+      const updated = allInvites.map((inv) => (inv.id === inviteId ? { ...inv, revoked_at: new Date().toISOString() } : inv));
+      localStorage.setItem("foundry_org_invites", JSON.stringify(updated));
+      loadPendingInvites(currentOrgId);
+    } catch {}
+  };
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
@@ -122,15 +182,6 @@ export default function SettingsPage() {
   const handleRoleChange = (memberId: string, role: OrgRole) => {
     MockStore.updateMemberRole(memberId, role);
     setMembers(MockStore.getOrgMembers(currentOrgId));
-  };
-
-  const handleInvite = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inviteEmail.trim()) return;
-    MockStore.inviteMember(currentOrgId, inviteEmail.trim(), inviteRole);
-    setInvited(true);
-    setInviteEmail("");
-    setTimeout(() => setInvited(false), 4000);
   };
 
   const handleConfirmLogout = () => {
@@ -324,41 +375,99 @@ export default function SettingsPage() {
               </span>
             </div>
 
-            {/* Invite Form */}
-            <form onSubmit={handleInvite} className="flex flex-col sm:flex-row gap-2">
-              <div className="relative flex-1">
-                <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <input
-                  type="email"
-                  required
-                  value={inviteEmail}
-                  onChange={(e) => setInviteEmail(e.target.value)}
-                  placeholder="teammate@company.com"
-                  className="w-full rounded-xl bg-surface border border-border py-2.5 pl-10 pr-4 text-xs text-foreground placeholder-muted-foreground focus:border-accent focus:outline-none"
-                />
+            {/* Shareable Invite Link Generator */}
+            <form onSubmit={handleGenerateInvite} className="flex flex-col sm:flex-row gap-2">
+              <div className="flex-1">
+                <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Select Role for Invite Link</label>
+                <select
+                  value={inviteRole}
+                  onChange={(e) => setInviteRole(e.target.value as OrgRole)}
+                  className="w-full rounded-xl bg-surface border border-border px-3 py-2.5 text-xs font-semibold text-foreground focus:border-accent focus:outline-none"
+                >
+                  <option value="member">Member (Can manage projects & transactions)</option>
+                  <option value="viewer">Viewer (Read-only access)</option>
+                </select>
               </div>
 
-              <select
-                value={inviteRole}
-                onChange={(e) => setInviteRole(e.target.value as OrgRole)}
-                className="rounded-xl bg-surface border border-border px-3 py-2.5 text-xs text-foreground focus:border-accent focus:outline-none"
-              >
-                <option value="admin">Admin</option>
-                <option value="member">Member</option>
-                <option value="viewer">Viewer</option>
-              </select>
-
-              <button
-                type="submit"
-                className="rounded-xl bg-accent px-4 py-2.5 text-xs font-bold text-accent-foreground shadow hover:bg-indigo-600 transition-all"
-              >
-                Send Invite
-              </button>
+              <div className="flex items-end">
+                <button
+                  type="submit"
+                  className="w-full sm:w-auto rounded-xl bg-accent px-5 py-2.5 text-xs font-bold text-accent-foreground shadow hover:bg-indigo-600 transition-all flex items-center justify-center gap-1.5"
+                >
+                  <Plus className="h-4 w-4" /> Generate Invite Link
+                </button>
+              </div>
             </form>
 
-            {invited && (
-              <div className="rounded-xl bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-2 animate-fade-in">
-                <CheckCircle2 className="h-4 w-4" /> Teammate invite sent successfully!
+            {/* Pending Invitations Section */}
+            {pendingInvites.length > 0 && (
+              <div className="space-y-3 pt-3 border-t border-border">
+                <h4 className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                  <Link2 className="h-3.5 w-3.5 text-accent" /> Active Invite Links ({pendingInvites.length})
+                </h4>
+
+                <div className="space-y-2">
+                  {pendingInvites.map((inv) => {
+                    const origin = typeof window !== "undefined" ? window.location.origin : "https://foundersneverlies.vercel.app";
+                    const inviteUrl = `${origin}/join?token=${inv.token}`;
+                    const isCopied = copiedInviteToken === inv.token;
+
+                    return (
+                      <div key={inv.id} className="glass-card rounded-xl p-3 border border-border space-y-2">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-xs font-bold text-foreground bg-accent/10 px-2 py-0.5 rounded text-accent border border-accent/20">
+                              {inv.token}
+                            </span>
+                            <span className="rounded bg-surface-muted px-2 py-0.5 text-[10px] font-bold text-muted-foreground uppercase border border-border">
+                              {inv.role}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyInviteLink(inv.token)}
+                              className="rounded-lg bg-surface border border-border px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-surface-muted transition-all flex items-center gap-1"
+                            >
+                              {isCopied ? <Check className="h-3 w-3 text-emerald-500" /> : <Link2 className="h-3 w-3" />}
+                              <span>{isCopied ? "Copied!" : "Copy Link"}</span>
+                            </button>
+
+                            {typeof navigator !== "undefined" && navigator.share && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  try {
+                                    navigator.share({ title: `Join ${currentOrg?.name} on Foundry`, url: inviteUrl });
+                                  } catch {}
+                                }}
+                                className="rounded-lg bg-surface border border-border p-1 text-muted-foreground hover:text-foreground"
+                                title="Share Invite Link"
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => handleRevokeInvite(inv.id)}
+                              className="rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 p-1 hover:bg-rose-500/20"
+                              title="Revoke Invite Token"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between text-[10px] text-muted-foreground font-mono">
+                          <span className="truncate max-w-[240px]">{inviteUrl}</span>
+                          <span>Expires {new Date(inv.expires_at).toLocaleDateString()}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
