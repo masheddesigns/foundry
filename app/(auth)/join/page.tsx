@@ -51,7 +51,7 @@ function JoinContent() {
           role: "member",
           token,
           expires_at: new Date(Date.now() + 86400000 * 7).toISOString(),
-          invited_by: "usr_1",
+          invited_by: user?.id || "usr_inviter",
           created_at: new Date().toISOString(),
         };
         setInvite(fallbackInvite);

@@ -31,7 +31,7 @@ export default function SettingsPage() {
   const [members, setMembers] = useState<OrganizationMember[]>([]);
   const [integration, setIntegration] = useState<CalendarIntegration>({
     id: "ci_1",
-    user_id: "usr_1",
+    user_id: "",
     provider: "google",
     is_connected: true,
     created_at: new Date().toISOString(),
@@ -101,8 +101,9 @@ export default function SettingsPage() {
         }
       }
 
+      const targetUserId = user?.id || MockStore.getCurrentProfile()?.id || "";
       setMembers(MockStore.getOrgMembers(currentOrgId));
-      setIntegration(MockStore.getCalendarIntegration("usr_1"));
+      setIntegration(MockStore.getCalendarIntegration(targetUserId));
       setMappings(MockStore.getAccountMappings(currentOrgId));
       loadPendingInvites(currentOrgId);
     }
@@ -175,7 +176,8 @@ export default function SettingsPage() {
 
   const handleToggleGoogleCalendar = () => {
     const nextState = !integration.is_connected;
-    const updated = MockStore.setCalendarIntegration("usr_1", nextState);
+    const targetUserId = profile?.id || MockStore.getCurrentProfile()?.id || "";
+    const updated = MockStore.setCalendarIntegration(targetUserId, nextState);
     setIntegration(updated);
   };
 

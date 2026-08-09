@@ -21,7 +21,7 @@ export class FinancialEngine {
   /**
    * Calculate overall dashboard metrics
    */
-  static calculateMetrics(transactions: Transaction[], currentUserId: string = "usr_1"): DashboardMetrics {
+  static calculateMetrics(transactions: Transaction[], currentUserId: string = ""): DashboardMetrics {
     let totalIncome = 0;
     let totalExpense = 0;
     let totalFunding = 0;

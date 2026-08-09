@@ -264,7 +264,7 @@ export class MockStore {
       role,
       token: `tok_${Math.random().toString(36).substring(2)}`,
       expires_at: new Date(Date.now() + 86400000 * 7).toISOString(),
-      invited_by: "usr_1",
+      invited_by: this.getCurrentProfile()?.id || "usr_inviter",
       created_at: new Date().toISOString(),
     };
     if (this.isClient()) {
@@ -406,7 +406,7 @@ export class MockStore {
     const updated: Transaction = {
       ...transactions[index],
       ...updates,
-      updated_by: "usr_1",
+      updated_by: this.getCurrentProfile()?.id || "usr_current",
       updated_at: new Date().toISOString(),
     };
 
@@ -591,7 +591,8 @@ export class MockStore {
     const stored = localStorage.getItem(STORAGE_KEYS.EVENTS);
     const events: CalendarEvent[] = stored ? JSON.parse(stored) : [];
 
-    const integration = this.getCalendarIntegration("usr_1");
+    const currentProf = this.getCurrentProfile();
+    const integration = this.getCalendarIntegration(currentProf?.id);
     const isGoogleConnected = integration.is_connected;
 
     const newEvent: CalendarEvent = {
@@ -619,7 +620,8 @@ export class MockStore {
     }
   }
 
-  static getCalendarIntegration(userId: string = "usr_1"): CalendarIntegration {
+  static getCalendarIntegration(userIdInput?: string): CalendarIntegration {
+    const userId = userIdInput || this.getCurrentProfile()?.id || "usr_current";
     if (!this.isClient()) {
       return { id: "ci_1", user_id: userId, provider: "google", is_connected: true, created_at: new Date().toISOString() };
     }
@@ -632,7 +634,8 @@ export class MockStore {
     return JSON.parse(stored);
   }
 
-  static setCalendarIntegration(userId: string = "usr_1", isConnected: boolean): CalendarIntegration {
+  static setCalendarIntegration(userIdInput: string | undefined, isConnected: boolean): CalendarIntegration {
+    const userId = userIdInput || this.getCurrentProfile()?.id || "usr_current";
     const integration: CalendarIntegration = {
       id: `ci_${Date.now()}`,
       user_id: userId,

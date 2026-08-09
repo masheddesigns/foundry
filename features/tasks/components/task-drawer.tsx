@@ -38,6 +38,7 @@ export function TaskDrawer({ isOpen, projectId, parentTaskId, onClose, onSaved }
 
     setIsSaving(true);
 
+    const currentProf = MockStore.getCurrentProfile();
     const formattedSubtasks = subtasks.map((st, idx) => ({
       id: `sub_${Date.now()}_${idx}`,
       organization_id: MockStore.getSelectedOrgId(),
@@ -47,7 +48,7 @@ export function TaskDrawer({ isOpen, projectId, parentTaskId, onClose, onSaved }
       status: "todo" as TaskStatus,
       priority: "medium" as TaskPriority,
       assignee_id: assigneeId,
-      created_by: "usr_1",
+      created_by: currentProf?.id || "usr_current",
       created_at: new Date().toISOString(),
     }));
 
@@ -60,7 +61,7 @@ export function TaskDrawer({ isOpen, projectId, parentTaskId, onClose, onSaved }
       priority,
       assignee_id: assigneeId || null,
       assignee_name: profiles.find((p) => p.id === assigneeId)?.name,
-      created_by: "usr_1",
+      created_by: currentProf?.id || "usr_current",
       subtasks: formattedSubtasks,
     });
 

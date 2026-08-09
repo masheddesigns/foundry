@@ -37,10 +37,11 @@ export function EventDrawer({ isOpen, onClose, onSaved }: EventDrawerProps) {
     const startISO = new Date(`${date}T${startTime}:00`).toISOString();
     const endISO = new Date(`${date}T${endTime}:00`).toISOString();
 
+    const currentProf = MockStore.getCurrentProfile();
     MockStore.addCalendarEvent({
       project_id: projectId || null,
       task_id: taskId || null,
-      created_by: "usr_1",
+      created_by: currentProf?.id || "usr_current",
       title: title.trim(),
       description: description || null,
       start_at: startISO,
