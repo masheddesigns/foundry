@@ -4,7 +4,6 @@ const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || "https://lrdgbkdxny
 const supabaseAnonKey = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxyZGdia2R4bnlhb2Jod2RjYWJuIiwicm9sZSI6ImFub24iLCJpYXQiOjE2NzI1MzExOTksImV4cCI6MjA4ODE2NzE5OX0.placeholder").trim();
 
 const isBrowser = typeof window !== "undefined";
-
 const dummyCookies: Record<string, string> = {};
 
 export const supabase = isBrowser
@@ -49,25 +48,28 @@ export async function verifyEmailOtp(email: string, token: string) {
   });
 }
 
-export async function signInWithPhoneOtp(phone: string) {
-  return await supabase.auth.signInWithOtp({
-    phone,
+export async function signInWithGoogle(redirectTo?: string) {
+  const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+  const callbackUrl = redirectTo ? `${origin}/auth/callback?next=${encodeURIComponent(redirectTo)}` : `${origin}/auth/callback`;
+
+  return await supabase.auth.signInWithOAuth({
+    provider: "google",
     options: {
-      shouldCreateUser: true,
+      redirectTo: callbackUrl,
     },
   });
 }
 
-export async function verifyPhoneOtp(phone: string, token: string) {
-  return await supabase.auth.verifyOtp({
-    phone,
-    token,
-    type: "sms",
-  });
-}
+export async function signInWithGithub(redirectTo?: string) {
+  const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+  const callbackUrl = redirectTo ? `${origin}/auth/callback?next=${encodeURIComponent(redirectTo)}` : `${origin}/auth/callback`;
 
-export async function updateUserContact(updates: { email?: string; phone?: string }) {
-  return await supabase.auth.updateUser(updates);
+  return await supabase.auth.signInWithOAuth({
+    provider: "github",
+    options: {
+      redirectTo: callbackUrl,
+    },
+  });
 }
 
 export async function signOutUser() {
