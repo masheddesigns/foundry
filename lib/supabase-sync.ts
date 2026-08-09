@@ -303,11 +303,16 @@ function mergeMembersIntoLocalStorage(orgId: string, remoteMembers: any[]): Orga
   const localKey = "foundry_org_members";
   const stored = typeof window !== "undefined" ? localStorage.getItem(localKey) : null;
   const localMembers: OrganizationMember[] = stored ? JSON.parse(stored) : [];
+  const validOrgId = ensureUuid(orgId);
 
   const merged = [...localMembers];
   for (const remote of remoteMembers) {
+    const remoteEmail = (remote.user_email || remote.profiles?.email || "").toLowerCase();
     const existingIndex = merged.findIndex(
-      (m) => m.organization_id === orgId && m.user_id === remote.user_id
+      (m) =>
+        (m.organization_id === orgId || m.organization_id === validOrgId) &&
+        (m.user_id === remote.user_id ||
+          (m.user_email && remoteEmail && m.user_email.toLowerCase() === remoteEmail))
     );
 
     const formattedMember: OrganizationMember = {
@@ -329,11 +334,16 @@ function mergeMembersIntoLocalStorage(orgId: string, remoteMembers: any[]): Orga
     }
   }
 
+  // Normalize organization_id to orgId for all members of this org
+  const normalized = merged.map((m) =>
+    m.organization_id === validOrgId ? { ...m, organization_id: orgId } : m
+  );
+
   if (typeof window !== "undefined") {
-    localStorage.setItem(localKey, JSON.stringify(merged));
+    localStorage.setItem(localKey, JSON.stringify(normalized));
   }
 
-  return merged.filter((m) => m.organization_id === orgId);
+  return normalized.filter((m) => m.organization_id === orgId || m.organization_id === validOrgId);
 }
 
 // ─── Sync Projects ──────────────────────────────────────────────────────────
