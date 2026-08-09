@@ -297,6 +297,7 @@ export default function SettingsPage() {
                   src={profile.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80"}
                   alt={profile.name}
                   fill
+                  unoptimized
                   sizes="56px"
                   className="object-cover"
                 />
@@ -550,6 +551,7 @@ export default function SettingsPage() {
                         src={m.user_avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80"}
                         alt={m.user_name || "Member"}
                         fill
+                        unoptimized
                         sizes="32px"
                         className="object-cover"
                       />
