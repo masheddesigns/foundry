@@ -50,15 +50,16 @@ audit.check(
   missingRls.length === 0 ? "RLS on all 15 tables." : `Missing: ${missingRls.join(", ")}.`
 );
 
-// E2E-4: Tenant isolation helpers + policies
+// E2E-4: Tenant isolation helpers + policies (helpers live in the private
+// internal schema; policies reference internal.is_org_*)
 audit.check(
   "E2E-4",
   "is_org_member/is_org_admin/is_org_viewer gate every tenant policy",
-  schema.includes("public.is_org_member(") &&
-    schema.includes("public.is_org_admin(") &&
-    schema.includes("public.is_org_viewer(") &&
+  schema.includes("internal.is_org_member(") &&
+    schema.includes("internal.is_org_admin(") &&
+    schema.includes("internal.is_org_viewer(") &&
     schema.includes("is_org_viewer(organization_id) = false"),
-  "Helper functions exist and viewer-write guards are in place."
+  "Helper functions exist in internal schema and viewer-write guards are in place."
 );
 
 // E2E-5: Secrets never leak to the client bundle

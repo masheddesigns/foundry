@@ -17,13 +17,48 @@
 -- gen_random_uuid() is built into PostgreSQL 13+. No extension required.
 
 -- ---------------------------------------------------------------------------
--- 0. Updated-at trigger helper
+-- 0. Private/internal schema for SECURITY DEFINER functions.
+--
+-- Two kinds of functions live here, both of which must stay SECURITY DEFINER:
+--   (a) the RLS helpers (is_org_member, is_org_admin, is_org_viewer,
+--       get_user_org_role) — they read organization_members as the function
+--       owner, which is what breaks the RLS recursion (an organization_members
+--       policy itself calls these helpers); and
+--   (b) the privileged implementations of the public API (create_organization
+--       _with_owner ... update_organization). The `public` schema only contains
+--       SECURITY INVOKER wrappers that delegate here, so PostgREST never sees a
+--       SECURITY DEFINER function: /rest/v1/rpc only routes to schemas in
+--       pgrst.db_schemas (public by default) and Supabase's Security Advisor
+--       lints (0028/0029 anon/authenticated_security_definer_function_
+--       executable) are scoped to those same exposed schemas.
+--
+-- `authenticated` keeps EXECUTE on the three policy helpers AND on the ten
+-- privileged implementations because RLS policy expressions run in the
+-- invoking role's context and SECURITY INVOKER wrappers delegate as their
+-- caller (both verified empirically: without the grant the call fails with
+-- "permission denied for function"). Those grants are NOT a Data API surface:
+-- the schema is unexposed. get_user_org_role gets NO grant at all — it is
+-- called only from inside SECURITY DEFINER functions, which run as their
+-- owner.
+--
+-- `anon` gets USAGE on this schema (only) so the SECURITY INVOKER wrapper for
+-- get_invite_by_token can delegate as the anonymous caller — the join page
+-- must preview an invite before Google auth. anon EXECUTE is granted ONLY on
+-- internal.get_invite_by_token, so the sole anon entry point is unchanged.
+-- ---------------------------------------------------------------------------
+create schema if not exists internal;
+revoke all on schema internal from public, anon;
+grant usage on schema internal to authenticated;
+grant usage on schema internal to anon;
+
+-- ---------------------------------------------------------------------------
+-- 0a. Updated-at trigger helper
 -- ---------------------------------------------------------------------------
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
-security definer
-set search_path = public, pg_temp
+security invoker
+set search_path = ''
 as $$
 begin
   new.updated_at := now();
@@ -52,7 +87,7 @@ create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 as $$
 declare
   derived_name text;
@@ -368,14 +403,20 @@ create index if not exists idx_attachments_org on public.attachments (organizati
 create index if not exists idx_attachments_tx on public.attachments (transaction_id);
 
 -- ============================================================================
--- SECURITY-DEFINER HELPERS
+-- SECURITY-DEFINER HELPERS (in the `internal` schema — not Data-API exposed)
+--   Used by RLS policies and by the ATOMIC WRITE RPCs below. They stay
+--   SECURITY DEFINER + set search_path = '' and reference every table with a
+--   fully-qualified name. Three of them (is_org_member/is_org_admin/
+--   is_org_viewer) are granted EXECUTE to authenticated because RLS policy
+--   evaluation happens in the caller's role context; get_user_org_role is only
+--   reachable from inside SECURITY DEFINER functions (owner context).
 -- ============================================================================
 
-create or replace function public.is_org_member(check_org_id uuid)
+create or replace function internal.is_org_member(check_org_id uuid)
 returns boolean
 language sql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 stable
 as $$
   select exists (
@@ -386,11 +427,11 @@ as $$
   );
 $$;
 
-create or replace function public.get_user_org_role(check_org_id uuid)
+create or replace function internal.get_user_org_role(check_org_id uuid)
 returns text
 language sql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 stable
 as $$
   select m.role
@@ -401,33 +442,40 @@ as $$
   limit 1;
 $$;
 
-create or replace function public.is_org_admin(check_org_id uuid)
+create or replace function internal.is_org_admin(check_org_id uuid)
 returns boolean
 language sql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 stable
 as $$
-  select public.get_user_org_role(check_org_id) in ('owner', 'admin');
+  select internal.get_user_org_role(check_org_id) in ('owner', 'admin');
 $$;
 
-create or replace function public.is_org_viewer(check_org_id uuid)
+create or replace function internal.is_org_viewer(check_org_id uuid)
 returns boolean
 language sql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 stable
 as $$
-  select public.get_user_org_role(check_org_id) = 'viewer';
+  select internal.get_user_org_role(check_org_id) = 'viewer';
 $$;
 
 -- ============================================================================
--- ATOMIC WRITE RPCs (enforce ownership & last-owner protection server-side)
+-- PRIVILEGED IMPLEMENTATIONS (internal schema — SECURITY DEFINER)
+--
+-- These are the real implementations of the public API. They run as the
+-- function owner (bypassing RLS recursion after explicitly checking
+-- auth.uid() + role membership) and are NOT in a PostgREST-exposed schema, so
+-- they are unreachable at /rest/v1/rpc. The public API below consists of
+-- SECURITY INVOKER wrappers that delegate to these with identical arguments.
+-- All references are fully qualified and search_path is locked.
 -- ============================================================================
 
 -- Create an organization and grant the caller the 'owner' membership in one
 -- transaction. Returns the new organization id.
-create or replace function public.create_organization_with_owner(
+create or replace function internal.create_organization_with_owner(
   p_name text,
   p_description text default null,
   p_currency text default 'INR'
@@ -435,7 +483,7 @@ create or replace function public.create_organization_with_owner(
 returns uuid
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 as $$
 declare
   caller_id uuid := auth.uid();
@@ -475,7 +523,7 @@ end;
 $$;
 
 -- Create an invite token. Owner/admin only. Invites can never grant owner/admin.
-create or replace function public.create_organization_invite(
+create or replace function internal.create_organization_invite(
   p_org_id uuid,
   p_email text default '',
   p_role text default 'member'
@@ -483,16 +531,16 @@ create or replace function public.create_organization_invite(
 returns uuid
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 as $$
 declare
-  caller_role text := public.get_user_org_role(p_org_id);
+  caller_role text := internal.get_user_org_role(p_org_id);
   invite_token uuid;
 begin
   if auth.uid() is null then
     raise exception 'Not authenticated';
   end if;
-  if caller_role not in ('owner', 'admin') then
+  if caller_role is null or caller_role not in ('owner', 'admin') then
     raise exception 'Only owners and admins can create invitations';
   end if;
   if p_role not in ('member', 'viewer') then
@@ -508,11 +556,11 @@ end;
 $$;
 
 -- Fetch a valid invite by token for the public join page. No auth required.
-create or replace function public.get_invite_by_token(p_token uuid)
+create or replace function internal.get_invite_by_token(p_token uuid)
 returns json
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 stable
 as $$
 declare
@@ -548,11 +596,11 @@ $$;
 
 -- Atomically accept an invite: create membership (never owner/admin), mark the
 -- invite accepted, and return the resulting organization_id + role.
-create or replace function public.accept_organization_invite(p_token uuid)
+create or replace function internal.accept_organization_invite(p_token uuid)
 returns json
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 as $$
 declare
   inv_record record;
@@ -575,6 +623,10 @@ begin
   end if;
 
   granted_role := inv_record.role;
+
+  if granted_role not in ('member', 'viewer') then
+    return json_build_object('success', false, 'error', 'Invitation role is not allowed');
+  end if;
 
   insert into public.organization_members (organization_id, user_id, role)
   values (inv_record.organization_id, caller_id, granted_role)
@@ -601,11 +653,11 @@ end;
 $$;
 
 -- Revoke an invite token. Owner/admin only.
-create or replace function public.revoke_organization_invite(p_token uuid)
+create or replace function internal.revoke_organization_invite(p_token uuid)
 returns boolean
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 as $$
 declare
   inv_record record;
@@ -622,7 +674,7 @@ begin
     return false;
   end if;
 
-  if public.get_user_org_role(inv_record.organization_id) not in ('owner', 'admin') then
+  if coalesce(internal.get_user_org_role(inv_record.organization_id), '') not in ('owner', 'admin') then
     raise exception 'Only owners and admins can revoke invitations';
   end if;
 
@@ -636,7 +688,7 @@ $$;
 
 -- Change a member's role with last-owner protection. Owners may set any role;
 -- admins may only manage non-owner roles.
-create or replace function public.update_org_member_role(
+create or replace function internal.update_org_member_role(
   p_org_id uuid,
   p_target_user_id uuid,
   p_new_role text
@@ -644,17 +696,17 @@ create or replace function public.update_org_member_role(
 returns boolean
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 as $$
 declare
-  caller_role text := public.get_user_org_role(p_org_id);
+  caller_role text := internal.get_user_org_role(p_org_id);
   target_role text;
   owner_count integer;
 begin
   if auth.uid() is null then
     raise exception 'Not authenticated';
   end if;
-  if caller_role not in ('owner', 'admin') then
+  if caller_role is null or caller_role not in ('owner', 'admin') then
     raise exception 'Only owners and admins can change member roles';
   end if;
   if p_new_role not in ('owner', 'admin', 'member', 'viewer') then
@@ -690,24 +742,24 @@ end;
 $$;
 
 -- Remove a member (owner/admin). Last-owner protected.
-create or replace function public.remove_org_member(
+create or replace function internal.remove_org_member(
   p_org_id uuid,
   p_target_user_id uuid
 )
 returns boolean
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 as $$
 declare
-  caller_role text := public.get_user_org_role(p_org_id);
+  caller_role text := internal.get_user_org_role(p_org_id);
   target_role text;
   owner_count integer;
 begin
   if auth.uid() is null then
     raise exception 'Not authenticated';
   end if;
-  if caller_role not in ('owner', 'admin') then
+  if caller_role is null or caller_role not in ('owner', 'admin') then
     raise exception 'Only owners and admins can remove members';
   end if;
 
@@ -736,11 +788,11 @@ end;
 $$;
 
 -- A member leaving on their own. Last-owner protected.
-create or replace function public.leave_organization(p_org_id uuid)
+create or replace function internal.leave_organization(p_org_id uuid)
 returns boolean
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 as $$
 declare
   caller_id uuid := auth.uid();
@@ -776,17 +828,17 @@ end;
 $$;
 
 -- Permanently delete an organization (cascades all children). Owner only.
-create or replace function public.delete_organization(p_org_id uuid)
+create or replace function internal.delete_organization(p_org_id uuid)
 returns boolean
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 as $$
 begin
   if auth.uid() is null then
     raise exception 'Not authenticated';
   end if;
-  if public.get_user_org_role(p_org_id) != 'owner' then
+  if coalesce(internal.get_user_org_role(p_org_id), '') != 'owner' then
     raise exception 'Only the organization owner can delete it';
   end if;
 
@@ -797,7 +849,7 @@ $$;
 
 -- Update an organization (owner/admin). Kept as RPC so slug conflicts are
 -- resolved server-side rather than surfacing constraint errors to the client.
-create or replace function public.update_organization(
+create or replace function internal.update_organization(
   p_org_id uuid,
   p_name text default null,
   p_description text default null,
@@ -806,17 +858,17 @@ create or replace function public.update_organization(
 returns boolean
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 as $$
 declare
-  caller_role text := public.get_user_org_role(p_org_id);
+  caller_role text := internal.get_user_org_role(p_org_id);
   base_slug text;
   candidate_slug text;
 begin
   if auth.uid() is null then
     raise exception 'Not authenticated';
   end if;
-  if caller_role not in ('owner', 'admin') then
+  if caller_role is null or caller_role not in ('owner', 'admin') then
     raise exception 'Only owners and admins can update the organization';
   end if;
 
@@ -846,6 +898,134 @@ begin
 
   return true;
 end;
+$$;
+
+-- ============================================================================
+-- PUBLIC API WRAPPERS (public schema — SECURITY INVOKER)
+--
+-- The only functions exposed to PostgREST. Each is a thin SECURITY INVOKER
+-- delegate that calls its internal counterpart with identical arguments and
+-- return type. No authorization logic lives here — it all stays inside the
+-- SECURITY DEFINER implementation (auth.uid() + role gates + last-owner
+-- protection), which runs as the function owner exactly as it did before.
+--
+-- PostgREST therefore exposes only INVOKER functions, which removes the
+-- anon/authenticated_security_definer_function_executable advisor warnings
+-- without weakening any check. The internal implementations require the
+-- caller's EXECUTE (the wrapper runs as the caller); that grant is verified
+-- by the functional suite and is not an API surface — `internal` is not in
+-- pgrst.db_schemas.
+-- ============================================================================
+
+create or replace function public.create_organization_with_owner(
+  p_name text,
+  p_description text default null,
+  p_currency text default 'INR'
+)
+returns uuid
+language sql
+security invoker
+set search_path = ''
+as $$
+  select internal.create_organization_with_owner(p_name, p_description, p_currency);
+$$;
+
+create or replace function public.create_organization_invite(
+  p_org_id uuid,
+  p_email text default '',
+  p_role text default 'member'
+)
+returns uuid
+language sql
+security invoker
+set search_path = ''
+as $$
+  select internal.create_organization_invite(p_org_id, p_email, p_role);
+$$;
+
+create or replace function public.get_invite_by_token(p_token uuid)
+returns json
+language sql
+security invoker
+set search_path = ''
+stable
+as $$
+  select internal.get_invite_by_token(p_token);
+$$;
+
+create or replace function public.accept_organization_invite(p_token uuid)
+returns json
+language sql
+security invoker
+set search_path = ''
+as $$
+  select internal.accept_organization_invite(p_token);
+$$;
+
+create or replace function public.revoke_organization_invite(p_token uuid)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$
+  select internal.revoke_organization_invite(p_token);
+$$;
+
+create or replace function public.update_org_member_role(
+  p_org_id uuid,
+  p_target_user_id uuid,
+  p_new_role text
+)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$
+  select internal.update_org_member_role(p_org_id, p_target_user_id, p_new_role);
+$$;
+
+create or replace function public.remove_org_member(
+  p_org_id uuid,
+  p_target_user_id uuid
+)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$
+  select internal.remove_org_member(p_org_id, p_target_user_id);
+$$;
+
+create or replace function public.leave_organization(p_org_id uuid)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$
+  select internal.leave_organization(p_org_id);
+$$;
+
+create or replace function public.delete_organization(p_org_id uuid)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$
+  select internal.delete_organization(p_org_id);
+$$;
+
+create or replace function public.update_organization(
+  p_org_id uuid,
+  p_name text default null,
+  p_description text default null,
+  p_currency text default null
+)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$
+  select internal.update_organization(p_org_id, p_name, p_description, p_currency);
 $$;
 
 -- ============================================================================
@@ -896,7 +1076,7 @@ create policy "Profiles: update own profile"
 drop policy if exists "Organizations: select member" on public.organizations;
 create policy "Organizations: select member"
   on public.organizations for select to authenticated
-  using (public.is_org_member(id));
+  using (internal.is_org_member(id));
 
 drop policy if exists "Organizations: insert own" on public.organizations;
 create policy "Organizations: insert own"
@@ -909,7 +1089,7 @@ create policy "Organizations: insert own"
 drop policy if exists "Members: select self or org member" on public.organization_members;
 create policy "Members: select self or org member"
   on public.organization_members for select to authenticated
-  using (user_id = auth.uid() or public.is_org_member(organization_id));
+  using (user_id = auth.uid() or internal.is_org_member(organization_id));
 
 -- writes go through create_organization_with_owner / accept_organization_invite
 -- / update_org_member_role / remove_org_member / leave_organization RPCs
@@ -918,7 +1098,7 @@ create policy "Members: select self or org member"
 drop policy if exists "Invites: select for owners/admins" on public.organization_invites;
 create policy "Invites: select for owners/admins"
   on public.organization_invites for select to authenticated
-  using (public.is_org_admin(organization_id));
+  using (internal.is_org_admin(organization_id));
 
 -- create/revoke go through create_organization_invite / revoke_organization_invite
 -- RPCs; accept goes through accept_organization_invite; join-page lookup goes
@@ -928,45 +1108,45 @@ create policy "Invites: select for owners/admins"
 drop policy if exists "Projects: select member" on public.projects;
 create policy "Projects: select member"
   on public.projects for select to authenticated
-  using (public.is_org_member(organization_id));
+  using (internal.is_org_member(organization_id));
 
 drop policy if exists "Projects: insert non-viewer" on public.projects;
 create policy "Projects: insert non-viewer"
   on public.projects for insert to authenticated
-  with check (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false);
+  with check (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false);
 
 drop policy if exists "Projects: update non-viewer" on public.projects;
 create policy "Projects: update non-viewer"
   on public.projects for update to authenticated
-  using (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false)
-  with check (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false);
+  using (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false)
+  with check (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false);
 
 drop policy if exists "Projects: delete owner/admin" on public.projects;
 create policy "Projects: delete owner/admin"
   on public.projects for delete to authenticated
-  using (public.is_org_admin(organization_id));
+  using (internal.is_org_admin(organization_id));
 
 -- 6. Transactions ------------------------------------------------------------
 drop policy if exists "Transactions: select member" on public.transactions;
 create policy "Transactions: select member"
   on public.transactions for select to authenticated
-  using (public.is_org_member(organization_id));
+  using (internal.is_org_member(organization_id));
 
 drop policy if exists "Transactions: insert non-viewer" on public.transactions;
 create policy "Transactions: insert non-viewer"
   on public.transactions for insert to authenticated
-  with check (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false);
+  with check (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false);
 
 drop policy if exists "Transactions: update non-viewer" on public.transactions;
 create policy "Transactions: update non-viewer"
   on public.transactions for update to authenticated
-  using (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false)
-  with check (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false);
+  using (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false)
+  with check (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false);
 
 drop policy if exists "Transactions: delete owner/admin" on public.transactions;
 create policy "Transactions: delete owner/admin"
   on public.transactions for delete to authenticated
-  using (public.is_org_admin(organization_id));
+  using (internal.is_org_admin(organization_id));
 
 -- 7. Transaction Splits ------------------------------------------------------
 drop policy if exists "Splits: select via parent tx" on public.transaction_splits;
@@ -974,7 +1154,7 @@ create policy "Splits: select via parent tx"
   on public.transaction_splits for select to authenticated
   using (exists (
     select 1 from public.transactions t
-    where t.id = transaction_id and public.is_org_member(t.organization_id)
+    where t.id = transaction_id and internal.is_org_member(t.organization_id)
   ));
 
 drop policy if exists "Splits: insert non-viewer" on public.transaction_splits;
@@ -983,8 +1163,8 @@ create policy "Splits: insert non-viewer"
   with check (exists (
     select 1 from public.transactions t
     where t.id = transaction_id
-      and public.is_org_member(t.organization_id)
-      and public.is_org_viewer(t.organization_id) = false
+      and internal.is_org_member(t.organization_id)
+      and internal.is_org_viewer(t.organization_id) = false
   ));
 
 drop policy if exists "Splits: update non-viewer" on public.transaction_splits;
@@ -993,8 +1173,8 @@ create policy "Splits: update non-viewer"
   using (exists (
     select 1 from public.transactions t
     where t.id = transaction_id
-      and public.is_org_member(t.organization_id)
-      and public.is_org_viewer(t.organization_id) = false
+      and internal.is_org_member(t.organization_id)
+      and internal.is_org_viewer(t.organization_id) = false
   ));
 
 drop policy if exists "Splits: delete non-viewer" on public.transaction_splits;
@@ -1003,75 +1183,75 @@ create policy "Splits: delete non-viewer"
   using (exists (
     select 1 from public.transactions t
     where t.id = transaction_id
-      and public.is_org_member(t.organization_id)
-      and public.is_org_viewer(t.organization_id) = false
+      and internal.is_org_member(t.organization_id)
+      and internal.is_org_viewer(t.organization_id) = false
   ));
 
 -- 8. Project Notes -----------------------------------------------------------
 drop policy if exists "Notes: select member" on public.project_notes;
 create policy "Notes: select member"
   on public.project_notes for select to authenticated
-  using (public.is_org_member(organization_id));
+  using (internal.is_org_member(organization_id));
 
 drop policy if exists "Notes: write non-viewer" on public.project_notes;
 create policy "Notes: write non-viewer"
   on public.project_notes for insert to authenticated
-  with check (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false);
+  with check (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false);
 
 drop policy if exists "Notes: update non-viewer" on public.project_notes;
 create policy "Notes: update non-viewer"
   on public.project_notes for update to authenticated
-  using (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false)
-  with check (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false);
+  using (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false)
+  with check (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false);
 
 drop policy if exists "Notes: delete non-viewer" on public.project_notes;
 create policy "Notes: delete non-viewer"
   on public.project_notes for delete to authenticated
-  using (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false);
+  using (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false);
 
 -- 9. Tasks -------------------------------------------------------------------
 drop policy if exists "Tasks: select member" on public.tasks;
 create policy "Tasks: select member"
   on public.tasks for select to authenticated
-  using (public.is_org_member(organization_id));
+  using (internal.is_org_member(organization_id));
 
 drop policy if exists "Tasks: insert non-viewer" on public.tasks;
 create policy "Tasks: insert non-viewer"
   on public.tasks for insert to authenticated
-  with check (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false);
+  with check (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false);
 
 drop policy if exists "Tasks: update non-viewer" on public.tasks;
 create policy "Tasks: update non-viewer"
   on public.tasks for update to authenticated
-  using (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false)
-  with check (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false);
+  using (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false)
+  with check (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false);
 
 drop policy if exists "Tasks: delete non-viewer" on public.tasks;
 create policy "Tasks: delete non-viewer"
   on public.tasks for delete to authenticated
-  using (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false);
+  using (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false);
 
 -- 10. Calendar Events --------------------------------------------------------
 drop policy if exists "Events: select member" on public.calendar_events;
 create policy "Events: select member"
   on public.calendar_events for select to authenticated
-  using (public.is_org_member(organization_id));
+  using (internal.is_org_member(organization_id));
 
 drop policy if exists "Events: insert non-viewer" on public.calendar_events;
 create policy "Events: insert non-viewer"
   on public.calendar_events for insert to authenticated
-  with check (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false);
+  with check (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false);
 
 drop policy if exists "Events: update non-viewer" on public.calendar_events;
 create policy "Events: update non-viewer"
   on public.calendar_events for update to authenticated
-  using (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false)
-  with check (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false);
+  using (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false)
+  with check (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false);
 
 drop policy if exists "Events: delete non-viewer" on public.calendar_events;
 create policy "Events: delete non-viewer"
   on public.calendar_events for delete to authenticated
-  using (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false);
+  using (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false);
 
 -- 11. Calendar Integrations --------------------------------------------------
 drop policy if exists "Calendar integrations: own row only" on public.calendar_integrations;
@@ -1084,67 +1264,67 @@ create policy "Calendar integrations: own row only"
 drop policy if exists "Mappings: select member" on public.account_mappings;
 create policy "Mappings: select member"
   on public.account_mappings for select to authenticated
-  using (public.is_org_member(organization_id));
+  using (internal.is_org_member(organization_id));
 
 drop policy if exists "Mappings: insert non-viewer" on public.account_mappings;
 create policy "Mappings: insert non-viewer"
   on public.account_mappings for insert to authenticated
-  with check (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false);
+  with check (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false);
 
 drop policy if exists "Mappings: update non-viewer" on public.account_mappings;
 create policy "Mappings: update non-viewer"
   on public.account_mappings for update to authenticated
-  using (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false)
-  with check (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false);
+  using (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false)
+  with check (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false);
 
 drop policy if exists "Mappings: delete non-viewer" on public.account_mappings;
 create policy "Mappings: delete non-viewer"
   on public.account_mappings for delete to authenticated
-  using (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false);
+  using (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false);
 
 -- 13. Export Batches ---------------------------------------------------------
 drop policy if exists "Export batches: select member" on public.export_batches;
 create policy "Export batches: select member"
   on public.export_batches for select to authenticated
-  using (public.is_org_member(organization_id));
+  using (internal.is_org_member(organization_id));
 
 drop policy if exists "Export batches: insert non-viewer" on public.export_batches;
 create policy "Export batches: insert non-viewer"
   on public.export_batches for insert to authenticated
-  with check (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false);
+  with check (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false);
 
 -- 14. Activity ---------------------------------------------------------------
 drop policy if exists "Activity: select member" on public.activity;
 create policy "Activity: select member"
   on public.activity for select to authenticated
-  using (public.is_org_member(organization_id));
+  using (internal.is_org_member(organization_id));
 
 drop policy if exists "Activity: insert non-viewer" on public.activity;
 create policy "Activity: insert non-viewer"
   on public.activity for insert to authenticated
-  with check (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false);
+  with check (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false);
 
 -- 15. Attachments ------------------------------------------------------------
 drop policy if exists "Attachments: select member" on public.attachments;
 create policy "Attachments: select member"
   on public.attachments for select to authenticated
-  using (public.is_org_member(organization_id));
+  using (internal.is_org_member(organization_id));
 
 drop policy if exists "Attachments: insert non-viewer" on public.attachments;
 create policy "Attachments: insert non-viewer"
   on public.attachments for insert to authenticated
-  with check (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false);
+  with check (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false);
 
 drop policy if exists "Attachments: update non-viewer" on public.attachments;
 create policy "Attachments: update non-viewer"
   on public.attachments for update to authenticated
-  using (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false)
-  with check (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false);
+  using (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false)
+  with check (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false);
 
 drop policy if exists "Attachments: delete non-viewer" on public.attachments;
 create policy "Attachments: delete non-viewer"
   on public.attachments for delete to authenticated
-  using (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false);
+  using (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false);
 
 -- ---------------------------------------------------------------------------
 -- 16. Settlements (UPI / payments) — append-only audit records.
@@ -1175,31 +1355,57 @@ create index if not exists idx_settlements_split on public.settlements (split_id
 
 -- Split balances view: outstanding = amount - confirmed settlements.
 -- security_invoker = true so the view honours RLS on the underlying tables.
-create or replace view public.split_balances
+-- NOTE: transaction_splits has a profile_id column (FK to profiles.id), NOT a
+-- user_id column. The split member (debtor) is s.profile_id; the transaction
+-- payer (creditor) is t.paid_by. Joined to transactions so the org is sourced
+-- from the real column transactions.organization_id and cross-org rows are
+-- excluded by the view's RLS-invoker + transactions RLS.
+drop view if exists public.split_balances;
+create view public.split_balances
   with (security_invoker = true) as
 select
   s.id as split_id,
   s.transaction_id,
-  s.user_id as profile_id,
+  t.organization_id,
+  t.paid_by,
+  s.profile_id,
   s.amount,
   coalesce(sum(st.amount) filter (where st.status = 'confirmed'), 0) as settled_amount,
   s.amount - coalesce(sum(st.amount) filter (where st.status = 'confirmed'), 0) as outstanding,
   (coalesce(sum(st.amount) filter (where st.status = 'confirmed'), 0) >= s.amount) as is_settled
 from public.transaction_splits s
+join public.transactions t on t.id = s.transaction_id
 left join public.settlements st on st.split_id = s.id
-group by s.id, s.transaction_id, s.user_id, s.amount;
+group by s.id, s.transaction_id, t.organization_id, t.paid_by, s.profile_id, s.amount;
 
 alter table public.settlements enable row level security;
 
 drop policy if exists "Settlements: select org member" on public.settlements;
 create policy "Settlements: select org member"
   on public.settlements for select to authenticated
-  using (public.is_org_member(organization_id));
+  using (internal.is_org_member(organization_id));
 
+-- Insert is restricted to org members who are not viewers, AND the referenced
+-- transaction/split must belong to the same organization as the settlement.
+-- RLS on transactions/transaction_splits already blocks cross-org reads, so a
+-- member of org A cannot attach a settlement to org B's transaction.
 drop policy if exists "Settlements: insert non-viewer" on public.settlements;
 create policy "Settlements: insert non-viewer"
   on public.settlements for insert to authenticated
-  with check (public.is_org_member(organization_id) and public.is_org_viewer(organization_id) = false);
+  with check (
+    internal.is_org_member(organization_id)
+    and internal.is_org_viewer(organization_id) = false
+    and exists (
+      select 1 from public.transactions t
+      where t.id = public.settlements.transaction_id
+        and t.organization_id = public.settlements.organization_id
+    )
+    and exists (
+      select 1 from public.transaction_splits sp
+      where sp.id = public.settlements.split_id
+        and sp.transaction_id = public.settlements.transaction_id
+    )
+  );
 
 -- Settlements are append-only audit records: no update/delete policies.
 
@@ -1211,11 +1417,98 @@ grant usage on schema public to anon, authenticated;
 
 grant all on all tables in schema public to authenticated;
 grant all on all sequences in schema public to authenticated;
-grant all on all functions in schema public to authenticated;
 
 grant select on public.split_balances to authenticated;
 
+-- ---------------------------------------------------------------------------
+-- FUNCTION PRIVILEGES (explicit model — no blanket `all functions` grant).
+--
+--   - Trigger functions (handle_new_user, set_updated_at) are NOT API-callable
+--     at all: triggers invoke them without EXECUTE privileges.
+--   - PUBLIC wrappers are SECURITY INVOKER delegates. Only roles listed below
+--     may execute them; every other role (including public/anon except where
+--     noted) gets nothing.
+--   - RLS helpers (internal.is_org_member, internal.is_org_admin,
+--     internal.is_org_viewer) and the ten privileged implementations live in
+--     the `internal` schema (not exposed by PostgREST) and carry the minimal
+--     EXECUTE grants required for the wrapper/policy call chain: an
+--     authenticated EXECUTE grant is REQUIRED because SECURITY INVOKER
+--     wrappers delegate as their caller and RLS policy functions run in the
+--     caller's role context (verified empirically — no grant means
+--     "permission denied for function"). It is not an API surface because the
+--     schema is not in pgrst.db_schemas. get_user_org_role has NO grants.
+--   - get_invite_by_token is the single anon surface: a read-only, token-scoped
+--     preview the join page calls BEFORE Google sign-in. Its internal
+--     implementation needs anon EXECUTE for the same delegation reason.
+-- ---------------------------------------------------------------------------
+
+-- Internal trigger functions: never API-callable.
+revoke all on function public.handle_new_user() from public, anon, authenticated;
+revoke all on function public.set_updated_at() from public, anon, authenticated;
+
+-- RLS helper functions.
+revoke all on function internal.is_org_member(uuid) from public, anon;
+revoke all on function internal.get_user_org_role(uuid) from public, anon, authenticated;
+revoke all on function internal.is_org_admin(uuid) from public, anon;
+revoke all on function internal.is_org_viewer(uuid) from public, anon;
+
+-- PUBLIC API WRAPPERS (SECURITY INVOKER delegates). Every role except the
+-- explicit grantees below is denied.
+revoke all on function public.create_organization_with_owner(text, text, text) from public, anon;
+revoke all on function public.create_organization_invite(uuid, text, text) from public, anon;
+revoke all on function public.accept_organization_invite(uuid) from public, anon;
+revoke all on function public.revoke_organization_invite(uuid) from public, anon;
+revoke all on function public.update_org_member_role(uuid, uuid, text) from public, anon;
+revoke all on function public.remove_org_member(uuid, uuid) from public, anon;
+revoke all on function public.leave_organization(uuid) from public, anon;
+revoke all on function public.delete_organization(uuid) from public, anon;
+revoke all on function public.update_organization(uuid, text, text, text) from public, anon;
+
+-- Join-page preview lookup (the only anon-accessible function).
+revoke all on function public.get_invite_by_token(uuid) from public;
 grant execute on function public.get_invite_by_token(uuid) to anon, authenticated;
 
--- All other functions are security definer and only callable by the app via
--- the authenticated role; anon has no write surface beyond the join-page lookup.
+-- PRIVILEGED IMPLEMENTATIONS in `internal`: no public/anon surface; the
+-- authenticated/anonymous EXECUTE below is required because the INVOKER
+-- wrappers delegate as their caller (verified empirically).
+revoke all on function internal.create_organization_with_owner(text, text, text) from public, anon;
+revoke all on function internal.create_organization_invite(uuid, text, text) from public, anon;
+revoke all on function internal.get_invite_by_token(uuid) from public;
+revoke all on function internal.accept_organization_invite(uuid) from public, anon;
+revoke all on function internal.revoke_organization_invite(uuid) from public, anon;
+revoke all on function internal.update_org_member_role(uuid, uuid, text) from public, anon;
+revoke all on function internal.remove_org_member(uuid, uuid) from public, anon;
+revoke all on function internal.leave_organization(uuid) from public, anon;
+revoke all on function internal.delete_organization(uuid) from public, anon;
+revoke all on function internal.update_organization(uuid, text, text, text) from public, anon;
+
+-- RLS helpers used directly in policies (policies run as authenticated).
+grant execute on function internal.is_org_member(uuid) to authenticated;
+grant execute on function internal.is_org_admin(uuid) to authenticated;
+grant execute on function internal.is_org_viewer(uuid) to authenticated;
+
+-- Internal privileged implementations: EXECUTE for the wrapper call chain.
+grant execute on function internal.create_organization_with_owner(text, text, text) to authenticated;
+grant execute on function internal.create_organization_invite(uuid, text, text) to authenticated;
+grant execute on function internal.accept_organization_invite(uuid) to authenticated;
+grant execute on function internal.revoke_organization_invite(uuid) to authenticated;
+grant execute on function internal.update_org_member_role(uuid, uuid, text) to authenticated;
+grant execute on function internal.remove_org_member(uuid, uuid) to authenticated;
+grant execute on function internal.leave_organization(uuid) to authenticated;
+grant execute on function internal.delete_organization(uuid) to authenticated;
+grant execute on function internal.update_organization(uuid, text, text, text) to authenticated;
+
+-- Pre-auth preview: the wrapper runs as anon, so anon needs EXECUTE on the
+-- internal implementation too (returns only the curated preview json).
+grant execute on function internal.get_invite_by_token(uuid) to anon, authenticated;
+
+-- Public API wrappers called via supabase.rpc() (see lib/data.ts).
+grant execute on function public.create_organization_with_owner(text, text, text) to authenticated;
+grant execute on function public.create_organization_invite(uuid, text, text) to authenticated;
+grant execute on function public.accept_organization_invite(uuid) to authenticated;
+grant execute on function public.revoke_organization_invite(uuid) to authenticated;
+grant execute on function public.update_org_member_role(uuid, uuid, text) to authenticated;
+grant execute on function public.remove_org_member(uuid, uuid) to authenticated;
+grant execute on function public.leave_organization(uuid) to authenticated;
+grant execute on function public.delete_organization(uuid) to authenticated;
+grant execute on function public.update_organization(uuid, text, text, text) to authenticated;

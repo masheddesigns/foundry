@@ -62,7 +62,7 @@ audit.check(
   schema.includes("delete_organization") &&
     schema.includes("get_user_org_role") &&
     schema.includes("'owner'"),
-  "schema.sql delete_organization() checks public.get_user_org_role(p_org_id) != 'owner' before deleting."
+  "schema.sql delete_organization() checks internal.get_user_org_role(p_org_id) != 'owner' before deleting."
 );
 
 // A7: Update path recalculates metrics (pure engine contract, guarded separately)

@@ -36,12 +36,14 @@ audit.check(
   missingRls.length === 0 ? `RLS on: ${tables.join(", ")}.` : `Missing RLS on: ${missingRls.join(", ")}.`
 );
 
-// R2: Membership helper functions exist and are SECURITY DEFINER
+// R2: Membership helper functions exist (in the private `internal` schema) and
+// are SECURITY DEFINER. They were moved out of `public` so PostgREST does not
+// expose them at /rest/v1/rpc.
 const helpers = ["is_org_member", "is_org_admin", "is_org_viewer", "get_user_org_role"];
-const missingHelpers = helpers.filter((h) => !schema.includes(`public.${h}(`));
+const missingHelpers = helpers.filter((h) => !schema.includes(`internal.${h}(`));
 audit.check(
   "R2",
-  "Org-scoped helper functions exist",
+  "Org-scoped helper functions exist in internal schema",
   missingHelpers.length === 0,
   missingHelpers.length === 0 ? `Helpers present: ${helpers.join(", ")}.` : `Missing helpers: ${missingHelpers.join(", ")}.`
 );

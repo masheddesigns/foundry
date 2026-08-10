@@ -48,20 +48,29 @@
 **Goal:** a real, auditable settlement flow on top of immutable transactions.
 
 ### 2.1 Minimal migration (user applies to Supabase)
-Add to a new `supabase/migrations/20260810_settlements.sql` (never duplicate existing objects):
+> **2026-08-10 correction:** the earlier draft below referenced `s.user_id` in
+> `split_balances`, but `transaction_splits` has **no** `user_id` column — it has
+> `profile_id` (FK to `profiles.id`). Production failed with `ERROR: 42703: column
+> s.user_id does not exist`. The view was fixed to select `s.profile_id` (debtor)
+> and join `transactions` for `t.organization_id` (org) and `t.paid_by` (creditor);
+> it is applied via `drop view` + `create view` (the column set changed, so
+> `create or replace` would error). Column naming in this block is final
+> (`organization_id`, indexes `idx_settlements_org`/`idx_settlements_split`).
+
+The single source of truth is `supabase/migrations/20260810_settlements.sql`
+(idempotent). It applies (do not re-run the obsolete draft below):
+
 ```sql
--- profiles.upi_id
 alter table public.profiles add column if not exists upi_id text;
 
--- settlements table
 create table if not exists public.settlements (
   id uuid primary key default gen_random_uuid(),
-  org_id uuid not null references public.organizations(id) on delete cascade,
+  organization_id uuid not null references public.organizations(id) on delete cascade,
   transaction_id uuid not null references public.transactions(id) on delete cascade,
   split_id uuid not null references public.transaction_splits(id) on delete cascade,
   payer_user_id uuid references public.profiles(id) on delete set null,
   payee_user_id uuid references public.profiles(id) on delete set null,
-  amount numeric(12,2) not null check (amount > 0),
+  amount numeric(14,2) not null check (amount > 0),
   method text not null default 'upi' check (method in ('upi','cash','bank','other')),
   upi_txn_ref text,
   status text not null default 'confirmed' check (status in ('pending','confirmed','failed')),
@@ -70,37 +79,53 @@ create table if not exists public.settlements (
   note text,
   created_at timestamptz not null default now()
 );
-create index if not exists settlements_org_idx on public.settlements(org_id);
-create index if not exists settlements_split_idx on public.settlements(split_id);
+create index if not exists idx_settlements_org on public.settlements (organization_id);
+create index if not exists idx_settlements_split on public.settlements (split_id);
 
--- outstanding balance view (security_invoker so RLS applies)
-create or replace view public.split_balances
+-- outstanding balance view (security_invoker so RLS applies). NOTE: use drop +
+-- create, NOT create-or-replace, because the old broken view has a different
+-- column set. transaction_splits.profile_id = debtor; transactions.paid_by =
+-- creditor; organization comes from transactions.organization_id.
+drop view if exists public.split_balances;
+create view public.split_balances
   with (security_invoker = true) as
-select s.id as split_id,
-       s.transaction_id,
-       s.user_id,
-       s.amount,
-       coalesce(sum(st.amount) filter (where st.status = 'confirmed'), 0) as settled_amount,
-       s.amount - coalesce(sum(st.amount) filter (where st.status = 'confirmed'), 0) as outstanding,
-       (coalesce(sum(st.amount) filter (where st.status = 'confirmed'), 0) >= s.amount) as is_settled
+select
+  s.id as split_id,
+  s.transaction_id,
+  t.organization_id,
+  t.paid_by,
+  s.profile_id,
+  s.amount,
+  coalesce(sum(st.amount) filter (where st.status = 'confirmed'), 0) as settled_amount,
+  s.amount - coalesce(sum(st.amount) filter (where st.status = 'confirmed'), 0) as outstanding,
+  (coalesce(sum(st.amount) filter (where st.status = 'confirmed'), 0) >= s.amount) as is_settled
 from public.transaction_splits s
+join public.transactions t on t.id = s.transaction_id
 left join public.settlements st on st.split_id = s.id
-group by s.id, s.transaction_id, s.user_id, s.amount;
+group by s.id, s.transaction_id, t.organization_id, t.paid_by, s.profile_id, s.amount;
 
 alter table public.settlements enable row level security;
-create policy "settlements_select_org" on public.settlements
-  for select using (exists (
-    select 1 from public.organization_members om
-    where om.org_id = settlements.org_id and om.user_id = auth.uid()));
-create policy "settlements_insert_org" on public.settlements
-  for insert with check (exists (
-    select 1 from public.organization_members om
-    where om.org_id = settlements.org_id and om.user_id = auth.uid()));
+create policy "Settlements: select org member"
+  on public.settlements for select to authenticated
+  using (public.is_org_member(organization_id));
+create policy "Settlements: insert non-viewer"
+  on public.settlements for insert to authenticated
+  with check (
+    public.is_org_member(organization_id)
+    and public.is_org_viewer(organization_id) = false
+    and exists (select 1 from public.transactions t
+      where t.id = public.settlements.transaction_id
+        and t.organization_id = public.settlements.organization_id)
+    and exists (select 1 from public.transaction_splits sp
+      where sp.id = public.settlements.split_id
+        and sp.transaction_id = public.settlements.transaction_id)
+  );
 -- No update/delete policies: settlements are append-only audit records.
+grant select on public.split_balances to authenticated;
 ```
 
 ### 2.2 Data layer (`lib/data.ts` + types)
-- `Settlement` type; `getSettlements(orgId)`; `getSplitBalances(transactionId)` (via `split_balances` view); `createSettlement(input)` (single insert, `status: "confirmed"`); `getOutstandingSummary(userId)` → "you owe / you are owed" per org.
+- `Settlement` type; `getSettlements(orgId)`; `createSettlement(input)` (single insert, `status: "confirmed"`); `updateProfileUpi(userId, upiId)`. (The `split_balances` view exists in the DB for SQL-level outstanding, but the app computes balances in the financial engine from `getTransactions` + `getSettlements` — no `getSplitBalances`/`getOutstandingSummary` client API is used.)
 - `updateProfileUpi(userId, upiId)`.
 
 ### 2.3 Financial engine (`lib/financial-engine.ts`)
@@ -164,7 +189,7 @@ create policy "settlements_insert_org" on public.settlements
 - `npx tsc --noEmit && npm run lint && npm run build` clean.
 - Local prod build (`npm start`) + headless Chrome smoke: `/login`, `/` (dashboard with active states), `/transactions`, `/projects`, `/projects/<id>`, `/calendar`, `/settings` — zero console errors.
 - Settlement end-to-end (two users in an org): create expense → splits visible → Pay opens UPI link → Mark as Paid → Settled ✓ → financial engine shows net zero.
-- **User manual verification (cannot automate here):** real-browser Google OAuth on production; UPI deep link on a phone; applying the Phase-2 migration to Supabase with valid credentials.
+- **User manual verification (cannot automate here):** real-browser Google OAuth on production; UPI deep link on a phone. (Phase-2 migration applied to Supabase 2026-08-10 — view confirmed fixed.)
 
 ---
 
@@ -175,10 +200,10 @@ create policy "settlements_insert_org" on public.settlements
 | 1 | `docs/foundry-complete-product-audit.md` | Done |
 | 2 | `docs/foundry-improvement-plan.md` | Done |
 | 3 | Phase 1 — Critical bugs | Done (verified: tsc/lint/build green) |
-| 4 | `supabase/migrations/20260810_settlements.sql` | Done (user applies to Supabase) |
+| 4 | `supabase/migrations/20260810_settlements.sql` | Applied to production 2026-08-10; prod view confirmed fixed (`s.profile_id`, no `user_id`) |
 | 5 | Phase 2 — Settlements & UPI | Done (verified) |
 | 6 | Phase 3 — Tasks & subtasks | Done (verified) |
 | 7 | Phase 4 — Notes & planning | Done (verified) |
 | 8 | Phase 5 — UI state consistency | Done (verified) |
 | 9 | Phase 6 — Responsive & modals | Done (verified) |
-| 10 | Phase 7 — Final QA | Done (tsc/lint/build clean; prod smoke; engine settlement checks; user-manual items outstanding) |
+| 10 | Phase 7 — Final QA | Done (tsc/lint/build clean; all 10 audit/smoke scripts re-ran green after prod fix; dead `SUPABASE_SERVICE_ROLE_KEY` ref removed from lib/env.ts; only live-credential middleware test + manual OAuth/UPI items outstanding) |
