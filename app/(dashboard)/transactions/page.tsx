@@ -14,6 +14,7 @@ import {
   useSettlements,
 } from "@/features/shared/hooks/use-org-data";
 import { SplitSettlements } from "@/features/finance/components/split-settlements";
+import { SettleUpPanel } from "@/features/finance/components/settle-up-panel";
 import { Search, Trash2, CheckCircle2, Clock, WifiOff, MoreVertical, Edit3, RefreshCw, DollarSign } from "lucide-react";
 
 export default function TransactionsPage() {
@@ -103,6 +104,17 @@ export default function TransactionsPage() {
           <p className="text-xs text-muted-foreground">Complete record of expenses, funding, and revenue</p>
         </div>
       </div>
+
+      {/* Global Balances & Settle Up */}
+      {currentProfile && (
+        <SettleUpPanel
+          transactions={transactions}
+          settlements={settlements}
+          members={members}
+          currentUserId={currentProfile.id}
+          currency={currency}
+        />
+      )}
 
       {/* Filter and Search */}
       <div className="flex flex-col sm:flex-row gap-3">

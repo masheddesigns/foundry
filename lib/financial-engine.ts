@@ -1,4 +1,4 @@
-import { Transaction, Project, Profile, DebtOwed, DashboardMetrics, ProductCostSummary, FounderSettlementSummary, Settlement } from "@/types";
+import { Transaction, Project, Profile, DebtOwed, DashboardMetrics, ProductCostSummary, FounderSettlementSummary, Settlement, PersonBalance, UserBalances, SettlementSplit } from "@/types";
 
 export class FinancialEngine {
   /**
@@ -200,5 +200,87 @@ export class FinancialEngine {
         status,
       };
     });
+  }
+
+  /**
+   * Per-person outstanding balances from the current user's perspective.
+   * Never consults the stale transaction_splits.is_settled flag — every
+   * outstanding amount is derived from the confirmed settlements table.
+   */
+  static calculateUserBalances(
+    transactions: Transaction[],
+    profiles: Profile[],
+    settlements: Settlement[],
+    currentUserId: string,
+  ): UserBalances {
+    const oweMap = new Map<string, { amount: number; count: number }>();
+    const owedMap = new Map<string, { amount: number; count: number }>();
+    const profileMap = new Map(profiles.map((p) => [p.id, p.name]));
+
+    for (const t of transactions) {
+      if (t.type !== "expense" || !t.splits || t.splits.length === 0) continue;
+
+      for (const s of t.splits) {
+        if (s.profile_id === t.paid_by) continue;
+        const settled = FinancialEngine.settledAmountForSplit(s.id, settlements);
+        const outstanding = Math.max(0, (s.amount || 0) - settled);
+        if (outstanding <= 0) continue;
+
+        if (t.paid_by === currentUserId && s.profile_id !== currentUserId) {
+          const entry = owedMap.get(s.profile_id) ?? { amount: 0, count: 0 };
+          entry.amount += outstanding;
+          entry.count++;
+          owedMap.set(s.profile_id, entry);
+        }
+        if (s.profile_id === currentUserId && t.paid_by !== currentUserId) {
+          const entry = oweMap.get(t.paid_by) ?? { amount: 0, count: 0 };
+          entry.amount += outstanding;
+          entry.count++;
+          oweMap.set(t.paid_by, entry);
+        }
+      }
+    }
+
+    const toBalances = (map: Map<string, { amount: number; count: number }>): PersonBalance[] =>
+      Array.from(map.entries())
+        .map(([profileId, { amount, count }]) => ({
+          profileId,
+          profileName: profileMap.get(profileId) ?? "Teammate",
+          amount: Math.round(amount * 100) / 100,
+          splitCount: count,
+        }))
+        .sort((a, b) => b.amount - a.amount);
+
+    return {
+      youOwe: toBalances(oweMap),
+      owedToYou: toBalances(owedMap),
+    };
+  }
+
+  /**
+   * Every outstanding split where `debtorId` owes `creditorId` money — the
+   * constituent transactions behind a net balance. Used by the Settle Up
+   * confirmation screen so the user sees exactly what will be settled.
+   */
+  static getConstituentSplits(
+    transactions: Transaction[],
+    settlements: Settlement[],
+    debtorId: string,
+    creditorId: string,
+  ): SettlementSplit[] {
+    const results: SettlementSplit[] = [];
+
+    for (const t of transactions) {
+      if (t.type !== "expense" || t.paid_by !== creditorId || !t.splits) continue;
+      for (const s of t.splits) {
+        if (s.profile_id !== debtorId || s.profile_id === t.paid_by) continue;
+        const settled = FinancialEngine.settledAmountForSplit(s.id, settlements);
+        const outstanding = Math.max(0, (s.amount || 0) - settled);
+        if (outstanding <= 0) continue;
+        results.push({ split: s, outstanding, transaction: t });
+      }
+    }
+
+    return results;
   }
 }

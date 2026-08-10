@@ -495,9 +495,12 @@ export interface DashboardData {
   metrics: ReturnType<typeof FinancialEngine.calculateMetrics>;
   debts: ReturnType<typeof FinancialEngine.calculateDebts>;
   productCosts: ReturnType<typeof FinancialEngine.calculateProductCosts>;
+  transactions: Transaction[];
   recentTransactions: Transaction[];
   projects: Project[];
   profiles: Profile[];
+  members: OrganizationMember[];
+  settlements: Settlement[];
   openTasks: Task[];
   upcomingEvents: CalendarEvent[];
   pendingSplitTotal: number;
@@ -533,9 +536,12 @@ export function useDashboardData() {
         metrics,
         debts: FinancialEngine.calculateDebts(transactions, profiles, settlements),
         productCosts: FinancialEngine.calculateProductCosts(transactions, projects),
+        transactions,
         recentTransactions: transactions.slice(0, 5),
         projects,
         profiles,
+        members,
+        settlements,
         openTasks,
         upcomingEvents,
         pendingSplitTotal: metrics.pendingSplitTotal,

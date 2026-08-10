@@ -2,7 +2,8 @@
 
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { useOrg } from "@/components/org-context";
-import { useDashboardData } from "@/features/shared/hooks/use-org-data";
+import { useDashboardData, useCurrentUser } from "@/features/shared/hooks/use-org-data";
+import { SettleUpPanel } from "@/features/finance/components/settle-up-panel";
 import { DollarSign, TrendingDown, ArrowUpRight, Handshake, ChevronRight, Activity, CalendarDays, ListChecks, RefreshCw } from "lucide-react";
 import Link from "next/link";
 
@@ -10,6 +11,7 @@ export default function DashboardPage() {
   const { currentOrg } = useOrg();
   const currency = currentOrg?.currency || "INR";
   const { data, isLoading, isError, refetch } = useDashboardData();
+  const { data: current } = useCurrentUser();
 
   const metrics = data?.metrics;
   const debts = data?.debts ?? [];
@@ -18,6 +20,10 @@ export default function DashboardPage() {
   const openTasks = data?.openTasks ?? [];
   const upcomingEvents = data?.upcomingEvents ?? [];
   const pendingSplitTotal = data?.pendingSplitTotal ?? 0;
+  const members = data?.members ?? [];
+  const settlements = data?.settlements ?? [];
+  const transactions = data?.transactions ?? [];
+  const currentUserId = current?.profile?.id ?? "";
 
   if (isLoading || !metrics) {
     return (
@@ -116,6 +122,17 @@ export default function DashboardPage() {
           </div>
         </div>
       </div>
+
+      {/* Global Balances & Settle Up */}
+      {currentUserId && (
+        <SettleUpPanel
+          transactions={transactions}
+          settlements={settlements}
+          members={members}
+          currentUserId={currentUserId}
+          currency={currency}
+        />
+      )}
 
       {/* Planning strip: upcoming events + open tasks + outstanding */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
