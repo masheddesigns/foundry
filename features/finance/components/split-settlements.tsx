@@ -39,6 +39,9 @@ function buildUpiLink(upiId: string, name: string, amount: number, note: string,
 export function SplitSettlements({ transaction, currentUserId, members, settlements, currency }: SplitSettlementsProps) {
   const createSettlement = useCreateSettlement();
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+  const [settleAllOpen, setSettleAllOpen] = useState(false);
+  const [isSettlingAll, setIsSettlingAll] = useState(false);
+  const [settleAllError, setSettleAllError] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const memberById = useMemo(() => new Map(members.map((m) => [m.user_id, m])), [members]);
@@ -85,8 +88,73 @@ export function SplitSettlements({ transaction, currentUserId, members, settleme
 
   if (!transaction.splits || transaction.splits.length === 0) return null;
 
+  // Splits that still have an outstanding balance for this transaction.
+  const outstandingSplits = transaction.splits
+    .filter((split) => {
+      const splitId = split.id ?? "";
+      const settledAmount = settledBySplit.get(splitId) || 0;
+      const outstanding = Math.max(0, (split.amount || 0) - settledAmount);
+      return outstanding > 0 && split.is_settled !== true;
+    })
+    .map((split) => {
+      const splitId = split.id ?? "";
+      const settledAmount = settledBySplit.get(splitId) || 0;
+      const outstanding = Math.max(0, (split.amount || 0) - settledAmount);
+      const member = memberById.get(split.profile_id);
+      return {
+        splitId,
+        profileId: split.profile_id,
+        amount: outstanding,
+        name: member?.user_name || split.profile_name || "Teammate",
+      };
+    });
+
+  const isPayer = transaction.paid_by === currentUserId;
+  // "Settle All" is eligible only when the current user is the payer and at
+  // least two co-founders still owe money on this transaction.
+  const canSettleAll = isPayer && outstandingSplits.length >= 2;
+
+  const handleSettleAll = async () => {
+    setIsSettlingAll(true);
+    setSettleAllError("");
+    try {
+      await Promise.all(
+        outstandingSplits.map((s) =>
+          createSettlement.mutateAsync({
+            organization_id: transaction.organization_id,
+            transaction_id: transaction.id,
+            split_id: s.splitId,
+            payer_user_id: s.profileId,
+            payee_user_id: currentUserId,
+            amount: s.amount,
+            method: "upi",
+          })
+        )
+      );
+      setSettleAllOpen(false);
+    } catch (err) {
+      setSettleAllError(err instanceof Error ? err.message : "Failed to settle all splits.");
+    } finally {
+      setIsSettlingAll(false);
+    }
+  };
+
   return (
     <div className="mt-2 space-y-1 border-t border-border pt-2">
+      {canSettleAll && (
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-blue-500/5 border border-blue-500/20 px-2.5 py-1.5">
+          <span className="text-[11px] text-muted-foreground font-medium">
+            {outstandingSplits.length} co-founders owe you {formatCurrency(outstandingSplits.reduce((sum, s) => sum + s.amount, 0), currency)}
+          </span>
+          <button
+            onClick={() => setSettleAllOpen(true)}
+            className="shrink-0 rounded-lg bg-primary px-2.5 py-1 text-[11px] font-bold text-primary-foreground shadow hover:bg-blue-600 transition-colors"
+          >
+            Settle All
+          </button>
+        </div>
+      )}
+
       {transaction.splits.map((split) => {
         const splitId = split.id ?? "";
         const settledAmount = settledBySplit.get(splitId) || 0;
@@ -95,7 +163,6 @@ export function SplitSettlements({ transaction, currentUserId, members, settleme
         const splitMember = memberById.get(split.profile_id);
         const name = splitMember?.user_name || split.profile_name || "Teammate";
         const isMine = split.profile_id === currentUserId;
-        const isPayer = transaction.paid_by === currentUserId;
 
         return (
           <div key={split.id ?? `${transaction.id}-${split.profile_id}`} className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -200,6 +267,37 @@ export function SplitSettlements({ transaction, currentUserId, members, settleme
         variant="default"
         onConfirm={handleConfirm}
         onClose={() => setPendingAction(null)}
+      />
+
+      <ConfirmDialog
+        isOpen={settleAllOpen}
+        title="Settle all outstanding splits?"
+        description={
+          <div>
+            <p className="font-bold text-foreground mb-2">This will mark the following as received from co-founders:</p>
+            <div className="space-y-1.5">
+              {outstandingSplits.map((s) => (
+                <div key={s.splitId} className="flex items-center justify-between rounded-lg bg-surface-muted border border-border px-2.5 py-1.5 text-xs">
+                  <span className="font-semibold text-foreground">{s.name}</span>
+                  <span className="font-numeric font-bold text-emerald-600 dark:text-emerald-400">{formatCurrency(s.amount, currency)}</span>
+                </div>
+              ))}
+            </div>
+            <p className="mt-2 text-muted-foreground">
+              Total: <span className="font-bold text-foreground">{formatCurrency(outstandingSplits.reduce((sum, s) => sum + s.amount, 0), currency)}</span>. This records settlements against the original transaction and cannot be undone.
+            </p>
+            {settleAllError && (
+              <p className="mt-2 rounded-lg bg-rose-500/10 border border-rose-500/20 px-2.5 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400">
+                {settleAllError}
+              </p>
+            )}
+          </div>
+        }
+        confirmLabel={isSettlingAll ? "Settling…" : "Settle All"}
+        variant="default"
+        isLoading={isSettlingAll}
+        onConfirm={handleSettleAll}
+        onClose={() => setSettleAllOpen(false)}
       />
     </div>
   );

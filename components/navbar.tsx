@@ -30,7 +30,7 @@ export function Navbar({ onOpenCommand }: NavbarProps) {
   const realtimeDot =
     realtimeStatus === "connected"
       ? "bg-emerald-500"
-      : realtimeStatus === "connecting"
+      : realtimeStatus === "connecting" || realtimeStatus === "reconnecting"
         ? "bg-amber-500 animate-pulse"
         : "bg-rose-500";
   const realtimeLabel =
@@ -38,7 +38,11 @@ export function Navbar({ onOpenCommand }: NavbarProps) {
       ? "Live sync connected"
       : realtimeStatus === "connecting"
         ? "Connecting to live sync..."
-        : "Live sync unavailable";
+        : realtimeStatus === "reconnecting"
+          ? "Live sync reconnecting..."
+          : realtimeStatus === "error"
+            ? "Live sync error — changes may not sync automatically"
+            : "Live sync offline";
 
   return (
     <header className="sticky top-0 z-30 w-full glass-card border-b px-4 py-2.5" suppressHydrationWarning>
@@ -50,7 +54,7 @@ export function Navbar({ onOpenCommand }: NavbarProps) {
           </Link>
 
           <div className="flex items-center gap-2" suppressHydrationWarning>
-            <Link href="/" className="hidden xs:inline text-base font-bold tracking-tight text-foreground hover:opacity-90 transition-opacity">
+            <Link href="/" className="hidden sm:inline text-base font-bold tracking-tight text-foreground hover:opacity-90 transition-opacity">
               Foundry
             </Link>
             {/* Multi-Tenant Organization Switcher */}
@@ -74,7 +78,17 @@ export function Navbar({ onOpenCommand }: NavbarProps) {
               aria-label={realtimeLabel}
             >
               <span className={`h-2 w-2 rounded-full ${realtimeDot}`} />
-              <span className="hidden sm:inline text-[11px] font-semibold text-muted-foreground">Live</span>
+              <span className="hidden sm:inline text-[11px] font-semibold text-muted-foreground">
+                {realtimeStatus === "connected"
+                  ? "Live"
+                  : realtimeStatus === "connecting"
+                    ? "Connecting"
+                    : realtimeStatus === "reconnecting"
+                      ? "Reconnecting"
+                      : realtimeStatus === "error"
+                        ? "Sync error"
+                        : "Offline"}
+              </span>
             </div>
           )}
 

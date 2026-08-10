@@ -32,6 +32,7 @@ declare
     'tasks',
     'calendar_events',
     'account_mappings',
+    'categories',
     'export_batches',
     'activity',
     'settlements'

@@ -12,7 +12,22 @@ import { getSupabaseConfig } from "./env";
 
 const { url, anonKey } = getSupabaseConfig();
 
-export const supabase = createBrowserClient(url, anonKey);
+// Outside a browser (Node test harness, edge SSR) @supabase/ssr requires an
+// explicit cookie store. A memory store keeps the client functional in those
+// runtimes; the browser path keeps the default document.cookie storage.
+const isBrowser = typeof window !== "undefined";
+const memoryCookieStore = (() => {
+  const cookies = new Map<string, string>();
+  return {
+    getAll: () =>
+      Array.from(cookies.entries()).map(([name, value]) => ({ name, value })),
+    setAll: (items: { name: string; value: string; options?: unknown }[]) => {
+      for (const c of items) cookies.set(c.name, c.value);
+    },
+  };
+})();
+
+export const supabase = createBrowserClient(url, anonKey, isBrowser ? undefined : { cookies: memoryCookieStore });
 
 export async function getCurrentSession() {
   const { data, error } = await supabase.auth.getSession();

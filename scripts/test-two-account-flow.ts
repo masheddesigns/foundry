@@ -110,6 +110,69 @@ async function runLiveFlow(): Promise<void> {
 
     audit.check("T5", "Live two-account invite + accept flow completed", true, "Both accounts created, org + invite + accept executed, membership asserted.");
     audit.check("T6", "Live cross-org read isolation verified", true, "Tenant isolation confirmed on live DB.");
+
+    // T7: live cross-account realtime delivery — the P0 acceptance criterion.
+    // B (authenticated, org member) subscribes exactly like lib/realtime.tsx
+    // (org-scoped postgres_changes on projects); A mutates; B must receive the
+    // event within the timeout. A uses a second signed-in client so both
+    // sessions are live concurrently, mirroring two browsers.
+    const memoryCookies = () => {
+      const cookies = new Map<string, string>();
+      return {
+        getAll: () => Array.from(cookies.entries()).map(([name, value]) => ({ name, value })),
+        setAll: (items: { name: string; value: string; options?: unknown }[]) => {
+          for (const c of items) cookies.set(c.name, c.value);
+        },
+      };
+    };
+    const clientA = createBrowserClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, {
+      cookies: memoryCookies(),
+    });
+    const loginA2 = await clientA.auth.signInWithPassword({ email: emailA, password: pw });
+    if (loginA2.error) throw loginA2.error;
+
+    let realtimeOk = false;
+    let realtimeErr = "";
+    const probeId = uuid();
+    try {
+      realtimeOk = await new Promise<boolean>((resolve) => {
+        const timeout = setTimeout(() => resolve(false), 20000);
+        const ch = supabase
+          .channel(`org-sync-${orgId}`)
+          .on(
+            "postgres_changes",
+            { event: "INSERT", schema: "public", table: "projects", filter: `organization_id=eq.${orgId}` },
+            (payload) => {
+              clearTimeout(timeout);
+              supabase.removeChannel(ch);
+              resolve(true);
+            }
+          )
+          .subscribe(async (status) => {
+            if (status !== "SUBSCRIBED") return;
+            const { error } = await clientA.from("projects").insert({
+              id: probeId,
+              organization_id: orgId,
+              name: "RT Cross-Account Probe",
+            });
+            if (error) {
+              clearTimeout(timeout);
+              realtimeErr = `insert failed: ${error.message}`;
+              resolve(false);
+            }
+          });
+      });
+      // Cleanup after the event has had time to decode — deleting the row
+      // immediately after insert makes the realtime engine drop the INSERT.
+      try {
+        await clientA.from("projects").delete().eq("id", probeId);
+      } catch {
+        /* cleanup is best-effort */
+      }
+    } catch (e) {
+      realtimeErr = (e as Error).message;
+    }
+    audit.check("T7", "Live cross-account realtime delivery (A mutates → B receives)", realtimeOk, realtimeOk ? "B received A's project INSERT via org-scoped postgres_changes within the timeout." : `Realtime event not delivered: ${realtimeErr || "timeout"}`);
   } finally {
     if (orgId) await data.deleteOrganization(orgId).catch(() => {});
     await admin.auth.admin.deleteUser(uidA).catch(() => {});

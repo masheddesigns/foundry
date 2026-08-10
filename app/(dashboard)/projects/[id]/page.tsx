@@ -157,18 +157,18 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
       {/* OVERVIEW TAB */}
       {activeTab === "overview" && (
         <div className="space-y-5 animate-fade-in">
-          <div className="grid grid-cols-3 gap-3">
-            <div className="glass-card rounded-2xl p-4 border border-rose-500/20">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
+            <div className="glass-card rounded-2xl p-3 sm:p-4 border border-rose-500/20 min-w-0">
               <div className="text-[11px] text-muted-foreground font-medium">Spent</div>
-              <div className="mt-1 text-lg font-bold text-rose-600 dark:text-rose-400 font-numeric">{formatCurrency(spent, currency)}</div>
+              <div className="mt-1 text-base sm:text-lg font-bold text-rose-600 dark:text-rose-400 font-numeric truncate">{formatCurrency(spent, currency)}</div>
             </div>
-            <div className="glass-card rounded-2xl p-4 border border-blue-500/20">
+            <div className="glass-card rounded-2xl p-3 sm:p-4 border border-blue-500/20 min-w-0">
               <div className="text-[11px] text-muted-foreground font-medium">Funded</div>
-              <div className="mt-1 text-lg font-bold text-blue-600 dark:text-blue-400 font-numeric">{formatCurrency(funded, currency)}</div>
+              <div className="mt-1 text-base sm:text-lg font-bold text-blue-600 dark:text-blue-400 font-numeric truncate">{formatCurrency(funded, currency)}</div>
             </div>
-            <div className="glass-card rounded-2xl p-4 border border-emerald-500/20">
+            <div className="glass-card rounded-2xl p-3 sm:p-4 border border-emerald-500/20 min-w-0">
               <div className="text-[11px] text-muted-foreground font-medium">Net Balance</div>
-              <div className="mt-1 text-lg font-bold text-emerald-600 dark:text-emerald-400 font-numeric">{formatCurrency(funded - spent, currency)}</div>
+              <div className="mt-1 text-base sm:text-lg font-bold text-emerald-600 dark:text-emerald-400 font-numeric truncate">{formatCurrency(funded - spent, currency)}</div>
             </div>
           </div>
 
@@ -240,12 +240,12 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           <h3 className="text-sm font-bold text-foreground">Project Financial Ledger</h3>
           <div className="divide-y divide-border">
             {projectTransactions.map((t) => (
-              <div key={t.id} className="flex items-center justify-between py-3">
-                <div>
-                  <div className="text-xs font-bold text-foreground">{t.description || t.category}</div>
-                  <div className="text-[11px] text-muted-foreground">{t.type.toUpperCase()} • {formatDate(t.transaction_date)}</div>
+              <div key={t.id} className="flex items-center justify-between gap-2 py-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-foreground truncate">{t.description || t.category}</div>
+                  <div className="text-[11px] text-muted-foreground truncate">{t.type.toUpperCase()} • {formatDate(t.transaction_date)}</div>
                 </div>
-                <div className={`font-numeric text-xs font-bold ${t.type === "expense" ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"}`}>
+                <div className={`font-numeric text-xs font-bold shrink-0 ${t.type === "expense" ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"}`}>
                   {formatCurrency(t.amount, currency)}
                 </div>
               </div>
@@ -341,10 +341,19 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                           </button>
                         )}
                         {task.subtasks && task.subtasks.length > 0 && (
-                          <div className="mt-2 space-y-1 pl-1">
+                          <div className="mt-2 space-y-1.5 pl-1">
                             {task.subtasks.map((st) => (
                               <div key={st.id} className="flex items-center gap-2 text-[11px]">
-                                <span className="text-primary font-bold">└</span>
+                                <span className="text-primary font-bold shrink-0">└</span>
+                                <button
+                                  onClick={() => updateTask.mutateAsync({ taskId: st.id, input: { status: st.status === "done" ? "todo" : "done" } })}
+                                  aria-label={st.status === "done" ? `Mark ${st.title} as to do` : `Mark ${st.title} as done`}
+                                  className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors ${
+                                    st.status === "done" ? "bg-emerald-500 border-emerald-500 text-white" : "border-border hover:border-emerald-500"
+                                  }`}
+                                >
+                                  {st.status === "done" && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+                                </button>
                                 <span className={st.status === "done" ? "line-through text-muted-foreground" : "text-foreground"}>
                                   {st.title}
                                 </span>
@@ -446,7 +455,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                       </button>
                     </div>
                   </div>
-                  <div className="text-xs text-muted-foreground whitespace-pre-wrap font-mono">{n.content}</div>
+                  <div className="text-xs text-muted-foreground whitespace-pre-wrap font-mono break-words">{n.content}</div>
                   <div className="text-[10px] text-muted-foreground pt-2 border-t border-border">
                     By {n.author_name} • {formatDate(n.created_at)}
                     {n.updated_at && n.updated_at !== n.created_at && <span> • Updated {formatDate(n.updated_at)}</span>}

@@ -71,6 +71,17 @@ export interface Project {
   updated_at?: string;
 }
 
+export interface Category {
+  id: string;
+  organization_id: string;
+  name: string;
+  type: TransactionType;
+  icon?: string;
+  description?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export interface TransactionSplit {
   id?: string;
   transaction_id?: string;

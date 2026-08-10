@@ -66,7 +66,7 @@ export default function DashboardPage() {
             <span className="text-[11px] font-semibold uppercase tracking-wider">Available Cash</span>
             <DollarSign className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
           </div>
-          <div suppressHydrationWarning className="mt-2 text-xl font-extrabold text-foreground font-numeric">
+          <div suppressHydrationWarning className="mt-2 text-lg sm:text-xl font-extrabold text-foreground font-numeric truncate">
             {formatCurrency(metrics.availableCash, currency)}
           </div>
           <div className="mt-1 text-[10px] text-muted-foreground font-medium">
@@ -80,7 +80,7 @@ export default function DashboardPage() {
             <span className="text-[11px] font-semibold uppercase tracking-wider">Monthly Burn</span>
             <TrendingDown className="h-4 w-4 text-rose-600 dark:text-rose-400" />
           </div>
-          <div suppressHydrationWarning className="mt-2 text-xl font-extrabold text-rose-600 dark:text-rose-400 font-numeric">
+          <div suppressHydrationWarning className="mt-2 text-lg sm:text-xl font-extrabold text-rose-600 dark:text-rose-400 font-numeric truncate">
             {formatCurrency(metrics.monthlyBurnRate, currency)}
           </div>
           <div className="mt-1 text-[10px] text-muted-foreground font-medium">
@@ -94,7 +94,7 @@ export default function DashboardPage() {
             <span className="text-[11px] font-semibold uppercase tracking-wider">Total Income</span>
             <ArrowUpRight className="h-4 w-4 text-blue-600 dark:text-blue-400" />
           </div>
-          <div suppressHydrationWarning className="mt-2 text-xl font-extrabold text-blue-600 dark:text-blue-400 font-numeric">
+          <div suppressHydrationWarning className="mt-2 text-lg sm:text-xl font-extrabold text-blue-600 dark:text-blue-400 font-numeric truncate">
             {formatCurrency(metrics.totalIncome, currency)}
           </div>
           <div className="mt-1 text-[10px] text-muted-foreground font-medium">
@@ -108,7 +108,7 @@ export default function DashboardPage() {
             <span className="text-[11px] font-semibold uppercase tracking-wider">Pending Splits</span>
             <Handshake className="h-4 w-4 text-amber-600 dark:text-amber-400" />
           </div>
-          <div className="mt-2 text-xl font-extrabold text-amber-600 dark:text-amber-400 font-numeric">
+          <div className="mt-2 text-lg sm:text-xl font-extrabold text-amber-600 dark:text-amber-400 font-numeric truncate">
             {formatCurrency(metrics.pendingSplitTotal, currency)}
           </div>
           <div className="mt-1 text-[10px] text-muted-foreground font-medium">
@@ -124,8 +124,8 @@ export default function DashboardPage() {
             <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
               <CalendarDays className="h-4 w-4 text-primary" /> Upcoming Events
             </h3>
-            <Link href="/calendar" className="text-xs font-bold text-primary hover:underline flex items-center gap-1">
-              Calendar <ChevronRight className="h-3.5 w-3.5" />
+            <Link href="/planning" className="text-xs font-bold text-primary hover:underline flex items-center gap-1">
+              Planning <ChevronRight className="h-3.5 w-3.5" />
             </Link>
           </div>
 
@@ -231,13 +231,13 @@ export default function DashboardPage() {
         ) : (
           <div className="divide-y divide-border">
             {debts.map((d, i) => (
-              <div key={i} className="py-2.5 flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-foreground">{d.from_name}</span>
-                  <span className="text-muted-foreground">owes</span>
-                  <span className="font-bold text-foreground">{d.to_name}</span>
+              <div key={i} className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-bold text-foreground truncate">{d.from_name}</span>
+                  <span className="text-muted-foreground shrink-0">owes</span>
+                  <span className="font-bold text-foreground truncate">{d.to_name}</span>
                 </div>
-                <div className="font-extrabold text-amber-600 dark:text-amber-400 font-numeric">
+                <div className="font-extrabold text-amber-600 dark:text-amber-400 font-numeric shrink-0">
                   {formatCurrency(d.amount, currency)}
                 </div>
               </div>
@@ -265,9 +265,9 @@ export default function DashboardPage() {
           <div className="space-y-2">
             {productCosts.map((pc) => (
               <div key={pc.projectId} className="space-y-1">
-                <div className="flex items-center justify-between text-xs font-medium">
-                  <span className="text-foreground font-bold">{pc.emoji} {pc.projectName}</span>
-                  <span className="text-muted-foreground font-numeric">{formatCurrency(pc.totalExpense, currency)} ({pc.percentage.toFixed(1)}%)</span>
+                <div className="flex items-center justify-between gap-2 text-xs font-medium">
+                  <span className="text-foreground font-bold truncate min-w-0">{pc.emoji} {pc.projectName}</span>
+                  <span className="text-muted-foreground font-numeric shrink-0">{formatCurrency(pc.totalExpense, currency)} ({pc.percentage.toFixed(1)}%)</span>
                 </div>
                 <div className="h-2 w-full rounded-full bg-surface-muted overflow-hidden">
                   <div className="h-full bg-primary rounded-full transition-all duration-500" style={{ width: `${pc.percentage}%` }} />
@@ -290,12 +290,12 @@ export default function DashboardPage() {
           </div>
           <div className="divide-y divide-border">
             {recentTx.map((tx) => (
-              <div key={tx.id} className="py-2.5 flex items-center justify-between text-xs">
-                <div>
-                  <span className="font-bold text-foreground">{tx.description || tx.category}</span>
-                  <span className="text-muted-foreground ml-2">{tx.category}</span>
+              <div key={tx.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                <div className="min-w-0">
+                  <span className="font-bold text-foreground truncate block">{tx.description || tx.category}</span>
+                  <span className="text-muted-foreground text-[11px] truncate block">{tx.category}</span>
                 </div>
-                <span className={`font-extrabold font-numeric ${tx.type === "expense" ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"}`}>
+                <span className={`font-extrabold font-numeric shrink-0 ${tx.type === "expense" ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"}`}>
                   {tx.type === "expense" ? "-" : "+"}{formatCurrency(tx.amount, currency)}
                 </span>
               </div>

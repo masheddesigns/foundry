@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Transaction, TransactionType, Project } from "@/types";
+import { Transaction, TransactionType, Project, TaskPriority, OrgRole } from "@/types";
 import { getCurrencySymbol } from "@/lib/utils";
 import { useOrg } from "@/components/org-context";
 import {
@@ -10,18 +10,26 @@ import {
   useOrgMembers,
   useProjects,
   useCurrentUser,
+  useCategories,
+  useCreateTask,
+  useCreateNote,
+  useCreateCalendarEvent,
 } from "@/features/shared/hooks/use-org-data";
-import { X, DollarSign, ArrowUpRight, TrendingDown, RefreshCw, Check } from "lucide-react";
+import { X, DollarSign, ArrowUpRight, TrendingDown, RefreshCw, Check, ListTodo, StickyNote, CalendarDays } from "lucide-react";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
+import { CategorySelect } from "@/components/category-select";
+
+export type QuickAddKind = "transaction" | "task" | "note" | "event";
 
 interface QuickAddSheetProps {
   isOpen: boolean;
   onClose: () => void;
   transactionToEdit?: Transaction | null;
   onSaved?: () => void;
+  initialKind?: QuickAddKind;
 }
 
-export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: QuickAddSheetProps) {
+export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, initialKind }: QuickAddSheetProps) {
   const amountInputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const { currentOrg } = useOrg();
@@ -30,6 +38,11 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: Q
   const { data: current } = useCurrentUser();
   const createTransaction = useCreateTransaction();
   const updateTransaction = useUpdateTransaction();
+  const createTask = useCreateTask();
+  const createNote = useCreateNote();
+  const createEvent = useCreateCalendarEvent();
+  const { data: categories = [] } = useCategories();
+  const expenseCategories = categories.filter((c) => c.type === "expense").map((c) => c.name);
 
   const currentProfile = current?.profile ?? null;
 
@@ -40,15 +53,35 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: Q
         ? [{ id: currentProfile.id, name: currentProfile.name }]
         : [];
 
+  // Universal Quick Add kind selector. The edit flow is transaction-only.
+  const [kind, setKind] = useState<QuickAddKind>(transactionToEdit ? "transaction" : (initialKind ?? "transaction"));
+
   const [type, setType] = useState<TransactionType>("expense");
   const [amount, setAmount] = useState<string>("");
-  const [category, setCategory] = useState<string>("Cloud Infrastructure");
+  const [category, setCategory] = useState<string>("");
   const [description, setDescription] = useState<string>("");
   const [paidBy, setPaidBy] = useState<string>(payerOptions[0]?.id || "");
   const [projectId, setProjectId] = useState<string>(projects[0]?.id || "");
   const [enableSplit, setEnableSplit] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState("");
+
+  // Task / Note / Event form state.
+  const [taskTitle, setTaskTitle] = useState("");
+  const [taskDescription, setTaskDescription] = useState("");
+  const [taskPriority, setTaskPriority] = useState<TaskPriority>("medium");
+  const [taskAssignee, setTaskAssignee] = useState<string>("");
+  const [taskDueDate, setTaskDueDate] = useState<string>("");
+  const [noteTitle, setNoteTitle] = useState("");
+  const [noteContent, setNoteContent] = useState("");
+  const [eventTitle, setEventTitle] = useState("");
+  const [eventDescription, setEventDescription] = useState("");
+  const [eventLocation, setEventLocation] = useState("");
+  const [eventStart, setEventStart] = useState("");
+  const [eventEnd, setEventEnd] = useState("");
+  const [taskProjectId, setTaskProjectId] = useState<string>(projects[0]?.id || "");
+  const [noteProjectId, setNoteProjectId] = useState<string>(projects[0]?.id || "");
+  const [eventProjectId, setEventProjectId] = useState<string>("");
 
   const orgCurrency = currentOrg?.currency || "INR";
   const currencySymbol = getCurrencySymbol(orgCurrency);
@@ -61,6 +94,7 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: Q
   if (isOpen && seedFor !== seedKey) {
     setSeedKey(seedFor);
     if (transactionToEdit) {
+      setKind("transaction");
       setType(transactionToEdit.type);
       setAmount(transactionToEdit.amount.toString());
       setCategory(transactionToEdit.category);
@@ -69,15 +103,44 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: Q
       setProjectId(transactionToEdit.project_id || "");
       setEnableSplit(transactionToEdit.splits && transactionToEdit.splits.length > 0);
     } else {
+      setKind(initialKind ?? "transaction");
       setType("expense");
       setAmount("");
-      setCategory("Cloud Infrastructure");
+      setCategory("");
       setDescription("");
       setPaidBy(payerOptions[0]?.id || "");
       setProjectId(projects[0]?.id || "");
       setEnableSplit(true);
+      setTaskTitle("");
+      setTaskDescription("");
+      setTaskPriority("medium");
+      setTaskAssignee("");
+      setTaskDueDate("");
+      setTaskProjectId(projects[0]?.id || "");
+      setNoteTitle("");
+      setNoteContent("");
+      setNoteProjectId(projects[0]?.id || "");
+      setEventTitle("");
+      setEventDescription("");
+      setEventLocation("");
+      setEventStart("");
+      setEventEnd("");
+      setEventProjectId("");
     }
     setErrorMessage("");
+  }
+
+  // Default a fresh form to the first expense category once the org list
+  // loads (render-time adjustment, same documented pattern as the seeding
+  // block above). Never overrides an explicit selection or an edit target.
+  if (
+    isOpen &&
+    !transactionToEdit &&
+    seedKey === "__new__" &&
+    !category &&
+    expenseCategories.length > 0
+  ) {
+    setCategory(expenseCategories[0]);
   }
 
   useEffect(() => {
@@ -99,13 +162,23 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: Q
 
   if (!isOpen) return null;
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const closeAfterSave = () => {
+    setAmount("");
+    setDescription("");
+    setTaskTitle("");
+    setTaskDescription("");
+    setNoteTitle("");
+    setNoteContent("");
+    setEventTitle("");
+    setEventDescription("");
+    setEventLocation("");
+    if (onSaved) onSaved();
+    onClose();
+  };
+
+  const handleTransactionSubmit = async () => {
     const parsedAmount = parseFloat(amount);
     if (!parsedAmount || parsedAmount <= 0) return;
-
-    setIsSaving(true);
-    setErrorMessage("");
 
     const splitProfiles = enableSplit ? payerOptions : payerOptions.filter((p: any) => p.id === paidBy);
     const splitAmount = enableSplit ? parsedAmount / (payerOptions.length || 1) : parsedAmount;
@@ -116,59 +189,148 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: Q
       is_settled: p.id === paidBy,
     }));
 
-    try {
-      if (transactionToEdit) {
-        await updateTransaction.mutateAsync({
-          txId: transactionToEdit.id,
-          input: {
-            type,
-            amount: parsedAmount,
-            category,
-            description: description || null,
-            paid_by: paidBy,
-            project_id: projectId || null,
-            splits,
-          },
-        });
-      } else {
-        await createTransaction.mutateAsync({
+    if (transactionToEdit) {
+      await updateTransaction.mutateAsync({
+        txId: transactionToEdit.id,
+        input: {
           type,
           amount: parsedAmount,
-          currency: currentOrg?.currency || "INR",
           category,
           description: description || null,
           paid_by: paidBy,
           project_id: projectId || null,
-          payment_method: "card",
-          transaction_date: new Date().toISOString(),
           splits,
-        });
-      }
+        },
+      });
+    } else {
+      await createTransaction.mutateAsync({
+        type,
+        amount: parsedAmount,
+        currency: currentOrg?.currency || "INR",
+        category,
+        description: description || null,
+        paid_by: paidBy,
+        project_id: projectId || null,
+        payment_method: "card",
+        transaction_date: new Date().toISOString(),
+        splits,
+      });
+    }
+  };
 
-      setAmount("");
-      setDescription("");
-      if (onSaved) onSaved();
-      onClose();
+  const handleTaskSubmit = async () => {
+    if (!taskTitle.trim()) return;
+    await createTask.mutateAsync({
+      project_id: taskProjectId,
+      title: taskTitle.trim(),
+      description: taskDescription.trim() || null,
+      priority: taskPriority,
+      assignee_id: taskAssignee || null,
+      due_date: taskDueDate ? new Date(`${taskDueDate}T12:00:00`).toISOString() : null,
+    });
+  };
+
+  const handleNoteSubmit = async () => {
+    if (!noteTitle.trim()) return;
+    await createNote.mutateAsync({
+      projectId: noteProjectId,
+      input: {
+        title: noteTitle.trim(),
+        content: noteContent.trim() || undefined,
+      },
+    });
+  };
+
+  const handleEventSubmit = async () => {
+    if (!eventTitle.trim()) return;
+    if (!eventStart || !eventEnd) return;
+    const start = new Date(eventStart);
+    const end = new Date(eventEnd);
+    if (end <= start) {
+      setErrorMessage("End time must be after start time.");
+      return;
+    }
+    await createEvent.mutateAsync({
+      project_id: eventProjectId || null,
+      task_id: null,
+      title: eventTitle.trim(),
+      description: eventDescription.trim() || null,
+      start_at: start.toISOString(),
+      end_at: end.toISOString(),
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      location: eventLocation.trim() || null,
+    });
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSaving(true);
+    setErrorMessage("");
+    try {
+      if (kind === "task") {
+        await handleTaskSubmit();
+      } else if (kind === "note") {
+        await handleNoteSubmit();
+      } else if (kind === "event") {
+        await handleEventSubmit();
+      } else {
+        await handleTransactionSubmit();
+      }
+      closeAfterSave();
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "Failed to save transaction.");
+      setErrorMessage(err instanceof Error ? err.message : "Failed to save.");
     } finally {
       setIsSaving(false);
     }
   };
 
+  const KIND_OPTIONS: { id: QuickAddKind; label: string; icon: typeof DollarSign; color: string }[] = [
+    { id: "transaction", label: "Transaction", icon: DollarSign, color: "text-rose-600 dark:text-rose-400" },
+    { id: "task", label: "Task", icon: ListTodo, color: "text-primary" },
+    { id: "note", label: "Note", icon: StickyNote, color: "text-amber-600 dark:text-amber-400" },
+    { id: "event", label: "Event", icon: CalendarDays, color: "text-emerald-600 dark:text-emerald-400" },
+  ];
+
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center p-0 sm:p-4 animate-fade-in" suppressHydrationWarning>
-      <div ref={panelRef} className="glass-card w-full max-w-lg rounded-t-3xl sm:rounded-3xl border border-border p-6 shadow-2xl space-y-4 max-h-[100dvh] sm:max-h-[92vh] overflow-y-auto" role="dialog" aria-modal="true" aria-label={transactionToEdit ? "Edit transaction" : "Log transaction"}>
+      <div ref={panelRef} className="glass-card w-full max-w-lg rounded-t-3xl sm:rounded-3xl border border-border p-6 shadow-2xl space-y-4 max-h-[100dvh] sm:max-h-[92vh] overflow-y-auto" role="dialog" aria-modal="true" aria-label={transactionToEdit ? "Edit transaction" : "Quick add"}>
         <div className="flex items-center justify-between border-b border-border pb-3">
           <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-            <DollarSign className="h-5 w-5 text-rose-600 dark:text-rose-400" /> {transactionToEdit ? "Edit Transaction" : "Log Transaction"}
+            <DollarSign className="h-5 w-5 text-rose-600 dark:text-rose-400" /> {transactionToEdit ? "Edit Transaction" : "Quick Add"}
           </h3>
           <button onClick={onClose} className="rounded-lg p-1 text-muted-foreground hover:text-foreground">
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Transaction Type Selector */}
+        {/* Kind selector (hidden in transaction edit flow) */}
+        {!transactionToEdit && (
+          <div className="grid grid-cols-4 gap-1.5 rounded-2xl bg-surface-muted p-1 border border-border">
+            {KIND_OPTIONS.map((k) => {
+              const Icon = k.icon;
+              const isActive = kind === k.id;
+              return (
+                <button
+                  key={k.id}
+                  type="button"
+                  onClick={() => setKind(k.id)}
+                  className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2 px-1 text-[11px] font-bold transition-all ${
+                    isActive
+                      ? "bg-surface text-foreground shadow border border-border"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Icon className={`h-4 w-4 ${k.color}`} />
+                  <span>{k.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {kind === "transaction" && (
+          <>
+            {/* Transaction Type Selector */}
         <div className="grid grid-cols-4 gap-1.5 rounded-2xl bg-surface-muted p-1 border border-border">
           {[
             { id: "expense", label: "Expense", icon: TrendingDown, color: "text-rose-600 dark:text-rose-400" },
@@ -218,19 +380,12 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: Q
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-semibold text-muted-foreground">Category</label>
-              <select
+              <CategorySelect
                 value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
-              >
-                <option value="Cloud Infrastructure">Cloud Infrastructure</option>
-                <option value="Software Subscriptions">Software Subscriptions</option>
-                <option value="Legal & Advisory">Legal & Advisory</option>
-                <option value="Marketing & Ads">Marketing & Ads</option>
-                <option value="Angel Investment">Angel Investment</option>
-                <option value="SaaS Subscriptions">SaaS Subscriptions</option>
-                <option value="Other Operating Expense">Other Operating Expense</option>
-              </select>
+                onChange={setCategory}
+                type={type}
+                className="mt-1"
+              />
             </div>
 
             <div>
@@ -305,7 +460,258 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved }: Q
           >
             <Check className="h-4 w-4 stroke-[3]" /> {transactionToEdit ? "Update Transaction" : "Save Transaction"}
           </button>
-        </form>
+          </form>
+          </>
+        )}
+
+        {kind === "task" && (
+          <form onSubmit={handleSubmit} className="space-y-4 pt-1">
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground">Project</label>
+              <select
+                value={taskProjectId}
+                onChange={(e) => setTaskProjectId(e.target.value)}
+                required
+                className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
+              >
+                {projects.length === 0 && <option value="">No projects yet</option>}
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.emoji} {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground">Task Title</label>
+              <input
+                type="text"
+                required
+                value={taskTitle}
+                onChange={(e) => setTaskTitle(e.target.value)}
+                placeholder="e.g. Finalize investor deck"
+                className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground">Description</label>
+              <textarea
+                value={taskDescription}
+                onChange={(e) => setTaskDescription(e.target.value)}
+                rows={2}
+                placeholder="Optional details"
+                className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none resize-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground">Priority</label>
+                <select
+                  value={taskPriority}
+                  onChange={(e) => setTaskPriority(e.target.value as TaskPriority)}
+                  className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
+                >
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                  <option value="urgent">Urgent</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground">Due Date</label>
+                <input
+                  type="date"
+                  value={taskDueDate}
+                  onChange={(e) => setTaskDueDate(e.target.value)}
+                  className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground">Assignee</label>
+              <select
+                value={taskAssignee}
+                onChange={(e) => setTaskAssignee(e.target.value)}
+                className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
+              >
+                <option value="">Unassigned</option>
+                {payerOptions.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    👤 {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {errorMessage && (
+              <div className="rounded-xl bg-rose-500/10 p-2.5 text-xs font-semibold text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                {errorMessage}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={isSaving || !taskTitle.trim()}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-500 py-3.5 text-xs font-bold text-white shadow-lg shadow-blue-500/30 hover:opacity-95 transition-all disabled:opacity-50"
+            >
+              <ListTodo className="h-4 w-4 stroke-[3]" /> Save Task
+            </button>
+          </form>
+        )}
+
+        {kind === "note" && (
+          <form onSubmit={handleSubmit} className="space-y-4 pt-1">
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground">Project</label>
+              <select
+                value={noteProjectId}
+                onChange={(e) => setNoteProjectId(e.target.value)}
+                required
+                className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
+              >
+                {projects.length === 0 && <option value="">No projects yet</option>}
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.emoji} {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground">Note Title</label>
+              <input
+                type="text"
+                required
+                value={noteTitle}
+                onChange={(e) => setNoteTitle(e.target.value)}
+                placeholder="e.g. Call notes with design agency"
+                className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground">Content</label>
+              <textarea
+                value={noteContent}
+                onChange={(e) => setNoteContent(e.target.value)}
+                rows={4}
+                placeholder="Optional note details"
+                className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none resize-none"
+              />
+            </div>
+
+            {errorMessage && (
+              <div className="rounded-xl bg-rose-500/10 p-2.5 text-xs font-semibold text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                {errorMessage}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={isSaving || !noteTitle.trim()}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 py-3.5 text-xs font-bold text-white shadow-lg shadow-amber-500/30 hover:opacity-95 transition-all disabled:opacity-50"
+            >
+              <StickyNote className="h-4 w-4 stroke-[3]" /> Save Note
+            </button>
+          </form>
+        )}
+
+        {kind === "event" && (
+          <form onSubmit={handleSubmit} className="space-y-4 pt-1">
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground">Event Title</label>
+              <input
+                type="text"
+                required
+                value={eventTitle}
+                onChange={(e) => setEventTitle(e.target.value)}
+                placeholder="e.g. Product demo with client"
+                className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground">Starts</label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={eventStart}
+                  onChange={(e) => setEventStart(e.target.value)}
+                  className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground">Ends</label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={eventEnd}
+                  onChange={(e) => setEventEnd(e.target.value)}
+                  className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground">Project Association</label>
+              <select
+                value={eventProjectId}
+                onChange={(e) => setEventProjectId(e.target.value)}
+                className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
+              >
+                <option value="">None</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.emoji} {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground">Location</label>
+                <input
+                  type="text"
+                  value={eventLocation}
+                  onChange={(e) => setEventLocation(e.target.value)}
+                  placeholder="Optional"
+                  className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground">Description</label>
+                <input
+                  type="text"
+                  value={eventDescription}
+                  onChange={(e) => setEventDescription(e.target.value)}
+                  placeholder="Optional"
+                  className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {errorMessage && (
+              <div className="rounded-xl bg-rose-500/10 p-2.5 text-xs font-semibold text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                {errorMessage}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={isSaving || !eventTitle.trim() || !eventStart || !eventEnd}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 py-3.5 text-xs font-bold text-white shadow-lg shadow-emerald-500/30 hover:opacity-95 transition-all disabled:opacity-50"
+            >
+              <CalendarDays className="h-4 w-4 stroke-[3]" /> Save Event
+            </button>
+          </form>
+        )}
       </div>
     </div>
   );

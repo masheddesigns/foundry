@@ -31,9 +31,12 @@ import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase-client";
 import { useOrg } from "@/components/org-context";
 
-export type RealtimeStatus = "connecting" | "connected" | "disconnected" | "error";
+// Channel join state is tracked per-org so a stale org's status is never shown
+// during an org switch; the socket connection state is polled so the indicator
+// reflects the realtime transport, not just that the provider mounted.
+export type RealtimeStatus = "connecting" | "connected" | "reconnecting" | "error" | "offline";
 
-const RealtimeStatusContext = createContext<RealtimeStatus>("disconnected");
+const RealtimeStatusContext = createContext<RealtimeStatus>("offline");
 
 export function useRealtimeStatus(): RealtimeStatus {
   return useContext(RealtimeStatusContext);
@@ -49,6 +52,7 @@ const ORG_SYNC_TABLES = [
   "tasks",
   "calendar_events",
   "account_mappings",
+  "categories",
   "export_batches",
   "activity",
   "settlements",
@@ -60,7 +64,24 @@ export function RealtimeSyncProvider({ children }: { children: React.ReactNode }
   const orgId = currentOrg?.id ?? null;
 
   const [userId, setUserId] = useState<string | null>(null);
-  const [status, setStatus] = useState<RealtimeStatus>("connecting");
+  // Per-org channel join state (keyed by org so switching orgs never shows a
+  // stale "connected"), plus the realtime socket transport state.
+  const [channelState, setChannelState] = useState<{ org: string; status: "pending" | "connected" | "error" } | null>(null);
+  const [socketState, setSocketState] = useState<string>("connecting");
+
+  // Watch the realtime transport. `connectionState()` reflects the actual
+  // WebSocket: open / connecting / closing / closed. Polled (cheap, local)
+  // because realtime-js does not surface a typed transport-status listener.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      try {
+        setSocketState(supabase.realtime.connectionState());
+      } catch {
+        setSocketState("closed");
+      }
+    }, 2500);
+    return () => window.clearInterval(id);
+  }, []);
 
   // Resolve the signed-in user id and react to sign-in/sign-out so channels
   // are torn down when the session goes away.
@@ -93,6 +114,7 @@ export function RealtimeSyncProvider({ children }: { children: React.ReactNode }
       queryClient.invalidateQueries({ queryKey: ["tasks", org] });
       queryClient.invalidateQueries({ queryKey: ["calendar-events", org] });
       queryClient.invalidateQueries({ queryKey: ["mappings", org] });
+      queryClient.invalidateQueries({ queryKey: ["categories", org] });
       queryClient.invalidateQueries({ queryKey: ["export-batches", org] });
       queryClient.invalidateQueries({ queryKey: ["activity", org] });
       queryClient.invalidateQueries({ queryKey: ["settlements", org] });
@@ -131,6 +153,9 @@ export function RealtimeSyncProvider({ children }: { children: React.ReactNode }
           break;
         case "account_mappings":
           invalidate(["mappings", org]);
+          break;
+        case "categories":
+          invalidate(["categories", org]);
           break;
         case "export_batches":
           invalidate(["export-batches", org]);
@@ -194,12 +219,13 @@ export function RealtimeSyncProvider({ children }: { children: React.ReactNode }
     }
     orgChannel.subscribe((channelStatus) => {
       if (channelStatus === "SUBSCRIBED") {
-        setStatus("connected");
+        setChannelState({ org: orgId, status: "connected" });
         invalidateOrgSlices(orgId); // reconcile anything missed while unsubscribed.
       } else if (channelStatus === "CHANNEL_ERROR" || channelStatus === "TIMED_OUT") {
-        setStatus("error");
+        setChannelState({ org: orgId, status: "error" });
       } else if (channelStatus === "CLOSED") {
-        setStatus("disconnected");
+        // realtime-js auto-rejoins channels, so a close is a reconnecting state.
+        setChannelState({ org: orgId, status: "pending" });
       }
     });
 
@@ -216,7 +242,7 @@ export function RealtimeSyncProvider({ children }: { children: React.ReactNode }
     );
     membershipChannel.subscribe((channelStatus) => {
       if (channelStatus === "CHANNEL_ERROR" || channelStatus === "TIMED_OUT") {
-        setStatus("error");
+        setChannelState({ org: orgId, status: "error" });
       }
     });
 
@@ -248,7 +274,25 @@ export function RealtimeSyncProvider({ children }: { children: React.ReactNode }
     };
   }, [orgId, refresh, invalidateOrgSlices]);
 
-  const displayStatus = orgId && userId ? status : "disconnected";
+  // Derive the displayed status so it can only ever reflect reality:
+  // no session/org → offline; channel errored → error; socket down while
+  // previously joined → reconnecting; joined + socket open → connected;
+  // still joining → connecting.
+  const joinedStatus = channelState?.org === orgId ? channelState.status : "pending";
+  let displayStatus: RealtimeStatus;
+  if (!orgId || !userId) {
+    displayStatus = "offline";
+  } else if (joinedStatus === "error") {
+    displayStatus = "error";
+  } else if (socketState === "open" && joinedStatus === "connected") {
+    displayStatus = "connected";
+  } else if (socketState !== "open") {
+    displayStatus = "reconnecting";
+  } else if (joinedStatus === "pending") {
+    displayStatus = "connecting";
+  } else {
+    displayStatus = "reconnecting";
+  }
 
   return <RealtimeStatusContext.Provider value={displayStatus}>{children}</RealtimeStatusContext.Provider>;
 }

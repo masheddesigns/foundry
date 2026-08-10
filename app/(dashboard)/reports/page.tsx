@@ -158,21 +158,21 @@ export default function ReportsPage() {
       {activeTab === "overview" && (
         <div className="space-y-5 animate-fade-in">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="glass-card rounded-2xl p-4 border border-border">
+            <div className="glass-card rounded-2xl p-4 border border-border min-w-0">
               <div className="text-[11px] text-muted-foreground font-semibold uppercase">Available Cash</div>
-              <div className="mt-1 text-xl font-extrabold text-foreground font-numeric">{formatCurrency(metrics.availableCash, currency)}</div>
+              <div className="mt-1 text-lg sm:text-xl font-extrabold text-foreground font-numeric truncate">{formatCurrency(metrics.availableCash, currency)}</div>
             </div>
-            <div className="glass-card rounded-2xl p-4 border border-border">
+            <div className="glass-card rounded-2xl p-4 border border-border min-w-0">
               <div className="text-[11px] text-muted-foreground font-semibold uppercase">Monthly Burn</div>
-              <div className="mt-1 text-xl font-extrabold text-rose-600 dark:text-rose-400 font-numeric">{formatCurrency(metrics.monthlyBurnRate, currency)}</div>
+              <div className="mt-1 text-lg sm:text-xl font-extrabold text-rose-600 dark:text-rose-400 font-numeric truncate">{formatCurrency(metrics.monthlyBurnRate, currency)}</div>
             </div>
-            <div className="glass-card rounded-2xl p-4 border border-border">
+            <div className="glass-card rounded-2xl p-4 border border-border min-w-0">
               <div className="text-[11px] text-muted-foreground font-semibold uppercase">Total Income</div>
-              <div className="mt-1 text-xl font-extrabold text-blue-600 dark:text-blue-400 font-numeric">{formatCurrency(metrics.totalIncome, currency)}</div>
+              <div className="mt-1 text-lg sm:text-xl font-extrabold text-blue-600 dark:text-blue-400 font-numeric truncate">{formatCurrency(metrics.totalIncome, currency)}</div>
             </div>
-            <div className="glass-card rounded-2xl p-4 border border-border">
+            <div className="glass-card rounded-2xl p-4 border border-border min-w-0">
               <div className="text-[11px] text-muted-foreground font-semibold uppercase">Founder Funding</div>
-              <div className="mt-1 text-xl font-extrabold text-emerald-600 dark:text-emerald-400 font-numeric">{formatCurrency(metrics.totalFunding, currency)}</div>
+              <div className="mt-1 text-lg sm:text-xl font-extrabold text-emerald-600 dark:text-emerald-400 font-numeric truncate">{formatCurrency(metrics.totalFunding, currency)}</div>
             </div>
           </div>
         </div>
@@ -209,18 +209,18 @@ export default function ReportsPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3 pt-2 text-xs">
-              <div className="rounded-xl bg-surface p-3 border border-border">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs">
+              <div className="rounded-xl bg-surface p-3 border border-border min-w-0">
                 <span className="text-muted-foreground">Ready Transactions:</span>
                 <div className="font-extrabold text-foreground text-sm mt-0.5">{transactions.length} Records</div>
               </div>
-              <div className="rounded-xl bg-surface p-3 border border-border">
+              <div className="rounded-xl bg-surface p-3 border border-border min-w-0">
                 <span className="text-muted-foreground">Category Mappings:</span>
                 <div className="font-extrabold text-primary text-sm mt-0.5">{mappings.length} Configured</div>
               </div>
-              <div className="rounded-xl bg-surface p-3 border border-border">
+              <div className="rounded-xl bg-surface p-3 border border-border min-w-0">
                 <span className="text-muted-foreground">Reference Scheme:</span>
-                <div className="font-extrabold text-emerald-600 dark:text-emerald-400 text-sm mt-0.5 font-mono">FDY-EXP-XXXXXX</div>
+                <div className="font-extrabold text-emerald-600 dark:text-emerald-400 text-sm mt-0.5 font-mono break-all">FDY-EXP-XXXXXX</div>
               </div>
             </div>
           </div>
@@ -357,15 +357,15 @@ export default function ReportsPage() {
 
             <div className="space-y-3">
               {settlements.map((s) => (
-                <div key={s.profileId} className="flex items-center justify-between rounded-xl bg-surface p-4 border border-border text-xs">
-                  <div>
-                    <div className="font-bold text-foreground text-sm">{s.profileName}</div>
-                    <div className="text-[11px] text-muted-foreground mt-0.5">
+                <div key={s.profileId} className="flex items-center justify-between gap-3 rounded-xl bg-surface p-4 border border-border text-xs">
+                  <div className="min-w-0">
+                    <div className="font-bold text-foreground text-sm truncate">{s.profileName}</div>
+                    <div className="text-[11px] text-muted-foreground mt-0.5 truncate">
                       Paid: {formatCurrency(s.totalPaid, currency)} • Equal Fair Share: {formatCurrency(s.fairShare, currency)}
                     </div>
                   </div>
 
-                  <div className="text-right">
+                  <div className="text-right shrink-0">
                     <div className={`font-extrabold font-numeric text-sm ${
                       s.status === "creditor" ? "text-emerald-600 dark:text-emerald-400" : s.status === "debtor" ? "text-rose-600 dark:text-rose-400" : "text-muted-foreground"
                     }`}>

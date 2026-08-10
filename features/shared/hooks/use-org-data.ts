@@ -26,6 +26,7 @@ import type {
   Settlement,
   Task,
   Transaction,
+  Category,
 } from "@/types";
 
 export function useActiveOrgId(): string | null {
@@ -55,6 +56,7 @@ function invalidateOrg(queryClient: ReturnType<typeof useQueryClient>, orgId: st
   queryClient.invalidateQueries({ queryKey: ["notes", ...base] });
   queryClient.invalidateQueries({ queryKey: ["calendar-events", ...base] });
   queryClient.invalidateQueries({ queryKey: ["mappings", ...base] });
+  queryClient.invalidateQueries({ queryKey: ["categories", ...base] });
   queryClient.invalidateQueries({ queryKey: ["export-batches", ...base] });
   queryClient.invalidateQueries({ queryKey: ["activity", ...base] });
   queryClient.invalidateQueries({ queryKey: ["invites", ...base] });
@@ -341,6 +343,16 @@ export function useDeleteCalendarEvent() {
   });
 }
 
+export function useCalendarIntegration() {
+  const { data: current } = useCurrentUser();
+  const userId = current?.user?.id ?? null;
+  return useQuery({
+    queryKey: ["calendar-integration", userId ?? "none"],
+    enabled: !!userId,
+    queryFn: () => data.getCalendarIntegration(userId!),
+  });
+}
+
 // ─── Account mappings ───────────────────────────────────────────────────────
 
 export function useAccountMappings() {
@@ -360,6 +372,51 @@ export function useUpsertAccountMapping() {
       data.upsertAccountMapping(orgId!, input),
     onSuccess: () => {
       if (orgId) invalidateOrg(queryClient, orgId);
+    },
+  });
+}
+
+// ─── Categories ──────────────────────────────────────────────────────────────
+
+export function useCategories() {
+  const orgId = useActiveOrgId();
+  return useQuery({
+    queryKey: ["categories", orgId ?? "none"],
+    enabled: !!orgId,
+    queryFn: () => data.getCategories(orgId!),
+  });
+}
+
+export function useCreateCategory() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: (input: data.CreateCategoryInput) => data.createCategory(orgId!, input),
+    onSuccess: () => {
+      if (orgId) queryClient.invalidateQueries({ queryKey: ["categories", orgId] });
+    },
+  });
+}
+
+export function useUpdateCategory() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: ({ categoryId, input }: { categoryId: string; input: data.UpdateCategoryInput }) =>
+      data.updateCategory(categoryId, input),
+    onSuccess: () => {
+      if (orgId) queryClient.invalidateQueries({ queryKey: ["categories", orgId] });
+    },
+  });
+}
+
+export function useDeleteCategory() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: (categoryId: string) => data.deleteCategory(categoryId),
+    onSuccess: () => {
+      if (orgId) queryClient.invalidateQueries({ queryKey: ["categories", orgId] });
     },
   });
 }

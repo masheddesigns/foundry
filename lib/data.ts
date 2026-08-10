@@ -39,6 +39,7 @@ import type {
   TransactionSplit,
   TransactionType,
   AccountMapping,
+  Category,
 } from "@/types";
 
 // ─── Typed errors ─────────────────────────────────────────────────────────────
@@ -1140,6 +1141,105 @@ export async function upsertAccountMapping(orgId: string, input: {
     { onConflict: "organization_id,category" }
   );
   if (error) throw toFoundryError(error, "Failed to save account mapping.");
+}
+
+// ─── Categories (org-scoped transaction categories) ──────────────────────────
+
+export interface CategoryRow {
+  id: string;
+  organization_id: string;
+  name: string;
+  type: TransactionType;
+  icon?: string;
+  description?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export async function getCategories(orgId: string): Promise<Category[]> {
+  const { data, error } = await supabase
+    .from("categories")
+    .select("*")
+    .eq("organization_id", requireUuid(orgId, "organization id"))
+    .order("name", { ascending: true });
+  if (error) throw toFoundryError(error, "Failed to load categories.");
+  return (data ?? []).map((row: any) => ({
+    id: row.id,
+    organization_id: row.organization_id,
+    name: row.name,
+    type: row.type as TransactionType,
+    icon: row.icon ?? undefined,
+    description: row.description ?? undefined,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  }));
+}
+
+export interface CreateCategoryInput {
+  name: string;
+  type: TransactionType;
+  icon?: string;
+  description?: string;
+}
+
+export async function createCategory(orgId: string, input: CreateCategoryInput): Promise<Category> {
+  const name = input.name.trim();
+  if (!name) {
+    throw new FoundryError("VALIDATION", "Category name is required.");
+  }
+  const { data, error } = await supabase
+    .from("categories")
+    .insert({
+      organization_id: requireUuid(orgId, "organization id"),
+      name,
+      type: input.type,
+      icon: input.icon?.trim() || null,
+      description: input.description?.trim() || null,
+    })
+    .select("*")
+    .single();
+  if (error) throw toFoundryError(error, "Failed to create category.");
+  return {
+    id: data.id,
+    organization_id: data.organization_id,
+    name: data.name,
+    type: data.type as TransactionType,
+    icon: data.icon ?? undefined,
+    description: data.description ?? undefined,
+    created_at: data.created_at,
+    updated_at: data.updated_at,
+  };
+}
+
+export interface UpdateCategoryInput {
+  name?: string;
+  icon?: string;
+  description?: string;
+}
+
+export async function updateCategory(categoryId: string, input: UpdateCategoryInput): Promise<void> {
+  const patch: Record<string, unknown> = {};
+  if (input.name !== undefined) {
+    const name = input.name.trim();
+    if (!name) throw new FoundryError("VALIDATION", "Category name cannot be empty.");
+    patch.name = name;
+  }
+  if (input.icon !== undefined) patch.icon = input.icon.trim() || null;
+  if (input.description !== undefined) patch.description = input.description.trim() || null;
+
+  const { error } = await supabase
+    .from("categories")
+    .update(patch)
+    .eq("id", requireUuid(categoryId, "category id"));
+  if (error) throw toFoundryError(error, "Failed to update category.");
+}
+
+export async function deleteCategory(categoryId: string): Promise<void> {
+  const { error } = await supabase
+    .from("categories")
+    .delete()
+    .eq("id", requireUuid(categoryId, "category id"));
+  if (error) throw toFoundryError(error, "Failed to delete category.");
 }
 
 // ─── Export batches ──────────────────────────────────────────────────────────

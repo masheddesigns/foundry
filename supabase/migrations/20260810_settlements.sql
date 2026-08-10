@@ -33,6 +33,10 @@ create table if not exists public.settlements (
 create index if not exists idx_settlements_org on public.settlements (organization_id);
 create index if not exists idx_settlements_split on public.settlements (split_id);
 
+-- Grants (match the rest of the org tables).
+grant select, insert, update, delete on public.settlements to authenticated;
+grant select, insert, update, delete on public.settlements to service_role;
+
 -- split_balances: drop + create (not create-or-replace) because the previous
 -- (broken) definition exposed a different column set — a column rename in
 -- CREATE OR REPLACE VIEW errors out. transaction_splits.profile_id is the

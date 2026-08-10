@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Layers, Calendar, Plus, BarChart3 } from "lucide-react";
+import { Home, Layers, CalendarDays, Plus, BarChart3 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface BottomNavProps {
@@ -16,7 +16,7 @@ export function BottomNav({ onOpenQuickAdd }: BottomNavProps) {
     { href: "/", label: "Home", icon: Home },
     { href: "/projects", label: "Projects", icon: Layers },
     { href: "#add", label: "Add", icon: Plus, isAction: true },
-    { href: "/calendar", label: "Calendar", icon: Calendar },
+    { href: "/planning", label: "Planning", icon: CalendarDays },
     { href: "/reports", label: "Reports", icon: BarChart3 },
   ];
 

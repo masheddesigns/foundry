@@ -162,18 +162,18 @@ export default function ProjectsPage() {
               }`}
             >
               <div className="flex items-center justify-between">
-                <Link href={`/projects/${p.id}`} className="flex items-center gap-3 group flex-1">
+                <Link href={`/projects/${p.id}`} className="flex items-center gap-3 group flex-1 min-w-0">
                   <div
                     className="flex h-11 w-11 items-center justify-center rounded-2xl text-xl shadow shrink-0"
                     style={{ backgroundColor: `${p.color}20`, borderColor: `${p.color}40` }}
                   >
                     {p.emoji}
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <h3 className="text-base font-bold text-foreground group-hover:text-primary transition-colors flex items-center gap-1.5">
-                      {p.name}
+                      <span className="truncate">{p.name}</span>
                       {p.is_archived && (
-                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-600 dark:text-amber-400">
+                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-600 dark:text-amber-400 shrink-0">
                           Archived
                         </span>
                       )}

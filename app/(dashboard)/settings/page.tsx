@@ -5,9 +5,11 @@ import { useRouter } from "next/navigation";
 import { useTheme, ThemeMode } from "@/components/theme-provider";
 import { OrganizationMember, OrgRole, Profile, OrganizationInvite } from "@/types";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { CategoriesManager } from "@/features/shared/components/categories-manager";
+import { CalendarIntegrationStatus } from "@/features/shared/components/calendar-integration-status";
 import {
-  Settings, ShieldCheck, Mail, UserPlus, Download, Calendar, Link2, ArrowLeft, Sun, Moon, Laptop,
-  FileSpreadsheet, Plus, Check, Trash2, LogOut, User, Building, ShieldAlert,
+  Settings, ShieldCheck, Mail, UserPlus, Download, Link2, ArrowLeft, Sun, Moon, Laptop,
+  FileSpreadsheet, Plus, Check, Trash2, LogOut, User, Building, ShieldAlert, Tag,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -33,7 +35,7 @@ export default function SettingsPage() {
   const queryClient = useQueryClient();
   const { currentOrg, currentRole, refresh } = useOrg();
 
-  const [activeTab, setActiveTab] = useState<"account" | "organization" | "preferences" | "integrations" | "danger">("account");
+  const [activeTab, setActiveTab] = useState<"account" | "organization" | "preferences" | "categories" | "integrations" | "danger">("account");
 
   const { data: current } = useCurrentUser();
   const profile: Profile | null = current?.profile ?? null;
@@ -242,6 +244,7 @@ export default function SettingsPage() {
           { id: "account", label: "Account & Profile", icon: User },
           { id: "organization", label: "Organization & Team", icon: Building },
           { id: "preferences", label: "Preferences & Theme", icon: Sun },
+          { id: "categories", label: "Categories", icon: Tag },
           { id: "integrations", label: "Integrations & Zoho", icon: FileSpreadsheet },
           { id: "danger", label: "Danger Zone", icon: ShieldAlert },
         ].map((tab) => {
@@ -345,9 +348,11 @@ export default function SettingsPage() {
               <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" /> Authentication Methods
             </h3>
             <div className="space-y-2 text-xs">
-              <div className="flex items-center justify-between p-2.5 rounded-xl bg-surface-muted border border-border">
-                <span className="font-semibold text-foreground">Passwordless Email OTP</span>
-                <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">Verified ({profile?.email || "—"})</span>
+              <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-surface-muted border border-border">
+                <span className="font-semibold text-foreground shrink-0">Passwordless Email OTP</span>
+                <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 truncate max-w-[45%]">
+                  Verified ({profile?.email || "—"})
+                </span>
               </div>
               <div className="flex items-center justify-between p-2.5 rounded-xl bg-surface-muted border border-border">
                 <span className="font-semibold text-foreground">Google OAuth 2.0</span>
@@ -546,7 +551,7 @@ export default function SettingsPage() {
                   key={m.id}
                   className="flex items-center justify-between rounded-xl bg-surface-muted p-3 text-xs border border-border"
                 >
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <div className="relative h-8 w-8 overflow-hidden rounded-full shrink-0">
                       <Image
                         src={m.user_avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80"}
@@ -557,9 +562,9 @@ export default function SettingsPage() {
                         className="object-cover"
                       />
                     </div>
-                    <div>
-                      <div className="font-bold text-foreground">{m.user_name}</div>
-                      <div className="text-[11px] text-muted-foreground">{m.user_email}</div>
+                    <div className="min-w-0">
+                      <div className="font-bold text-foreground truncate">{m.user_name}</div>
+                      <div className="text-[11px] text-muted-foreground truncate">{m.user_email}</div>
                     </div>
                   </div>
 
@@ -619,7 +624,7 @@ export default function SettingsPage() {
                   <button
                     key={t.id}
                     onClick={() => setTheme(t.id as ThemeMode)}
-                    className={`flex items-center justify-center gap-2 rounded-xl py-3 px-4 text-xs font-bold transition-all border ${
+                    className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 rounded-xl py-3 px-2 sm:px-4 text-xs font-bold transition-all border ${
                       isActive
                         ? "bg-primary text-primary-foreground border-primary shadow-md"
                         : "bg-surface text-muted-foreground border-border hover:text-foreground hover:bg-surface-muted"
@@ -652,7 +657,10 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {/* 4. INTEGRATIONS & ZOHO TAB */}
+      {/* 4. CATEGORIES TAB */}
+      {activeTab === "categories" && <CategoriesManager />}
+
+      {/* 5. INTEGRATIONS & ZOHO TAB */}
       {activeTab === "integrations" && (
         <div className="space-y-5 animate-fade-in">
           <div className="glass-card rounded-2xl p-5 border border-border space-y-4">
@@ -703,37 +711,16 @@ export default function SettingsPage() {
               <div className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Active Mappings ({mappings.length})</div>
               <div className="divide-y divide-border border border-border rounded-xl overflow-hidden bg-surface">
                 {mappings.map((m) => (
-                  <div key={m.category} className="flex items-center justify-between p-2.5 text-xs">
-                    <span className="font-bold text-foreground">{m.category}</span>
-                    <span className="text-primary font-semibold">→ {m.zoho_account}</span>
+                  <div key={m.category} className="flex items-center justify-between gap-2 p-2.5 text-xs min-w-0">
+                    <span className="font-bold text-foreground truncate min-w-0">{m.category}</span>
+                    <span className="text-primary font-semibold truncate shrink-0 max-w-[50%]">→ {m.zoho_account}</span>
                   </div>
                 ))}
               </div>
             </div>
           </div>
 
-          <div className="glass-card rounded-2xl p-5 border border-blue-500/20 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500/10 text-primary border border-blue-500/20">
-                  <Calendar className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-foreground flex items-center gap-1.5">
-                    Google Calendar Integration
-                  </h3>
-                  <p className="text-xs text-muted-foreground">One-way sync (Foundry events → Google Calendar)</p>
-                </div>
-              </div>
-
-              <span className="rounded-full bg-muted text-muted-foreground border border-border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider">
-                Coming soon
-              </span>
-            </div>
-            <p className="text-[11px] text-muted-foreground">
-              Calendar sync is not connected. This integration is planned but not yet available; events stay inside Foundry for now.
-            </p>
-          </div>
+          <CalendarIntegrationStatus />
         </div>
       )}
 

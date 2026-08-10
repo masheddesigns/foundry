@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { Search, Home, Layers, Calendar, BarChart3, Settings, Plus, X } from "lucide-react";
+import { Search, Home, Layers, CalendarDays, BarChart3, Settings, Plus, X } from "lucide-react";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 
 interface CommandMenuProps {
@@ -74,12 +74,12 @@ export function CommandMenu({ isOpen, onClose, onOpenQuickAdd }: CommandMenuProp
     },
     {
       id: "nav_calendar",
-      label: "Go to Calendar",
-      icon: Calendar,
+      label: "Go to Planning",
+      icon: CalendarDays,
       category: "Navigation",
       perform: () => {
         onClose();
-        router.push("/calendar");
+        router.push("/planning");
       },
     },
     {
