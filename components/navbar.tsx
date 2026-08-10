@@ -5,6 +5,7 @@ import { useOffline } from "@/hooks/use-offline";
 import { useTheme } from "@/components/theme-provider";
 import { OrgSwitcher } from "@/components/org-switcher";
 import { useCurrentUser } from "@/features/shared/hooks/use-org-data";
+import { useRealtimeStatus } from "@/lib/realtime";
 import { Search, WifiOff, Sparkles, Sun, Moon } from "lucide-react";
 import Image from "next/image";
 
@@ -14,6 +15,7 @@ interface NavbarProps {
 
 export function Navbar({ onOpenCommand }: NavbarProps) {
   const isOffline = useOffline();
+  const realtimeStatus = useRealtimeStatus();
   const { theme, setTheme, resolvedTheme } = useTheme();
   const { data: current } = useCurrentUser();
   const profile = current?.profile ?? null;
@@ -24,6 +26,19 @@ export function Navbar({ onOpenCommand }: NavbarProps) {
 
   const avatarUrl = profile?.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${profile?.id || "foundry"}`;
   const userName = profile?.name || "User Profile";
+
+  const realtimeDot =
+    realtimeStatus === "connected"
+      ? "bg-emerald-500"
+      : realtimeStatus === "connecting"
+        ? "bg-amber-500 animate-pulse"
+        : "bg-rose-500";
+  const realtimeLabel =
+    realtimeStatus === "connected"
+      ? "Live sync connected"
+      : realtimeStatus === "connecting"
+        ? "Connecting to live sync..."
+        : "Live sync unavailable";
 
   return (
     <header className="sticky top-0 z-30 w-full glass-card border-b px-4 py-2.5" suppressHydrationWarning>
@@ -49,6 +64,17 @@ export function Navbar({ onOpenCommand }: NavbarProps) {
             <div className="flex items-center gap-1 rounded-lg bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-500 border border-amber-500/20">
               <WifiOff className="h-3 w-3" />
               <span className="hidden sm:inline">Offline</span>
+            </div>
+          )}
+
+          {!isOffline && (
+            <div
+              className="flex items-center gap-1.5 rounded-lg bg-surface-muted px-2 py-1 border border-border"
+              title={realtimeLabel}
+              aria-label={realtimeLabel}
+            >
+              <span className={`h-2 w-2 rounded-full ${realtimeDot}`} />
+              <span className="hidden sm:inline text-[11px] font-semibold text-muted-foreground">Live</span>
             </div>
           )}
 
