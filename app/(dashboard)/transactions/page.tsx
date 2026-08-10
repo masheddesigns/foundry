@@ -165,10 +165,10 @@ export default function TransactionsPage() {
         ) : (
           <div className="divide-y divide-border">
             {filtered.map((tx) => (
-              <div key={tx.id} className="py-3.5 flex items-start justify-between relative">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold text-foreground">
+              <div key={tx.id} className="py-3.5 flex items-start justify-between gap-3 relative">
+                <div className="space-y-1 min-w-0 flex-1">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-sm font-bold text-foreground truncate">
                       {tx.description || tx.category}
                     </span>
                     {renderTypeBadge(tx.type)}
@@ -201,7 +201,7 @@ export default function TransactionsPage() {
                   )}
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 shrink-0">
                   <div className={`text-sm font-extrabold font-numeric ${
                     tx.type === "expense" ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"
                   }`}>

@@ -780,32 +780,16 @@ export async function updateTransaction(
   }
 
   if (replaceSplits && input.splits !== undefined) {
-    const { error: deleteError } = await supabase
-      .from("transaction_splits")
-      .delete()
-      .eq("transaction_id", txUuid);
-    if (deleteError) throw toFoundryError(deleteError, "Failed to clear transaction splits.");
-
-    if (input.splits.length > 0) {
-      const { data: splitRows, error: splitError } = await supabase
-        .from("transaction_splits")
-        .insert(
-          input.splits.map((s) => ({
-            transaction_id: txUuid,
-            profile_id: requireUuid(s.profile_id, "split profile id"),
-            amount: s.amount,
-            percentage: s.percentage ?? null,
-            is_settled: s.is_settled ?? false,
-          }))
-        )
-        .select("*");
-      if (splitError) throw toFoundryError(splitError, "Failed to save transaction splits.");
-      const names = await enrichSplitNames(input.splits);
-      const nameByProfile = new Map(names.map((n) => [n.profile_id, n.profile_name]));
-      return getTransactionWithSplits(txUuid, (splitRows ?? []).map((row: any) =>
-        mapSplit({ ...row, profile: { name: nameByProfile.get(row.profile_id) } })
-      ));
-    }
+    const { error: replaceError } = await supabase.rpc("replace_transaction_splits", {
+      p_transaction_id: txUuid,
+      p_splits: input.splits.map((s) => ({
+        profile_id: requireUuid(s.profile_id, "split profile id"),
+        amount: s.amount,
+        percentage: s.percentage ?? null,
+        is_settled: s.is_settled ?? false,
+      })),
+    });
+    if (replaceError) throw toFoundryError(replaceError, "Failed to replace transaction splits.");
   }
 
   return getTransactionWithSplits(txUuid);

@@ -142,7 +142,7 @@ export function SplitSettlements({ transaction, currentUserId, members, settleme
   return (
     <div className="mt-2 space-y-1 border-t border-border pt-2">
       {canSettleAll && (
-        <div className="flex items-center justify-between gap-2 rounded-xl bg-blue-500/5 border border-blue-500/20 px-2.5 py-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-blue-500/5 border border-blue-500/20 px-2.5 py-1.5">
           <span className="text-[11px] text-muted-foreground font-medium">
             {outstandingSplits.length} co-founders owe you {formatCurrency(outstandingSplits.reduce((sum, s) => sum + s.amount, 0), currency)}
           </span>
@@ -175,7 +175,7 @@ export function SplitSettlements({ transaction, currentUserId, members, settleme
                 <Check className="h-3 w-3" /> Settled
               </span>
             ) : isMine && !isPayer && payerMember ? (
-              <span className="flex items-center gap-1.5">
+              <span className="flex flex-wrap items-center gap-1.5">
                 <span className="font-bold text-amber-600 dark:text-amber-400">
                   You owe {formatCurrency(outstanding, currency)}
                 </span>
@@ -218,7 +218,7 @@ export function SplitSettlements({ transaction, currentUserId, members, settleme
                 )}
               </span>
             ) : isPayer ? (
-              <span className="flex items-center gap-1.5">
+              <span className="flex flex-wrap items-center gap-1.5">
                 <span className="font-bold text-blue-600 dark:text-blue-400">
                   Owes you {formatCurrency(outstanding, currency)}
                 </span>

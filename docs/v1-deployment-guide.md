@@ -46,9 +46,9 @@ Vercel (Next.js PWA)
 NEXT_PUBLIC_SUPABASE_URL=https://lrdgbkdxnyaobhwdcabn.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
 SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
-GOOGLE_CLIENT_ID=your-google-oauth-client-id
-GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
 ```
+
+> **Google Calendar note:** `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` (still listed in `.env.example`) are **inert placeholders**. No OAuth route, refresh flow, or sync job exists in the codebase yet — no code reads those variables. Events are stored in Foundry and surface honestly as "Foundry only"; the settings page reports the calendar as "Not connected". These variables are only required once the Google Calendar delivery feature is actually built (OAuth consent/redirect + Google Calendar API `calendar.events` scope + a sync job that flips `calendar_events.sync_status`), so do not set them expecting sync to turn on.
 
 3. Deploy!
 
