@@ -18,6 +18,7 @@ import {
   useExportBatches,
   useRecordExportBatch,
   useCurrentUser,
+  useSettlements,
 } from "@/features/shared/hooks/use-org-data";
 import { BarChart3, Download, FileSpreadsheet, FileText, CheckCircle2, Handshake, Clock, Eye, ShieldAlert } from "lucide-react";
 import Link from "next/link";
@@ -32,6 +33,7 @@ export default function ReportsPage() {
   const { data: members = [] } = useOrgMembers();
   const { data: current } = useCurrentUser();
   const { data: transactions = [] } = useTransactions();
+  const { data: settlementRecords = [] } = useSettlements();
   const { data: projects = [] } = useProjects();
   const { data: mappings = [] } = useAccountMappings();
   const { data: exportBatches = [] } = useExportBatches();
@@ -47,7 +49,7 @@ export default function ReportsPage() {
   const isViewer = currentMemberRole === "viewer";
 
   const profiles: Profile[] = membersToProfiles(members);
-  const metrics = FinancialEngine.calculateMetrics(transactions, currentProfile?.id || "");
+  const metrics = FinancialEngine.calculateMetrics(transactions, currentProfile?.id || "", settlementRecords);
   const settlements = FinancialEngine.calculateFounderSettlementSummaries(transactions, profiles);
 
   const [activeTab, setActiveTab] = useState<"overview" | "exports" | "settlements">("overview");

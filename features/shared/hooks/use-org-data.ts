@@ -519,7 +519,7 @@ export function useDashboardData() {
       ]);
       const profiles = membersToProfiles(members);
       const currentUserId = (await data.getSessionUser())?.id ?? "";
-      const metrics = FinancialEngine.calculateMetrics(transactions, currentUserId);
+      const metrics = FinancialEngine.calculateMetrics(transactions, currentUserId, settlements);
       const now = new Date();
       const openTasks = tasks
         .filter((t) => !t.parent_task_id && t.status !== "done")

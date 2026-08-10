@@ -28,9 +28,12 @@ export class FinancialEngine {
   }
 
   /**
-   * Calculate overall dashboard metrics
+   * Calculate overall dashboard metrics. Pending split balance is derived from
+   * the confirmed settlements table (single source of truth) reduced against
+   * each split amount; the legacy transaction_splits.is_settled flag is not
+   * consulted for settlement state.
    */
-  static calculateMetrics(transactions: Transaction[], currentUserId: string = ""): DashboardMetrics {
+  static calculateMetrics(transactions: Transaction[], currentUserId: string = "", settlements: Settlement[] = []): DashboardMetrics {
     let totalIncome = 0;
     let totalExpense = 0;
     let totalFunding = 0;
@@ -41,13 +44,14 @@ export class FinancialEngine {
       if (t.type === "expense") totalExpense += t.amount;
       if (t.type === "funding") totalFunding += t.amount;
 
-      // Pending split calculations for current user
+      // Pending split calculations for current user: others owe current user
+      // the outstanding remainder of their split after confirmed settlements.
       if (t.type === "expense" && t.splits && t.splits.length > 0) {
         if (t.paid_by === currentUserId) {
-          // Others owe current user for their unsettled share
           t.splits.forEach((s) => {
-            if (s.profile_id !== currentUserId && !s.is_settled) {
-              pendingSplitTotal += s.amount;
+            if (s.profile_id !== currentUserId && s.amount > 0) {
+              const outstanding = Math.max(0, (s.amount || 0) - FinancialEngine.settledAmountForSplit(s.id, settlements));
+              pendingSplitTotal += outstanding;
             }
           });
         }
@@ -84,7 +88,7 @@ export class FinancialEngine {
           const settledAmount = FinancialEngine.settledAmountForSplit(s.id, settlements);
           const outstanding = Math.max(0, (s.amount || 0) - settledAmount);
 
-          if (s.profile_id !== payerId && s.amount > 0 && !s.is_settled && outstanding > 0) {
+          if (s.profile_id !== payerId && s.amount > 0 && outstanding > 0) {
             const debtor = s.profile_id;
             const creditor = payerId;
 
