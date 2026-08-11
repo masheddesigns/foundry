@@ -2,7 +2,7 @@
 
 import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { signInWithGoogle, getCurrentSession, supabase } from "@/lib/supabase-client";
+import { signInWithGoogle, supabase } from "@/lib/supabase-client";
 import { ShieldCheck, AlertCircle, Loader2, UserPlus, Sparkles } from "lucide-react";
 import Link from "next/link";
 
@@ -13,23 +13,32 @@ function LoginContent() {
 
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [isChecking, setIsChecking] = useState(true);
 
-  // Check active session on mount & listen to auth state changes
   useEffect(() => {
-    getCurrentSession().then((session: any) => {
-      if (session) {
-        router.push(nextUrl);
-      }
-    });
-
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event: string, session: any) => {
       if (event === "SIGNED_IN" && session) {
         router.push(nextUrl);
+      }
+      if (event === "INITIAL_SESSION") {
+        setIsChecking(false);
+        if (session) {
+          router.push(nextUrl);
+        }
       }
     });
 
     return () => subscription.unsubscribe();
   }, [nextUrl, router]);
+
+  if (isChecking) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-3 text-center py-8">
+        <Loader2 className="h-7 w-7 text-primary animate-spin" />
+        <div className="text-xs font-semibold text-muted-foreground">Loading...</div>
+      </div>
+    );
+  }
 
   const handleGoogleSignIn = async () => {
     setIsLoading(true);

@@ -544,6 +544,8 @@ export async function getOrgInvites(orgId: string): Promise<OrganizationInvite[]
     .from("organization_invites")
     .select("*")
     .eq("organization_id", requireUuid(orgId, "organization id"))
+    .is("revoked_at", null)
+    .gt("expires_at", new Date().toISOString())
     .order("created_at", { ascending: false });
   if (error) throw toFoundryError(error, "Failed to load invitations.");
   return (data ?? []).map(mapInvite);

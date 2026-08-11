@@ -96,4 +96,9 @@ export async function signInWithGithub(redirectTo?: string) {
 
 export async function signOutUser() {
   await supabase.auth.signOut();
+  if (typeof window !== "undefined") {
+    Object.keys(localStorage).forEach((k) => {
+      if (k.startsWith("sb-") || k.includes("supabase")) localStorage.removeItem(k);
+    });
+  }
 }
