@@ -346,7 +346,7 @@ export default function PlanningPage() {
         </div>
       )}
 
-      {(activeTab === "all" || activeTab === "tasks") && (
+      {activeTab === "tasks" && (
         <div className="glass-card rounded-2xl p-5 border border-border space-y-4">
           <div className="flex items-center justify-between">
             <div className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
@@ -374,7 +374,7 @@ export default function PlanningPage() {
             <div className="py-6 text-center space-y-1">
               <ListTodo className="mx-auto h-7 w-7 text-primary" />
               <div className="text-xs font-bold text-foreground">No tasks due this day</div>
-              <div className="text-[11px] text-muted-foreground">Tasks with a due date on this day appear here.</div>
+              <div className="text-[11px] text-muted-foreground">Tasks (with or without a due date) appear here.</div>
             </div>
           ) : (
             <div className="divide-y divide-border">{dayTasks.map(renderTaskRow)}</div>
@@ -382,7 +382,7 @@ export default function PlanningPage() {
         </div>
       )}
 
-      {(activeTab === "all" || activeTab === "notes") && (
+      {activeTab === "notes" && (
         <div className="glass-card rounded-2xl p-5 border border-border space-y-4">
           <div className="flex items-center justify-between">
             <div className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
