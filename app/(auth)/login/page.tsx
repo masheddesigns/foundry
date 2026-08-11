@@ -3,7 +3,7 @@
 import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signInWithGoogle, supabase } from "@/lib/supabase-client";
-import { ShieldCheck, AlertCircle, Loader2, UserPlus, Sparkles } from "lucide-react";
+import { ShieldCheck, AlertCircle, Loader2, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { APP_VERSION } from "@/lib/version";
 
@@ -14,45 +14,15 @@ function LoginContent() {
 
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [isChecking, setIsChecking] = useState(true);
 
   useEffect(() => {
-    let cancelled = false;
-
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (cancelled) return;
-      if (session && !session.expires_at) {
-        setIsChecking(false);
-        return;
-      }
-      const isExpired = session?.expires_at ? new Date(session.expires_at) < new Date() : false;
-      if (session && !isExpired) {
-        router.push(nextUrl);
-        return;
-      }
-      if (session && isExpired) {
-        supabase.auth.signOut();
-      }
-      setIsChecking(false);
-    });
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event: string, session: any) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_IN" && session) {
         router.push(nextUrl);
       }
     });
-
-    return () => { cancelled = true; subscription.unsubscribe(); };
+    return () => subscription.unsubscribe();
   }, [nextUrl, router]);
-
-  if (isChecking) {
-    return (
-      <div className="flex flex-col items-center justify-center gap-3 text-center py-8">
-        <Loader2 className="h-7 w-7 text-primary animate-spin" />
-        <div className="text-xs font-semibold text-muted-foreground">Loading...</div>
-      </div>
-    );
-  }
 
   const handleGoogleSignIn = async () => {
     setIsLoading(true);
@@ -62,13 +32,13 @@ function LoginContent() {
       if (error) setErrorMessage(error.message || "Google login failed.");
     } catch {
       setErrorMessage("Google OAuth unavailable. Please try again.");
+    } finally {
       setIsLoading(false);
     }
   };
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col items-center text-center space-y-2">
         <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary border border-primary/20 shadow-md">
           <ShieldCheck className="h-7 w-7" />
@@ -86,7 +56,6 @@ function LoginContent() {
         </div>
       )}
 
-      {/* Primary Google Login Button */}
       <div className="space-y-4 pt-2">
         <button
           type="button"
@@ -109,7 +78,6 @@ function LoginContent() {
           )}
         </button>
 
-        {/* Join with Invite Link */}
         <div className="text-center space-y-1.5 pt-1">
           <p className="text-xs text-muted-foreground">Have a team invitation code or link?</p>
           <Link
@@ -140,7 +108,7 @@ export default function LoginPage() {
         <Suspense fallback={
           <div className="flex flex-col items-center justify-center gap-3 text-center py-8">
             <Loader2 className="h-7 w-7 text-primary animate-spin" />
-            <div className="text-xs font-semibold text-muted-foreground">Loading login...</div>
+            <div className="text-xs font-semibold text-muted-foreground">Loading...</div>
           </div>
         }>
           <LoginContent />
