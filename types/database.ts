@@ -118,6 +118,8 @@ export interface Transaction {
   transaction_date: string;
   created_by: string;
   updated_by?: string;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
   created_at?: string;
   updated_at?: string;
 }

@@ -175,12 +175,14 @@ function mapTransaction(row: any, splits: TransactionSplit[] = []): Transaction 
     id: row.id,
     organization_id: row.organization_id,
     type: row.type as TransactionType,
+    scope: row.scope ?? undefined,
     project_id: row.project_id ?? null,
     amount: toNumber(row.amount),
     currency: row.currency ?? "INR",
     category: row.category,
     description: row.description ?? null,
     paid_by: row.paid_by ?? "",
+    split_mode: row.split_mode ?? undefined,
     splits,
     payment_method: row.payment_method ?? "card",
     receipt: row.receipt ?? null,
@@ -188,6 +190,8 @@ function mapTransaction(row: any, splits: TransactionSplit[] = []): Transaction 
     transaction_date: row.transaction_date,
     created_by: row.created_by ?? "",
     updated_by: row.updated_by ?? undefined,
+    deleted_at: row.deleted_at ?? null,
+    deleted_by: row.deleted_by ?? null,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
@@ -673,6 +677,7 @@ export async function getTransactions(orgId: string): Promise<Transaction[]> {
     .from("transactions")
     .select("*")
     .eq("organization_id", orgUuid)
+    .is("deleted_at", null)
     .order("transaction_date", { ascending: false });
   if (error) throw toFoundryError(error, "Failed to load transactions.");
 
@@ -1381,6 +1386,7 @@ export async function getSettlements(orgId: string): Promise<Settlement[]> {
     .from("settlements")
     .select("*, payer:profiles!settlements_payer_user_id_fkey(id, name), payee:profiles!settlements_payee_user_id_fkey(id, name), marker:profiles!settlements_marked_by_fkey(id, name)")
     .eq("organization_id", requireUuid(orgId, "organization id"))
+    .is("reversed_at", null)
     .order("marked_at", { ascending: false });
   if (error) throw toFoundryError(error, "Failed to load settlements.");
   return (data ?? []).map(mapSettlement);
