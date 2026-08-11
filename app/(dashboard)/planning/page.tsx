@@ -49,13 +49,22 @@ export default function PlanningPage() {
     [events, selectedDate]
   );
   const dayTasks = useMemo(
-    () => tasks.filter((t) => toLocalDateKey(t.due_date) === selectedDate),
+    () => tasks.filter((t) => !t.parent_task_id && toLocalDateKey(t.due_date) === selectedDate),
     [tasks, selectedDate]
   );
   const dayNotes = useMemo(
     () => notes.filter((n) => toLocalDateKey(n.created_at) === selectedDate),
     [notes, selectedDate]
   );
+
+  const allTimeline = useMemo(() => {
+    const items: { kind: "event" | "task" | "note"; time: number; data: CalendarEvent | Task | ProjectNote }[] = [];
+    dayEvents.forEach((e) => items.push({ kind: "event", time: new Date(e.start_at).getTime(), data: e }));
+    dayTasks.forEach((t) => items.push({ kind: "task", time: t.due_date ? new Date(t.due_date).getTime() : 0, data: t }));
+    dayNotes.forEach((n) => items.push({ kind: "note", time: new Date(n.created_at).getTime(), data: n }));
+    items.sort((a, b) => a.time - b.time);
+    return items;
+  }, [dayEvents, dayTasks, dayNotes]);
 
   const handleConfirmDeleteEvent = async () => {
     if (!deletingEvent) return;
@@ -253,7 +262,41 @@ export default function PlanningPage() {
       </div>
 
       {/* Day panel */}
-      {(activeTab === "all" || activeTab === "events") && (
+      {activeTab === "all" && (
+        <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
+              <CalendarDays className="h-4 w-4 text-primary" /> {selectedDate}
+            </div>
+            <span className="text-[11px] text-muted-foreground">{allTimeline.length} item{allTimeline.length === 1 ? "" : "s"}</span>
+          </div>
+
+          {allTimeline.length === 0 ? (
+            <div className="py-6 text-center space-y-1">
+              <Calendar className="mx-auto h-7 w-7 text-muted-foreground" />
+              <div className="text-xs font-bold text-foreground">Nothing planned</div>
+              <div className="text-[11px] text-muted-foreground">No events, tasks, or notes on this day.</div>
+            </div>
+          ) : (
+            <div className="divide-y divide-border">
+              {allTimeline.map((item) => {
+                if (item.kind === "event") {
+                  const evt = item.data as CalendarEvent;
+                  return renderEventRow(evt);
+                }
+                if (item.kind === "task") {
+                  const task = item.data as Task;
+                  return renderTaskRow(task);
+                }
+                const note = item.data as ProjectNote;
+                return renderNoteRow(note);
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === "events" && (
         <div className="glass-card rounded-2xl p-5 border border-border space-y-4">
           <div className="flex items-center justify-between">
             <div className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-2">

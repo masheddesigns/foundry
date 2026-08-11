@@ -92,7 +92,7 @@ export function NoteEditorModal({ isOpen, projectId, editingNote, onClose, onSav
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-muted-foreground">Content (Markdown supported)</label>
+            <label className="text-xs font-semibold text-muted-foreground">Content</label>
             <textarea
               rows={8}
               value={content}

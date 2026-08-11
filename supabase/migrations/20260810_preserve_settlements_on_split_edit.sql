@@ -108,6 +108,23 @@ begin
     end if;
   end loop;
 
+  -- Reject amount decreases that would orphan confirmed settlement money:
+  -- a new split amount must be >= the total confirmed settlements on that
+  -- profile's old splits so no settlement exceeds its parent split.
+  for v_row in
+    select n.profile_id, n.amount as new_amount,
+           coalesce(sum(st.amount) filter (where st.status = 'confirmed'), 0) as settled_total
+    from tmp_new_splits n
+    join tmp_old_splits os on os.profile_id = n.profile_id
+    left join public.settlements st on st.split_id = os.id
+    group by n.profile_id, n.amount
+  loop
+    if v_row.settled_total > 0 and v_row.new_amount < v_row.settled_total then
+      raise exception 'Cannot reduce a settled split below its confirmed settlement total (₹%). Reverse or adjust the settlement first.',
+        v_row.settled_total;
+    end if;
+  end loop;
+
   -- Insert the new splits (fresh ids).
   insert into public.transaction_splits (transaction_id, profile_id, amount, percentage, is_settled)
   select p_transaction_id, profile_id, amount, percentage, is_settled
