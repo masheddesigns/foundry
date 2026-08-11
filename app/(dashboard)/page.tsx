@@ -4,6 +4,7 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 import { useOrg } from "@/components/org-context";
 import { useDashboardData, useCurrentUser } from "@/features/shared/hooks/use-org-data";
 import { SettleUpPanel } from "@/features/finance/components/settle-up-panel";
+import { APP_VERSION } from "@/lib/version";
 import { DollarSign, TrendingDown, ArrowUpRight, Handshake, ChevronRight, Activity, CalendarDays, ListChecks, RefreshCw } from "lucide-react";
 import Link from "next/link";
 
@@ -320,6 +321,9 @@ export default function DashboardPage() {
           </div>
         </div>
       )}
+      <div className="text-center text-[10px] text-muted-foreground/50 pb-10 pt-2">
+        Foundry {APP_VERSION}
+      </div>
     </div>
   );
 }

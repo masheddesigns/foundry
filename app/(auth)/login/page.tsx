@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { signInWithGoogle, supabase } from "@/lib/supabase-client";
 import { ShieldCheck, AlertCircle, Loader2, UserPlus, Sparkles } from "lucide-react";
 import Link from "next/link";
+import { APP_VERSION } from "@/lib/version";
 
 function LoginContent() {
   const router = useRouter();
@@ -123,6 +124,10 @@ function LoginContent() {
 
       <div className="text-center text-[11px] text-muted-foreground border-t border-border pt-4">
         By continuing, you agree to Foundry&apos;s privacy and security terms.
+      </div>
+
+      <div className="text-center text-[10px] text-muted-foreground/50">
+        Foundry {APP_VERSION}
       </div>
     </div>
   );
