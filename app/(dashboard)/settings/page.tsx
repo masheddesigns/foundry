@@ -203,7 +203,13 @@ export default function SettingsPage() {
     }
     setIsLeaveOrgOpen(false);
     await refresh();
-    router.push("/");
+    const remaining = await data.getMyOrganizations(current?.profile?.id ?? "");
+    if (remaining.length === 0) {
+      await signOutUser();
+      window.location.href = "/login";
+    } else {
+      router.push("/");
+    }
   };
 
   const handleConfirmDeleteOrg = async () => {
@@ -215,7 +221,13 @@ export default function SettingsPage() {
     }
     setIsDeleteOrgOpen(false);
     await refresh();
-    router.push("/onboarding");
+    const remaining = await data.getMyOrganizations(current?.profile?.id ?? "");
+    if (remaining.length === 0) {
+      await signOutUser();
+      window.location.href = "/login";
+    } else {
+      router.push("/");
+    }
   };
 
   return (
