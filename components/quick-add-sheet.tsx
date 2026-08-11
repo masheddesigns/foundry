@@ -100,8 +100,16 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
   const [seedKey, setSeedKey] = useState<string | null>(null);
   const seedFor = transactionToEdit?.id ?? (isOpen ? "__new__" : null);
 
-  // Seed the form when the dialog opens or the edit target changes. State is
-  // adjusted during render (React-documented pattern) rather than in an effect.
+  const [scope, setScope] = useState<"project" | "personal">("project");
+  const [splitMode, setSplitMode] = useState<"equal" | "percentage" | "shares" | "exact">("equal");
+  const [selectedParticipantIds, setSelectedParticipantIds] = useState<string[]>(
+    payerOptions.map((p) => p.id)
+  );
+  const [customPercentages, setCustomPercentages] = useState<Record<string, string>>({});
+  const [customShares, setCustomShares] = useState<Record<string, string>>({});
+  const [customExacts, setCustomExacts] = useState<Record<string, string>>({});
+
+  // Seed form on open or when transactionToEdit changes
   if (isOpen && seedFor !== seedKey) {
     setSeedKey(seedFor);
     if (transactionToEdit) {
@@ -112,7 +120,27 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
       setDescription(transactionToEdit.description || "");
       setPaidBy(transactionToEdit.paid_by);
       setProjectId(transactionToEdit.project_id || "");
-      setEnableSplit(transactionToEdit.splits && transactionToEdit.splits.length > 0);
+      setScope(transactionToEdit.scope || (transactionToEdit.splits && transactionToEdit.splits.length > 0 ? "project" : "personal"));
+      setEnableSplit(transactionToEdit.splits && transactionToEdit.splits.length > 0 ? true : false);
+      const mode = transactionToEdit.split_mode || "equal";
+      setSplitMode(mode);
+
+      const pIds = transactionToEdit.splits && transactionToEdit.splits.length > 0
+        ? transactionToEdit.splits.map((s) => s.profile_id)
+        : payerOptions.map((p) => p.id);
+      setSelectedParticipantIds(pIds);
+
+      const pMap: Record<string, string> = {};
+      const sMap: Record<string, string> = {};
+      const eMap: Record<string, string> = {};
+      (transactionToEdit.splits || []).forEach((s) => {
+        if (s.percentage != null) pMap[s.profile_id] = s.percentage.toString();
+        if (s.shares != null) sMap[s.profile_id] = s.shares.toString();
+        if (s.amount != null) eMap[s.profile_id] = s.amount.toString();
+      });
+      setCustomPercentages(pMap);
+      setCustomShares(sMap);
+      setCustomExacts(eMap);
     } else {
       setKind(initialKind ?? "transaction");
       setType("expense");
@@ -121,7 +149,13 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
       setDescription("");
       setPaidBy(payerOptions[0]?.id || "");
       setProjectId(projects[0]?.id || "");
+      setScope("project");
       setEnableSplit(true);
+      setSplitMode("equal");
+      setSelectedParticipantIds(payerOptions.map((p) => p.id));
+      setCustomPercentages({});
+      setCustomShares({});
+      setCustomExacts({});
       setTaskTitle("");
       setTaskDescription("");
       setTaskPriority("medium");
@@ -198,15 +232,101 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
 
   const handleTransactionSubmit = async () => {
     const parsedAmount = parseFloat(amount);
-    if (!parsedAmount || parsedAmount <= 0) return;
+    if (!parsedAmount || parsedAmount <= 0) {
+      setErrorMessage("Please enter a valid positive amount.");
+      return;
+    }
+    if (!category.trim()) {
+      setErrorMessage("Please select or enter a category.");
+      return;
+    }
 
-    const splitProfiles = enableSplit ? payerOptions : payerOptions.filter((p: any) => p.id === paidBy);
-    const splitAmount = enableSplit ? parsedAmount / (payerOptions.length || 1) : parsedAmount;
+    let splitsPayload: Array<{
+      profile_id: string;
+      amount: number;
+      percentage?: number | null;
+      shares?: number | null;
+    }> = [];
 
-    const splits = splitProfiles.map((p: any) => ({
-      profile_id: p.id,
-      amount: splitAmount,
-    }));
+    let effectiveSplitMode = splitMode;
+
+    if (scope === "personal") {
+      effectiveSplitMode = "equal";
+      splitsPayload = [
+        {
+          profile_id: paidBy || (currentProfile ? currentProfile.id : payerOptions[0]?.id),
+          amount: parsedAmount,
+        },
+      ];
+    } else if (type === "expense" && enableSplit) {
+      const activePIds = selectedParticipantIds.length > 0 ? selectedParticipantIds : payerOptions.map((p) => p.id);
+
+      if (splitMode === "equal") {
+        const splitAmount = parsedAmount / activePIds.length;
+        splitsPayload = activePIds.map((id) => ({
+          profile_id: id,
+          amount: splitAmount,
+        }));
+      } else if (splitMode === "percentage") {
+        let pctSum = 0;
+        splitsPayload = activePIds.map((id) => {
+          const pct = parseFloat(customPercentages[id] || "0") || 0;
+          pctSum += pct;
+          const amt = parsedAmount * (pct / 100);
+          return {
+            profile_id: id,
+            amount: amt,
+            percentage: pct,
+          };
+        });
+
+        if (Math.abs(pctSum - 100) > 0.05) {
+          setErrorMessage(`Percentages must sum to 100% (currently ${pctSum.toFixed(1)}%).`);
+          return;
+        }
+      } else if (splitMode === "shares") {
+        let totalShares = 0;
+        activePIds.forEach((id) => {
+          const s = Math.max(1, parseInt(customShares[id] || "1", 10) || 1);
+          totalShares += s;
+        });
+
+        splitsPayload = activePIds.map((id) => {
+          const s = Math.max(1, parseInt(customShares[id] || "1", 10) || 1);
+          const amt = parsedAmount * (s / totalShares);
+          return {
+            profile_id: id,
+            amount: amt,
+            shares: s,
+          };
+        });
+      } else if (splitMode === "exact") {
+        let exactSum = 0;
+        splitsPayload = activePIds.map((id) => {
+          const amt = parseFloat(customExacts[id] || "0") || 0;
+          exactSum += amt;
+          return {
+            profile_id: id,
+            amount: amt,
+          };
+        });
+
+        if (Math.abs(exactSum - parsedAmount) > 0.05) {
+          setErrorMessage(
+            `Exact allocations must sum to total amount ${currencySymbol}${parsedAmount.toFixed(2)} (currently ${currencySymbol}${exactSum.toFixed(2)}).`
+          );
+          return;
+        }
+      }
+    } else {
+      effectiveSplitMode = "equal";
+      splitsPayload = [
+        {
+          profile_id: paidBy || (currentProfile ? currentProfile.id : payerOptions[0]?.id),
+          amount: parsedAmount,
+        },
+      ];
+    }
 
     if (transactionToEdit) {
       await updateTransaction.mutateAsync({
@@ -217,9 +337,9 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
           category,
           description: description || null,
           paid_by: paidBy,
-          project_id: projectId || null,
-          split_mode: enableSplit ? "equal" : "equal",
-          splits,
+          project_id: scope === "project" ? (projectId || null) : null,
+          split_mode: effectiveSplitMode,
+          splits: splitsPayload,
         },
       });
     } else {
@@ -230,11 +350,11 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
         category,
         description: description || null,
         paid_by: paidBy,
-        project_id: projectId || null,
+        project_id: scope === "project" ? (projectId || null) : null,
         payment_method: "card",
         transaction_date: new Date().toISOString(),
-        split_mode: enableSplit ? "equal" : "equal",
-        splits,
+        split_mode: effectiveSplitMode,
+        splits: splitsPayload,
       });
     }
   };
@@ -465,21 +585,55 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
                 </div>
               </div>
 
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground">Project Association</label>
-                <select
-                  value={projectId}
-                  onChange={(e) => setProjectId(e.target.value)}
-                  className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
+              {/* Scope Selector: Project Shared vs Personal */}
+              <div className="flex items-center justify-between rounded-2xl bg-surface-muted p-1 border border-border">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScope("project");
+                    setEnableSplit(true);
+                  }}
+                  className={`flex-1 rounded-xl py-2 text-center text-xs font-bold transition-all ${
+                    scope === "project"
+                      ? "bg-surface text-foreground shadow border border-border"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
                 >
-                  <option value="">None (General Org Expense)</option>
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.emoji} {p.name}
-                    </option>
-                  ))}
-                </select>
+                  🌐 Project Shared
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScope("personal");
+                    setEnableSplit(false);
+                  }}
+                  className={`flex-1 rounded-xl py-2 text-center text-xs font-bold transition-all ${
+                    scope === "personal"
+                      ? "bg-surface text-foreground shadow border border-border"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  🔒 Personal Finance
+                </button>
               </div>
+
+              {scope === "project" && (
+                <div>
+                  <label className="text-xs font-semibold text-muted-foreground">Project Association</label>
+                  <select
+                    value={projectId}
+                    onChange={(e) => setProjectId(e.target.value)}
+                    className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
+                  >
+                    <option value="">None (General Org Expense)</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.emoji} {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div>
                 <label className="text-xs font-semibold text-muted-foreground">Vendor / Description</label>
@@ -492,19 +646,253 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
                 />
               </div>
 
-              {/* Equal Split Toggle */}
-              {type === "expense" && (
-                <div className="flex items-center justify-between rounded-xl bg-surface-muted p-3 border border-border">
-                  <div>
-                    <div className="text-xs font-bold text-foreground">Split Equally Across Co-founders</div>
-                    <div className="text-[11px] text-muted-foreground">Calculates net pairwise debt matrix</div>
+              {/* Advanced Split Editor (Project Expenses Only) */}
+              {scope === "project" && type === "expense" && (
+                <div className="space-y-3 rounded-2xl bg-surface-muted p-3.5 border border-border">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-xs font-bold text-foreground">Split Expense</div>
+                      <div className="text-[11px] text-muted-foreground">Divide cost among co-founders</div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={enableSplit}
+                      onChange={(e) => setEnableSplit(e.target.checked)}
+                      className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
+                    />
                   </div>
-                  <input
-                    type="checkbox"
-                    checked={enableSplit}
-                    onChange={(e) => setEnableSplit(e.target.checked)}
-                    className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
-                  />
+
+                  {enableSplit && (
+                    <div className="space-y-3 pt-2 border-t border-border/60">
+                      {/* Split Mode Tabs */}
+                      <div className="grid grid-cols-4 gap-1 rounded-xl bg-surface p-1 border border-border">
+                        {[
+                          { id: "equal", label: "Equal (=)" },
+                          { id: "percentage", label: "Percentage (%)" },
+                          { id: "shares", label: "Shares (#)" },
+                          { id: "exact", label: "Exact (" + currencySymbol + ")" },
+                        ].map((m) => {
+                          const isActive = splitMode === m.id;
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              onClick={() => setSplitMode(m.id as any)}
+                              className={`rounded-lg py-1.5 px-1 text-center text-[11px] font-bold transition-all ${
+                                isActive
+                                  ? "bg-primary text-primary-foreground shadow"
+                                  : "text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              {m.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Mode Summary / Indicator Badges */}
+                      {(() => {
+                        const parsedAmt = parseFloat(amount) || 0;
+                        const activePIds = selectedParticipantIds.length > 0 ? selectedParticipantIds : payerOptions.map((p) => p.id);
+
+                        if (splitMode === "percentage") {
+                          const pctSum = activePIds.reduce(
+                            (acc, id) => acc + (parseFloat(customPercentages[id] || "0") || 0),
+                            0
+                          );
+                          const isComplete = Math.abs(pctSum - 100) < 0.05;
+                          return (
+                            <div className="flex items-center justify-between text-[11px] font-bold">
+                              <span className="text-muted-foreground">Allocation Progress</span>
+                              <span
+                                className={`rounded-md px-2 py-0.5 border ${
+                                  isComplete
+                                    ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                                    : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
+                                }`}
+                              >
+                                {isComplete ? "100% Allocated" : `Remaining: ${(100 - pctSum).toFixed(1)}%`}
+                              </span>
+                            </div>
+                          );
+                        }
+
+                        if (splitMode === "shares") {
+                          const totalShares = activePIds.reduce(
+                            (acc, id) => acc + (Math.max(1, parseInt(customShares[id] || "1", 10) || 1)),
+                            0
+                          );
+                          return (
+                            <div className="flex items-center justify-between text-[11px] font-bold">
+                              <span className="text-muted-foreground">Total Weight</span>
+                              <span className="rounded-md bg-sky-500/10 px-2 py-0.5 text-sky-600 dark:text-sky-400 border border-sky-500/20">
+                                {totalShares} Total Shares
+                              </span>
+                            </div>
+                          );
+                        }
+
+                        if (splitMode === "exact") {
+                          const exactSum = activePIds.reduce(
+                            (acc, id) => acc + (parseFloat(customExacts[id] || "0") || 0),
+                            0
+                          );
+                          const rem = parsedAmt - exactSum;
+                          const isComplete = Math.abs(rem) < 0.05;
+                          return (
+                            <div className="flex items-center justify-between text-[11px] font-bold">
+                              <span className="text-muted-foreground">Allocation Sum</span>
+                              <span
+                                className={`rounded-md px-2 py-0.5 border ${
+                                  isComplete
+                                    ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                                    : "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20"
+                                }`}
+                              >
+                                {isComplete
+                                  ? "Fully Allocated"
+                                  : `Remaining: ${currencySymbol}${rem.toFixed(2)}`}
+                              </span>
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <div className="flex items-center justify-between text-[11px] font-bold">
+                            <span className="text-muted-foreground">Per Participant</span>
+                            <span className="rounded-md bg-surface px-2 py-0.5 text-foreground border border-border">
+                              {currencySymbol}
+                              {(activePIds.length > 0 ? parsedAmt / activePIds.length : 0).toFixed(2)} / person
+                            </span>
+                          </div>
+                        );
+                      })()}
+
+                      {/* Participant Rows */}
+                      <div className="space-y-2">
+                        {payerOptions.map((p) => {
+                          const isSelected = selectedParticipantIds.includes(p.id);
+                          const isPayer = p.id === paidBy;
+                          const parsedAmt = parseFloat(amount) || 0;
+                          const activePIds = selectedParticipantIds;
+                          const numActive = activePIds.length || 1;
+
+                          let calculatedAmount = 0;
+                          if (isSelected) {
+                            if (splitMode === "equal") {
+                              calculatedAmount = parsedAmt / numActive;
+                            } else if (splitMode === "percentage") {
+                              const pct = parseFloat(customPercentages[p.id] || "0") || 0;
+                              calculatedAmount = parsedAmt * (pct / 100);
+                            } else if (splitMode === "shares") {
+                              const totalShares = activePIds.reduce(
+                                (acc, id) => acc + (Math.max(1, parseInt(customShares[id] || "1", 10) || 1)),
+                                0
+                              );
+                              const pShare = Math.max(1, parseInt(customShares[p.id] || "1", 10) || 1);
+                              calculatedAmount = parsedAmt * (pShare / totalShares);
+                            } else if (splitMode === "exact") {
+                              calculatedAmount = parseFloat(customExacts[p.id] || "0") || 0;
+                            }
+                          }
+
+                          return (
+                            <div
+                              key={p.id}
+                              className={`flex items-center justify-between gap-2 rounded-xl p-2.5 border transition-all ${
+                                isSelected ? "bg-surface border-border" : "bg-surface/50 border-border/40 opacity-60"
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={isSelected}
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      setSelectedParticipantIds([...selectedParticipantIds, p.id]);
+                                    } else {
+                                      if (selectedParticipantIds.length <= 1) return; // Must keep at least 1
+                                      setSelectedParticipantIds(selectedParticipantIds.filter((id) => id !== p.id));
+                                    }
+                                  }}
+                                  className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
+                                />
+                                <div className="min-w-0">
+                                  <div className="text-xs font-bold text-foreground truncate flex items-center gap-1.5">
+                                    {p.name}
+                                    {isPayer && (
+                                      <span className="rounded bg-rose-500/10 px-1.5 py-0.2 text-[9px] font-extrabold text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                                        Payer
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-2 shrink-0">
+                                {isSelected && splitMode === "percentage" && (
+                                  <div className="flex items-center gap-1">
+                                    <input
+                                      type="number"
+                                      step="0.1"
+                                      min="0"
+                                      max="100"
+                                      value={customPercentages[p.id] ?? ""}
+                                      onChange={(e) =>
+                                        setCustomPercentages({ ...customPercentages, [p.id]: e.target.value })
+                                      }
+                                      placeholder="0"
+                                      className="w-14 rounded-lg bg-surface-muted border border-border p-1 text-center text-xs font-bold text-foreground focus:border-primary focus:outline-none"
+                                    />
+                                    <span className="text-xs font-bold text-muted-foreground">%</span>
+                                  </div>
+                                )}
+
+                                {isSelected && splitMode === "shares" && (
+                                  <div className="flex items-center gap-1">
+                                    <input
+                                      type="number"
+                                      step="1"
+                                      min="1"
+                                      value={customShares[p.id] ?? "1"}
+                                      onChange={(e) =>
+                                        setCustomShares({ ...customShares, [p.id]: e.target.value })
+                                      }
+                                      placeholder="1"
+                                      className="w-14 rounded-lg bg-surface-muted border border-border p-1 text-center text-xs font-bold text-foreground focus:border-primary focus:outline-none"
+                                    />
+                                    <span className="text-xs font-bold text-muted-foreground">share</span>
+                                  </div>
+                                )}
+
+                                {isSelected && splitMode === "exact" && (
+                                  <div className="flex items-center gap-1">
+                                    <span className="text-xs font-bold text-muted-foreground">{currencySymbol}</span>
+                                    <input
+                                      type="number"
+                                      step="0.01"
+                                      min="0"
+                                      value={customExacts[p.id] ?? ""}
+                                      onChange={(e) =>
+                                        setCustomExacts({ ...customExacts, [p.id]: e.target.value })
+                                      }
+                                      placeholder="0.00"
+                                      className="w-20 rounded-lg bg-surface-muted border border-border p-1 text-center text-xs font-bold text-foreground focus:border-primary focus:outline-none"
+                                    />
+                                  </div>
+                                )}
+
+                                <div className="text-xs font-extrabold font-numeric text-foreground">
+                                  {currencySymbol}
+                                  {calculatedAmount.toFixed(2)}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

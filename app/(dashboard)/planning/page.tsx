@@ -65,7 +65,7 @@ export default function PlanningPage() {
   const allTimeline = useMemo(() => {
     const items: { kind: "event" | "task" | "note"; time: number; data: CalendarEvent | Task | ProjectNote }[] = [];
     dayEvents.forEach((e) => items.push({ kind: "event", time: new Date(e.start_at).getTime(), data: e }));
-    dayTasks.forEach((t) => items.push({ kind: "task", time: t.due_date ? new Date(t.due_date).getTime() : 0, data: t }));
+    dayTasks.forEach((t) => items.push({ kind: "task", time: t.due_date ? new Date(t.due_date).getTime() : (t.created_at ? new Date(t.created_at).getTime() : 0), data: t }));
     dayNotes.forEach((n) => items.push({ kind: "note", time: new Date(n.created_at).getTime(), data: n }));
     items.sort((a, b) => a.time - b.time);
     return items;

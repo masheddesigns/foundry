@@ -15,14 +15,17 @@ import {
 } from "@/features/shared/hooks/use-org-data";
 import { SplitSettlements } from "@/features/finance/components/split-settlements";
 import { SettleUpPanel } from "@/features/finance/components/settle-up-panel";
-import { Search, Trash2, CheckCircle2, Clock, WifiOff, MoreVertical, Edit3, RefreshCw, DollarSign } from "lucide-react";
+import { TransactionDetailModal } from "@/features/finance/components/transaction-detail-modal";
+import { Search, Trash2, CheckCircle2, Clock, WifiOff, MoreVertical, Edit3, RefreshCw, DollarSign, Eye, Shield, Globe, Lock } from "lucide-react";
 
 export default function TransactionsPage() {
   const { currentOrg } = useOrg();
   const [filterType, setFilterType] = useState<string>("all");
+  const [scopeFilter, setScopeFilter] = useState<"all" | "project" | "personal">("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
+  const [selectedDetailTx, setSelectedDetailTx] = useState<Transaction | null>(null);
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
 
   const { data: transactions = [], isLoading: transactionsLoading, isError: transactionsError, refetch: refetchTransactions } = useTransactions();
@@ -45,10 +48,11 @@ export default function TransactionsPage() {
 
   const filtered = transactions.filter((t) => {
     const matchesType = filterType === "all" || t.type === filterType;
+    const matchesScope = scopeFilter === "all" || (t.scope || (t.splits && t.splits.length > 0 ? "project" : "personal")) === scopeFilter;
     const matchesSearch =
       t.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (t.description && t.description.toLowerCase().includes(searchQuery.toLowerCase()));
-    return matchesType && matchesSearch;
+    return matchesType && matchesScope && matchesSearch;
   });
 
   const handleConfirmDelete = async () => {
@@ -116,6 +120,29 @@ export default function TransactionsPage() {
         />
       )}
 
+      {/* Scope Filter Tabs */}
+      <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+        <div className="flex items-center gap-1.5 rounded-xl bg-surface-muted p-1 border border-border">
+          {[
+            { id: "all", label: "All Ledger" },
+            { id: "project", label: "🌐 Project Shared" },
+            { id: "personal", label: "🔒 Personal Finance" },
+          ].map((s) => (
+            <button
+              key={s.id}
+              onClick={() => setScopeFilter(s.id as any)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+                scopeFilter === s.id
+                  ? "bg-surface text-foreground shadow border border-border"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Filter and Search */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
@@ -176,90 +203,127 @@ export default function TransactionsPage() {
           </div>
         ) : (
           <div className="divide-y divide-border">
-            {filtered.map((tx) => (
-              <div key={tx.id} className="py-3.5 flex items-start justify-between gap-3 relative">
-                <div className="space-y-1 min-w-0 flex-1">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-sm font-bold text-foreground truncate">
-                      {tx.description || tx.category}
-                    </span>
-                    {renderTypeBadge(tx.type)}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <span>{formatDate(tx.transaction_date)}</span>
-                    <span>•</span>
-                    <span>
-                      Paid by {memberNameById.get(tx.paid_by) || "Team Member"}
-                    </span>
-                    <span>•</span>
-                    {renderSyncBadge(tx.sync_state)}
-                  </div>
-
-                  {tx.splits && tx.splits.length > 0 && (
-                    <div className="text-[11px] text-muted-foreground font-medium pt-0.5">
-                      Split ({tx.splits.length} members): {formatCurrency(tx.splits[0].amount, currency)} each
+            {filtered.map((tx) => {
+              const txScope = tx.scope || (tx.splits && tx.splits.length > 0 ? "project" : "personal");
+              return (
+                <div key={tx.id} className="py-3.5 flex items-start justify-between gap-3 relative hover:bg-surface-muted/50 p-2 rounded-xl transition-colors cursor-pointer" onClick={() => setSelectedDetailTx(tx)}>
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-sm font-bold text-foreground truncate">
+                        {tx.description || tx.category}
+                      </span>
+                      {renderTypeBadge(tx.type)}
+                      <span className={`rounded px-1.5 py-0.2 text-[9px] font-extrabold uppercase ${
+                        txScope === "personal"
+                          ? "bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20"
+                          : "bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20"
+                      }`}>
+                        {txScope === "personal" ? "Personal" : "Project"}
+                      </span>
                     </div>
-                  )}
 
-                  {!settlementsError && currentProfile && (
-                    <SplitSettlements
-                      transaction={tx}
-                      currentUserId={currentProfile.id}
-                      members={members}
-                      settlements={settlements}
-                      currency={currency}
-                    />
-                  )}
-                </div>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      <span>{formatDate(tx.transaction_date)}</span>
+                      <span>•</span>
+                      <span>
+                        Paid by {memberNameById.get(tx.paid_by) || "Team Member"}
+                      </span>
+                      <span>•</span>
+                      {renderSyncBadge(tx.sync_state)}
+                    </div>
 
-                <div className="flex items-center gap-3 shrink-0">
-                  <div className={`text-sm font-extrabold font-numeric ${
-                    tx.type === "expense" ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"
-                  }`}>
-                    {tx.type === "expense" ? "-" : "+"}{formatCurrency(tx.amount, currency)}
+                    {tx.splits && tx.splits.length > 0 && (
+                      <div className="text-[11px] text-muted-foreground font-medium pt-0.5">
+                        Split ({tx.splits.length} members): {tx.split_mode ? `${tx.split_mode.toUpperCase()} mode` : "Equal"}
+                      </div>
+                    )}
+
+                    {!settlementsError && currentProfile && txScope === "project" && (
+                      <div onClick={(e) => e.stopPropagation()}>
+                        <SplitSettlements
+                          transaction={tx}
+                          currentUserId={currentProfile.id}
+                          members={members}
+                          settlements={settlements}
+                          currency={currency}
+                        />
+                      </div>
+                    )}
                   </div>
 
-                  {!isViewer && (
-                    <div className="relative">
-                      <button
-                        onClick={() => setActiveMenuId(activeMenuId === tx.id ? null : tx.id)}
-                        className="rounded-lg p-1.5 text-muted-foreground hover:bg-surface-muted hover:text-foreground transition-colors"
-                        title="Transaction options"
-                      >
-                        <MoreVertical className="h-4 w-4" />
-                      </button>
-
-                      {activeMenuId === tx.id && (
-                        <div className="absolute right-0 top-7 z-30 w-36 rounded-xl bg-surface border border-border shadow-xl p-1 text-xs space-y-0.5 animate-fade-in">
-                          <button
-                            onClick={() => {
-                              setActiveMenuId(null);
-                              setEditingTransaction(tx);
-                            }}
-                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 font-semibold text-foreground hover:bg-surface-muted transition-colors"
-                          >
-                            <Edit3 className="h-3.5 w-3.5 text-primary" /> Edit
-                          </button>
-                          <button
-                            onClick={() => {
-                              setActiveMenuId(null);
-                              setDeletingTransaction(tx);
-                            }}
-                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" /> Delete
-                          </button>
-                        </div>
-                      )}
+                  <div className="flex items-center gap-3 shrink-0" onClick={(e) => e.stopPropagation()}>
+                    <div className={`text-sm font-extrabold font-numeric ${
+                      tx.type === "expense" ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"
+                    }`}>
+                      {tx.type === "expense" ? "-" : "+"}{formatCurrency(tx.amount, currency)}
                     </div>
-                  )}
+
+                    {!isViewer && (
+                      <div className="relative">
+                        <button
+                          onClick={() => setActiveMenuId(activeMenuId === tx.id ? null : tx.id)}
+                          className="rounded-lg p-1.5 text-muted-foreground hover:bg-surface-muted hover:text-foreground transition-colors"
+                          title="Transaction options"
+                        >
+                          <MoreVertical className="h-4 w-4" />
+                        </button>
+
+                        {activeMenuId === tx.id && (
+                          <div className="absolute right-0 top-7 z-30 w-36 rounded-xl bg-surface border border-border shadow-xl p-1 text-xs space-y-0.5 animate-fade-in">
+                            <button
+                              onClick={() => {
+                                setActiveMenuId(null);
+                                setSelectedDetailTx(tx);
+                              }}
+                              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 font-semibold text-foreground hover:bg-surface-muted transition-colors"
+                            >
+                              <Eye className="h-3.5 w-3.5 text-primary" /> View Details
+                            </button>
+                            <button
+                              onClick={() => {
+                                setActiveMenuId(null);
+                                setEditingTransaction(tx);
+                              }}
+                              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 font-semibold text-foreground hover:bg-surface-muted transition-colors"
+                            >
+                              <Edit3 className="h-3.5 w-3.5 text-primary" /> Edit
+                            </button>
+                            <button
+                              onClick={() => {
+                                setActiveMenuId(null);
+                                setDeletingTransaction(tx);
+                              }}
+                              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" /> Delete
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
+
+      {/* Transaction Detail Modal */}
+      {currentProfile && (
+        <TransactionDetailModal
+          isOpen={selectedDetailTx !== null}
+          transaction={selectedDetailTx}
+          onClose={() => setSelectedDetailTx(null)}
+          members={members}
+          settlements={settlements}
+          currency={currency}
+          currentUserId={currentProfile.id}
+          isViewer={isViewer}
+          onEdit={(tx) => setEditingTransaction(tx)}
+          onDelete={(tx) => setDeletingTransaction(tx)}
+        />
+      )}
 
       {/* Edit Transaction Drawer */}
       <QuickAddSheet
