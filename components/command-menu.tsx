@@ -27,6 +27,17 @@ export function CommandMenu({ isOpen, onClose, onOpenQuickAdd }: CommandMenuProp
   }
 
   useEffect(() => {
+    if (isOpen) {
+      document.body.style.overflow = "hidden";
+    } else {
+      document.body.style.overflow = "";
+    }
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && isOpen) {
         onClose();
@@ -109,7 +120,7 @@ export function CommandMenu({ isOpen, onClose, onOpenQuickAdd }: CommandMenuProp
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 bg-black/70 backdrop-blur-sm p-4 animate-fade-in" suppressHydrationWarning>
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 bg-black/75 backdrop-blur-md p-4 animate-fade-in" suppressHydrationWarning>
       <div ref={panelRef} className="glass-card w-full max-w-lg rounded-2xl border border-border shadow-2xl overflow-hidden" role="dialog" aria-modal="true" aria-label="Command menu">
         {/* Search Input */}
         <div className="flex items-center px-4 py-3 border-b border-border">
@@ -122,13 +133,13 @@ export function CommandMenu({ isOpen, onClose, onOpenQuickAdd }: CommandMenuProp
             className="w-full bg-transparent text-sm text-foreground placeholder-muted-foreground focus:outline-none"
             autoFocus
           />
-          <button onClick={onClose} className="rounded p-1.5 text-muted-foreground hover:text-foreground">
+          <button type="button" onClick={onClose} className="rounded p-1.5 text-muted-foreground hover:text-foreground">
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Command Options List */}
-        <div className="p-2 space-y-1 max-h-72 overflow-y-auto">
+        <div className="p-2 space-y-1 max-h-72 overflow-y-auto custom-scrollbar">
           {filtered.length === 0 ? (
             <div className="py-6 text-center text-xs text-muted-foreground">
               No matching commands found.

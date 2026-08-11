@@ -103,7 +103,7 @@ export function CategorySelect({ value, onChange, type = "all", className, disab
   }
 
   return (
-    <div className={`relative ${className ?? ""}`}>
+    <div className={`flex items-center gap-1.5 ${className ?? ""}`}>
       <select
         value={value}
         onChange={(e) => {
@@ -114,7 +114,7 @@ export function CategorySelect({ value, onChange, type = "all", className, disab
           onChange(e.target.value);
         }}
         disabled={disabled}
-        className="w-full rounded-xl bg-surface border border-border p-2.5 pr-9 text-xs text-foreground focus:border-primary focus:outline-none disabled:opacity-60"
+        className="flex-1 rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground focus:border-primary focus:outline-none disabled:opacity-60"
       >
         {isLoading && !options.length ? (
           <option value="">Loading categories…</option>
@@ -133,11 +133,11 @@ export function CategorySelect({ value, onChange, type = "all", className, disab
       <button
         type="button"
         onClick={() => setAdding(true)}
-        className="absolute right-2.5 top-1/2 -translate-y-1/2 flex h-5 w-5 items-center justify-center rounded-md text-muted-foreground hover:text-primary"
+        className="shrink-0 flex h-9 w-9 items-center justify-center rounded-xl bg-surface border border-border text-muted-foreground hover:text-primary hover:border-primary transition-all"
         title="Add new category"
         aria-label="Add new category"
       >
-        <Plus className="h-3.5 w-3.5" />
+        <Plus className="h-4 w-4" />
       </button>
     </div>
   );

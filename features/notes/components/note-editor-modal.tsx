@@ -24,6 +24,17 @@ export function NoteEditorModal({ isOpen, projectId, editingNote, onClose, onSav
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
+    if (isOpen) {
+      document.body.style.overflow = "hidden";
+    } else {
+      document.body.style.overflow = "";
+    }
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -66,55 +77,67 @@ export function NoteEditorModal({ isOpen, projectId, editingNote, onClose, onSav
   const updatedAt = editingNote?.updated_at;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-fade-in" suppressHydrationWarning>
-      <div ref={panelRef} className="glass-card w-full max-w-lg rounded-3xl border border-border p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto" role="dialog" aria-modal="true" aria-label={editingNote ? "Edit note" : "New note"}>
-        <div className="flex items-center justify-between border-b border-border pb-3">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-md sm:items-center p-0 sm:p-4 animate-fade-in" suppressHydrationWarning>
+      <div
+        ref={panelRef}
+        className="glass-card w-full max-w-lg rounded-t-3xl sm:rounded-3xl border border-border shadow-2xl flex flex-col max-h-[92dvh] sm:max-h-[85vh] overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label={editingNote ? "Edit note" : "New note"}
+      >
+        <div className="w-12 h-1.5 rounded-full bg-border/60 mx-auto mt-2.5 sm:hidden shrink-0" />
+
+        <div className="flex items-center justify-between border-b border-border px-5 py-3.5 shrink-0 bg-surface/90 backdrop-blur-md">
           <h3 className="text-base font-bold text-foreground flex items-center gap-2">
             <FileText className="h-4 w-4 text-accent" /> {editingNote ? "Edit Note" : "New Project Note"}
           </h3>
-          <button onClick={onClose} className="rounded-lg p-1 text-muted-foreground hover:text-foreground">
+          <button type="button" onClick={onClose} className="rounded-xl p-1.5 text-muted-foreground hover:bg-surface-muted hover:text-foreground transition-colors">
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="text-xs font-semibold text-muted-foreground">Title</label>
-            <input
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Architecture decisions"
-              className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-accent focus:outline-none"
-              autoFocus
-            />
-          </div>
-
-          <div>
-            <label className="text-xs font-semibold text-muted-foreground">Content</label>
-            <textarea
-              rows={8}
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              placeholder="Write note notes..."
-              className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-accent focus:outline-none font-mono"
-            />
-          </div>
-
-          {updatedAt && (
-            <div className="text-[10px] text-muted-foreground">
-              Last updated {formatDate(updatedAt)}
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 custom-scrollbar">
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground">Title</label>
+              <input
+                type="text"
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. Architecture decisions"
+                className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-accent focus:outline-none"
+                autoFocus
+              />
             </div>
-          )}
 
-          <button
-            type="submit"
-            disabled={isSaving}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-accent py-3 text-xs font-bold text-accent-foreground shadow-lg hover:bg-indigo-600 transition-all"
-          >
-            <Save className="h-4 w-4" /> {editingNote ? "Save Changes" : "Save Note"}
-          </button>
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground">Content</label>
+              <textarea
+                rows={6}
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                placeholder="Write note notes..."
+                className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-accent focus:outline-none font-mono resize-none"
+              />
+            </div>
+
+            {updatedAt && (
+              <div className="text-[10px] text-muted-foreground">
+                Last updated {formatDate(updatedAt)}
+              </div>
+            )}
+          </div>
+
+          <div className="border-t border-border p-4 shrink-0 bg-surface/90 backdrop-blur-md">
+            <button
+              type="submit"
+              disabled={isSaving || !title.trim()}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-accent py-3.5 text-xs font-bold text-accent-foreground shadow-lg hover:bg-indigo-600 transition-all disabled:opacity-50"
+            >
+              <Save className="h-4 w-4" /> {editingNote ? "Save Changes" : "Save Note"}
+            </button>
+          </div>
         </form>
       </div>
     </div>
