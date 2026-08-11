@@ -575,23 +575,14 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
 
         {kind === "note" && (
           <form onSubmit={handleSubmit} className="space-y-4 pt-1">
-            {projects.length === 0 ? (
-              <div className="rounded-2xl bg-surface-muted p-5 border border-border text-center space-y-2">
-                <StickyNote className="mx-auto h-6 w-6 text-muted-foreground" />
-                <div className="text-xs font-bold text-foreground">No projects yet</div>
-                <div className="text-[11px] text-muted-foreground">Create a project first to add notes.</div>
-              </div>
-            ) : (
-              <>
             <div>
-              <label className="text-xs font-semibold text-muted-foreground">Project</label>
+              <label className="text-xs font-semibold text-muted-foreground">Project (optional)</label>
               <select
                 value={noteProjectId}
                 onChange={(e) => setNoteProjectId(e.target.value)}
-                required
                 className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
               >
-                {projects.length === 0 && <option value="">No projects yet</option>}
+                <option value="">No project (standalone note)</option>
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.emoji} {p.name}
@@ -636,8 +627,6 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
             >
               <StickyNote className="h-4 w-4 stroke-[3]" /> Save Note
             </button>
-            </>
-            )}
           </form>
         )}
 

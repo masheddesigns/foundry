@@ -847,7 +847,7 @@ export async function getAllNotes(orgId: string): Promise<ProjectNote[]> {
 
 export async function createNote(
   orgId: string,
-  projectId: string,
+  projectId: string | null,
   input: { title: string; content?: string }
 ): Promise<ProjectNote> {
   if (!input.title.trim()) throw new FoundryError("VALIDATION", "Note title is required.");
@@ -856,7 +856,7 @@ export async function createNote(
     .from("project_notes")
     .insert({
       organization_id: requireUuid(orgId, "organization id"),
-      project_id: requireUuid(projectId, "project id"),
+      project_id: projectId ? requireUuid(projectId, "project id") : null,
       author_id: requireUuid(caller.id, "author id"),
       title: input.title.trim(),
       content: input.content ?? "",

@@ -9,7 +9,7 @@ import { useFocusTrap } from "@/hooks/use-focus-trap";
 
 interface NoteEditorModalProps {
   isOpen: boolean;
-  projectId: string;
+  projectId: string | null;
   editingNote?: ProjectNote | null;
   onClose: () => void;
   onSaved: () => void;

@@ -270,8 +270,8 @@ export function useCreateNote() {
   const queryClient = useQueryClient();
   const orgId = useActiveOrgId();
   return useMutation({
-    mutationFn: ({ projectId, input }: { projectId: string; input: { title: string; content?: string } }) =>
-      data.createNote(orgId!, projectId, input),
+    mutationFn: ({ projectId, input }: { projectId?: string | null; input: { title: string; content?: string } }) =>
+      data.createNote(orgId!, projectId ?? null, input),
     onSuccess: () => {
       if (orgId) invalidateNotes(queryClient, orgId);
     },
