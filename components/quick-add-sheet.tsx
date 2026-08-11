@@ -15,7 +15,7 @@ import {
   useCreateNote,
   useCreateCalendarEvent,
 } from "@/features/shared/hooks/use-org-data";
-import { X, DollarSign, ArrowUpRight, TrendingDown, RefreshCw, Check, ListTodo, StickyNote, CalendarDays } from "lucide-react";
+import { X, DollarSign, ArrowUpRight, TrendingDown, RefreshCw, Check, ListTodo, StickyNote, CalendarDays, Plus } from "lucide-react";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { CategorySelect } from "@/components/category-select";
 
@@ -72,6 +72,8 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
   const [taskPriority, setTaskPriority] = useState<TaskPriority>("medium");
   const [taskAssignee, setTaskAssignee] = useState<string>("");
   const [taskDueDate, setTaskDueDate] = useState<string>("");
+  const [subtaskTitle, setSubtaskTitle] = useState("");
+  const [createSubtasks, setCreateSubtasks] = useState<string[]>([]);
   const [noteTitle, setNoteTitle] = useState("");
   const [noteContent, setNoteContent] = useState("");
   const [eventTitle, setEventTitle] = useState("");
@@ -117,6 +119,8 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
       setTaskAssignee("");
       setTaskDueDate("");
       setTaskProjectId(projects[0]?.id || "");
+      setCreateSubtasks([]);
+      setSubtaskTitle("");
       setNoteTitle("");
       setNoteContent("");
       setNoteProjectId(projects[0]?.id || "");
@@ -218,9 +222,15 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
     }
   };
 
+  const handleAddSubtask = () => {
+    if (!subtaskTitle.trim()) return;
+    setCreateSubtasks([...createSubtasks, subtaskTitle.trim()]);
+    setSubtaskTitle("");
+  };
+
   const handleTaskSubmit = async () => {
     if (!taskTitle.trim()) return;
-    await createTask.mutateAsync({
+    const created = await createTask.mutateAsync({
       project_id: taskProjectId,
       title: taskTitle.trim(),
       description: taskDescription.trim() || null,
@@ -228,6 +238,17 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
       assignee_id: taskAssignee || null,
       due_date: taskDueDate ? new Date(`${taskDueDate}T12:00:00`).toISOString() : null,
     });
+    for (const st of createSubtasks) {
+      await createTask.mutateAsync({
+        project_id: taskProjectId,
+        parent_task_id: created.id,
+        title: st,
+        status: "todo",
+        priority: "medium",
+        assignee_id: taskAssignee || null,
+      });
+    }
+    setCreateSubtasks([]);
   };
 
   const handleNoteSubmit = async () => {
@@ -553,6 +574,39 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
                   </option>
                 ))}
               </select>
+            </div>
+
+            <div className="space-y-2 rounded-xl bg-surface-muted p-3 border border-border">
+              <label className="text-xs font-semibold text-foreground">Subtasks (optional)</label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={subtaskTitle}
+                  onChange={(e) => setSubtaskTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") { e.preventDefault(); handleAddSubtask(); }
+                  }}
+                  placeholder="e.g. Design mockups"
+                  className="flex-1 rounded-lg bg-surface border border-border p-2 text-xs text-foreground placeholder-muted-foreground focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddSubtask}
+                  disabled={!subtaskTitle.trim()}
+                  className="rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground shadow disabled:opacity-50"
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+              </div>
+              {createSubtasks.length > 0 && (
+                <div className="space-y-1 pt-1">
+                  {createSubtasks.map((st, i) => (
+                    <div key={i} className="flex items-center gap-2 text-xs text-foreground pl-2">
+                      <span className="text-primary font-bold">└</span> {st}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {errorMessage && (
