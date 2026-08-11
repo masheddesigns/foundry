@@ -383,6 +383,59 @@ export default function ReportsPage() {
               ))}
             </div>
           </div>
+
+          {/* Settlement Audit History & Reversal Table */}
+          <div className="glass-card rounded-2xl p-5 border border-border space-y-4">
+            <div>
+              <h3 className="text-base font-bold text-foreground flex items-center gap-2">
+                <Clock className="h-5 w-5 text-primary" /> Settlement Audit Trail ({settlementRecords.length})
+              </h3>
+              <p className="text-xs text-muted-foreground">Immutable log of co-founder settlements and reversals</p>
+            </div>
+
+            {settlementRecords.length === 0 ? (
+              <div className="rounded-xl bg-surface p-6 text-center text-xs text-muted-foreground border border-border">
+                No settlements recorded yet.
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-border">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-surface-muted text-muted-foreground border-b border-border">
+                    <tr>
+                      <th className="p-3 font-bold">Date</th>
+                      <th className="p-3 font-bold">Payer</th>
+                      <th className="p-3 font-bold">Payee</th>
+                      <th className="p-3 font-bold">Amount</th>
+                      <th className="p-3 font-bold">Method</th>
+                      <th className="p-3 font-bold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border bg-surface">
+                    {settlementRecords.map((st) => (
+                      <tr key={st.id} className="text-foreground">
+                        <td className="p-3 font-numeric">{formatDate(st.marked_at)}</td>
+                        <td className="p-3 font-medium">{st.payer_name || "Co-founder"}</td>
+                        <td className="p-3 font-medium">{st.payee_name || "Co-founder"}</td>
+                        <td className="p-3 font-numeric font-bold">{formatCurrency(st.amount, currency)}</td>
+                        <td className="p-3 uppercase font-mono text-[11px]">{st.method}</td>
+                        <td className="p-3">
+                          {st.reversed_at ? (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-400 border border-rose-500/20" title={st.reversal_note || "Reversed"}>
+                              Reversed
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                              Confirmed
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       )}
 

@@ -38,6 +38,7 @@ import type {
   Transaction,
   TransactionSplit,
   TransactionType,
+  SplitMode,
   AccountMapping,
   Category,
 } from "@/types";
@@ -643,6 +644,7 @@ export interface SplitInput {
   profile_id: string;
   amount: number;
   percentage?: number | null;
+  shares?: number | null;
   is_settled?: boolean;
 }
 
@@ -654,6 +656,7 @@ export interface CreateTransactionInput {
   category: string;
   description?: string | null;
   paid_by?: string | null;
+  split_mode?: SplitMode;
   payment_method?: string;
   receipt?: string | null;
   transaction_date?: string;
@@ -710,6 +713,33 @@ export async function createTransaction(orgId: string, input: CreateTransactionI
   }
   if (!input.category.trim()) throw new FoundryError("VALIDATION", "Category is required.");
 
+  if (input.type === "expense" && input.paid_by) {
+    const splitMode = input.split_mode || "equal";
+    const splitsJson = (input.splits || []).map((s) => ({
+      profile_id: requireUuid(s.profile_id, "split profile id"),
+      amount: s.amount,
+      percentage: s.percentage ?? null,
+      shares: s.shares ?? null,
+    }));
+
+    const { data: rpcResult, error: rpcError } = await supabase.rpc("create_project_expense", {
+      p_org_id: orgUuid,
+      p_project_id: input.project_id ? requireUuid(input.project_id, "project id") : null,
+      p_amount: input.amount,
+      p_category: input.category.trim(),
+      p_paid_by: requireUuid(input.paid_by, "paid_by id"),
+      p_split_mode: splitMode,
+      p_splits: splitsJson,
+      p_currency: input.currency || "INR",
+      p_description: input.description ?? null,
+      p_payment_method: input.payment_method || "card",
+      p_transaction_date: input.transaction_date ?? new Date().toISOString(),
+    });
+
+    if (rpcError) throw toFoundryError(rpcError, "Failed to create expense via RPC.");
+    return getTransactionWithSplits(rpcResult.id);
+  }
+
   const { data, error } = await supabase
     .from("transactions")
     .insert({
@@ -739,6 +769,7 @@ export async function createTransaction(orgId: string, input: CreateTransactionI
           profile_id: requireUuid(s.profile_id, "split profile id"),
           amount: s.amount,
           percentage: s.percentage ?? null,
+          shares: s.shares ?? null,
           is_settled: s.is_settled ?? false,
         }))
       )
@@ -760,6 +791,33 @@ export async function updateTransaction(
   replaceSplits = true
 ): Promise<Transaction> {
   const txUuid = requireUuid(txId, "transaction id");
+
+  if (input.type === "expense" || input.splits !== undefined || input.split_mode !== undefined) {
+    const splitsJson = input.splits
+      ? input.splits.map((s) => ({
+          profile_id: requireUuid(s.profile_id, "split profile id"),
+          amount: s.amount,
+          percentage: s.percentage ?? null,
+          shares: s.shares ?? null,
+        }))
+      : null;
+
+    const { data: rpcResult, error: rpcError } = await supabase.rpc("update_project_expense", {
+      p_tx_id: txUuid,
+      p_amount: input.amount ?? null,
+      p_category: input.category ? input.category.trim() : null,
+      p_description: input.description ?? null,
+      p_paid_by: input.paid_by ? requireUuid(input.paid_by, "paid_by id") : null,
+      p_split_mode: input.split_mode ?? null,
+      p_splits: splitsJson,
+      p_project_id: input.project_id !== undefined ? (input.project_id ? requireUuid(input.project_id, "project id") : null) : null,
+      p_transaction_date: input.transaction_date ?? null,
+    });
+
+    if (rpcError) throw toFoundryError(rpcError, "Failed to update expense via RPC.");
+    return getTransactionWithSplits(rpcResult.id);
+  }
+
   const updates: Record<string, unknown> = {};
   if (input.type !== undefined) updates.type = input.type;
   if (input.project_id !== undefined)
@@ -779,19 +837,6 @@ export async function updateTransaction(
   if (Object.keys(updates).length > 0) {
     const { error } = await supabase.from("transactions").update(updates).eq("id", txUuid);
     if (error) throw toFoundryError(error, "Failed to update transaction.");
-  }
-
-  if (replaceSplits && input.splits !== undefined) {
-    const { error: replaceError } = await supabase.rpc("replace_transaction_splits", {
-      p_transaction_id: txUuid,
-      p_splits: input.splits.map((s) => ({
-        profile_id: requireUuid(s.profile_id, "split profile id"),
-        amount: s.amount,
-        percentage: s.percentage ?? null,
-        is_settled: s.is_settled ?? false,
-      })),
-    });
-    if (replaceError) throw toFoundryError(replaceError, "Failed to replace transaction splits.");
   }
 
   return getTransactionWithSplits(txUuid);
@@ -1324,6 +1369,9 @@ function mapSettlement(row: any): Settlement {
     marked_by_name: row.marker?.name ?? undefined,
     marked_at: row.marked_at,
     note: row.note ?? null,
+    reversed_at: row.reversed_at ?? null,
+    reversed_by: row.reversed_by ?? null,
+    reversal_note: row.reversal_note ?? null,
     created_at: row.created_at,
   };
 }
@@ -1336,6 +1384,58 @@ export async function getSettlements(orgId: string): Promise<Settlement[]> {
     .order("marked_at", { ascending: false });
   if (error) throw toFoundryError(error, "Failed to load settlements.");
   return (data ?? []).map(mapSettlement);
+}
+
+export interface SettleUpResult {
+  settled_count: number;
+  total_amount: number;
+  settlement_ids: string[];
+}
+
+export async function settleUp(orgId: string, creditorId: string, splitIds: string[]): Promise<SettleUpResult> {
+  const { data, error } = await supabase.rpc("settle_up", {
+    p_org_id: requireUuid(orgId, "organization id"),
+    p_creditor_id: requireUuid(creditorId, "creditor id"),
+    p_split_ids: splitIds.map((id) => requireUuid(id, "split id")),
+  });
+  if (error) throw toFoundryError(error, "Failed to settle up.");
+  return data as SettleUpResult;
+}
+
+export interface SettleAllResult {
+  total_amount: number;
+  creditors: Array<{ creditor_id: string; amount: number }>;
+}
+
+export async function settleAll(orgId: string): Promise<SettleAllResult> {
+  const { data, error } = await supabase.rpc("settle_all", {
+    p_org_id: requireUuid(orgId, "organization id"),
+  });
+  if (error) throw toFoundryError(error, "Failed to settle all.");
+  return data as SettleAllResult;
+}
+
+export async function reverseSettlement(settlementId: string, note?: string | null): Promise<Settlement> {
+  const { data, error } = await supabase.rpc("reverse_settlement", {
+    p_settlement_id: requireUuid(settlementId, "settlement id"),
+    p_note: note ?? null,
+  });
+  if (error) throw toFoundryError(error, "Failed to reverse settlement.");
+  return mapSettlement(data);
+}
+
+export interface SimplifiedDebtItem {
+  from_id: string;
+  to_id: string;
+  amount: number;
+}
+
+export async function calculateSimplifiedDebtGraph(orgId: string): Promise<SimplifiedDebtItem[]> {
+  const { data, error } = await supabase.rpc("calculate_simplified_debt_graph", {
+    p_org_id: requireUuid(orgId, "organization id"),
+  });
+  if (error) throw toFoundryError(error, "Failed to calculate simplified debt graph.");
+  return (data ?? []) as SimplifiedDebtItem[];
 }
 
 export async function createSettlement(input: CreateSettlementInput): Promise<Settlement> {

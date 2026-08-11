@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { OrganizationMember, Settlement, Transaction } from "@/types";
 import { formatCurrency } from "@/lib/utils";
-import { useCreateSettlement } from "@/features/shared/hooks/use-org-data";
+import { useCreateSettlement, useSettleAll } from "@/features/shared/hooks/use-org-data";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Check, Copy, ExternalLink, Smartphone } from "lucide-react";
 
@@ -38,6 +38,7 @@ function buildUpiLink(upiId: string, name: string, amount: number, note: string,
 
 export function SplitSettlements({ transaction, currentUserId, members, settlements, currency }: SplitSettlementsProps) {
   const createSettlement = useCreateSettlement();
+  const settleAllMutation = useSettleAll();
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [settleAllOpen, setSettleAllOpen] = useState(false);
   const [isSettlingAll, setIsSettlingAll] = useState(false);
@@ -49,7 +50,7 @@ export function SplitSettlements({ transaction, currentUserId, members, settleme
   const settledBySplit = useMemo(() => {
     const map = new Map<string, number>();
     settlements.forEach((s) => {
-      if (s.status === "confirmed") {
+      if (s.status === "confirmed" && !s.reversed_at) {
         map.set(s.split_id, (map.get(s.split_id) || 0) + s.amount);
       }
     });
@@ -118,19 +119,7 @@ export function SplitSettlements({ transaction, currentUserId, members, settleme
     setIsSettlingAll(true);
     setSettleAllError("");
     try {
-      await Promise.all(
-        outstandingSplits.map((s) =>
-          createSettlement.mutateAsync({
-            organization_id: transaction.organization_id,
-            transaction_id: transaction.id,
-            split_id: s.splitId,
-            payer_user_id: s.profileId,
-            payee_user_id: currentUserId,
-            amount: s.amount,
-            method: "upi",
-          })
-        )
-      );
+      await settleAllMutation.mutateAsync();
       setSettleAllOpen(false);
     } catch (err) {
       setSettleAllError(err instanceof Error ? err.message : "Failed to settle all splits.");

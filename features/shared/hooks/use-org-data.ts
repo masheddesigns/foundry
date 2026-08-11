@@ -608,6 +608,59 @@ export function useCreateSettlement() {
   });
 }
 
+export function useSettleUp() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: ({ creditorId, splitIds }: { creditorId: string; splitIds: string[] }) =>
+      data.settleUp(orgId!, creditorId, splitIds),
+    onSuccess: () => {
+      if (orgId) {
+        invalidateFinances(queryClient, orgId);
+        queryClient.invalidateQueries({ queryKey: ["simplified-debt-graph", orgId] });
+      }
+    },
+  });
+}
+
+export function useSettleAll() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: () => data.settleAll(orgId!),
+    onSuccess: () => {
+      if (orgId) {
+        invalidateFinances(queryClient, orgId);
+        queryClient.invalidateQueries({ queryKey: ["simplified-debt-graph", orgId] });
+      }
+    },
+  });
+}
+
+export function useReverseSettlement() {
+  const queryClient = useQueryClient();
+  const orgId = useActiveOrgId();
+  return useMutation({
+    mutationFn: ({ settlementId, note }: { settlementId: string; note?: string | null }) =>
+      data.reverseSettlement(settlementId, note),
+    onSuccess: () => {
+      if (orgId) {
+        invalidateFinances(queryClient, orgId);
+        queryClient.invalidateQueries({ queryKey: ["simplified-debt-graph", orgId] });
+      }
+    },
+  });
+}
+
+export function useSimplifiedDebtGraph() {
+  const orgId = useActiveOrgId();
+  return useQuery({
+    queryKey: ["simplified-debt-graph", orgId ?? "none"],
+    enabled: !!orgId,
+    queryFn: () => data.calculateSimplifiedDebtGraph(orgId!),
+  });
+}
+
 export function useUpdateProfileUpi() {
   const queryClient = useQueryClient();
   return useMutation({

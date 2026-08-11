@@ -1,4 +1,6 @@
 export type TransactionType = "income" | "expense" | "funding" | "transfer";
+export type SplitMode = "equal" | "percentage" | "shares" | "exact";
+export type SplitType = "amount" | "percentage" | "shares";
 export type SyncState = "synced" | "pending_sync" | "offline" | "sync_failed";
 export type OrgRole = "owner" | "admin" | "member" | "viewer";
 export type TaskStatus = "todo" | "in_progress" | "done";
@@ -89,6 +91,8 @@ export interface TransactionSplit {
   profile_name?: string;
   amount: number;
   percentage?: number;
+  shares?: number;
+  split_type?: SplitType;
   is_settled?: boolean;
   settled_amount?: number;
   outstanding?: number;
@@ -99,12 +103,14 @@ export interface Transaction {
   id: string;
   organization_id: string;
   type: TransactionType;
+  scope?: "personal" | "project";
   project_id: string | null;
   amount: number;
   currency: string;
   category: string;
   description: string | null;
   paid_by: string;
+  split_mode?: SplitMode;
   splits: TransactionSplit[];
   payment_method: string;
   receipt?: string | null;
@@ -268,5 +274,8 @@ export interface Settlement {
   marked_by_name?: string;
   marked_at: string;
   note?: string | null;
+  reversed_at?: string | null;
+  reversed_by?: string | null;
+  reversal_note?: string | null;
   created_at: string;
 }

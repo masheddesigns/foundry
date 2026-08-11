@@ -206,7 +206,6 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
     const splits = splitProfiles.map((p: any) => ({
       profile_id: p.id,
       amount: splitAmount,
-      is_settled: p.id === paidBy,
     }));
 
     if (transactionToEdit) {
@@ -219,6 +218,7 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
           description: description || null,
           paid_by: paidBy,
           project_id: projectId || null,
+          split_mode: enableSplit ? "equal" : "equal",
           splits,
         },
       });
@@ -233,6 +233,7 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
         project_id: projectId || null,
         payment_method: "card",
         transaction_date: new Date().toISOString(),
+        split_mode: enableSplit ? "equal" : "equal",
         splits,
       });
     }

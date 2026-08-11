@@ -6,7 +6,7 @@ import {
 } from "@/types";
 import { FinancialEngine } from "@/lib/financial-engine";
 import { formatCurrency } from "@/lib/utils";
-import { useCreateSettlement, membersToProfiles } from "@/features/shared/hooks/use-org-data";
+import { useSettleUp, membersToProfiles } from "@/features/shared/hooks/use-org-data";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Handshake, ArrowRightLeft, Check } from "lucide-react";
 
@@ -25,7 +25,7 @@ interface PendingSettle {
 }
 
 export function SettleUpPanel({ transactions, settlements, members, currentUserId, currency }: SettleUpPanelProps) {
-  const createSettlement = useCreateSettlement();
+  const settleUpMutation = useSettleUp();
   const [pendingSettle, setPendingSettle] = useState<PendingSettle | null>(null);
   const [isSettling, setIsSettling] = useState(false);
 
@@ -54,19 +54,13 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
       const results = FinancialEngine.getConstituentSplits(
         transactions, settlements, currentUserId, pendingSettle.personId,
       );
-      await Promise.all(
-        results.map((r) =>
-          createSettlement.mutateAsync({
-            organization_id: r.transaction.organization_id,
-            transaction_id: r.transaction.id,
-            split_id: r.split.id ?? "",
-            payer_user_id: currentUserId,
-            payee_user_id: pendingSettle.personId,
-            amount: r.outstanding,
-            method: "upi",
-          })
-        )
-      );
+      const splitIds = results.map((r) => r.split.id).filter((id): id is string => !!id);
+      if (splitIds.length > 0) {
+        await settleUpMutation.mutateAsync({
+          creditorId: pendingSettle.personId,
+          splitIds,
+        });
+      }
       setPendingSettle(null);
     } catch (err) {
       console.error("Settle Up failed:", err);
