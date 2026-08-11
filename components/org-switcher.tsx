@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useOrg } from "@/components/org-context";
 import { createOrganization } from "@/lib/data";
@@ -58,9 +58,25 @@ export function OrgSwitcher({ onOrgChange }: OrgSwitcherProps) {
     router.push(`/join?token=${encodeURIComponent(token)}`);
   };
 
+  useEffect(() => {
+    if (isCreateOpen || isJoinOpen) {
+      document.body.style.overflow = "hidden";
+    } else {
+      document.body.style.overflow = "";
+    }
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [isCreateOpen, isJoinOpen]);
+
+  const currentMembership = memberships.find((m) => m.organization.id === currentOrg?.id);
+  const roleLabel = currentMembership?.role ? currentMembership.role.toUpperCase() : "MEMBER";
+  const organizations = memberships.map((m) => m.organization);
+
   return (
     <div className="relative">
       <button
+        type="button"
         onClick={() => setIsOpen(!isOpen)}
         className="flex items-center gap-1.5 rounded-xl bg-surface-muted px-2.5 py-1.5 text-xs font-bold text-foreground border border-border hover:border-primary/40 transition-all"
       >
@@ -126,39 +142,47 @@ export function OrgSwitcher({ onOrgChange }: OrgSwitcherProps) {
 
       {/* Create Organization Modal */}
       {isCreateOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-fade-in">
-          <div className="glass-card w-full max-w-sm rounded-2xl border p-5 shadow-2xl">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsCreateOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-fade-in cursor-pointer sm:cursor-default"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="glass-card w-full max-w-sm rounded-3xl border border-border/80 dark:border-white/10 p-6 shadow-2xl space-y-4 cursor-default"
+          >
             <div className="flex items-center justify-between border-b border-border pb-3">
               <h3 className="text-base font-bold text-foreground flex items-center gap-2">
                 <Building2 className="h-4 w-4 text-primary" /> Create Organization
               </h3>
-              <button onClick={() => setIsCreateOpen(false)} className="rounded-lg p-1 text-muted-foreground hover:text-foreground">
+              <button type="button" onClick={() => setIsCreateOpen(false)} className="rounded-xl p-1 text-muted-foreground hover:bg-surface-muted hover:text-foreground">
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateOrg} className="mt-4 space-y-3">
+            <form onSubmit={handleCreateOrg} className="space-y-3">
               <div>
-                <label className="text-xs font-semibold text-muted-foreground">Organization Name</label>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1 block">Organization Name</label>
                 <input
                   type="text"
                   required
                   value={newOrgName}
                   onChange={(e) => setNewOrgName(e.target.value)}
                   placeholder="e.g. Apex Ventures"
-                  className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
+                  className="w-full rounded-xl bg-surface border border-border p-2.5 text-sm sm:text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
                   autoFocus
                 />
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-muted-foreground">Description (Optional)</label>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1 block">Description (Optional)</label>
                 <input
                   type="text"
                   value={newOrgDesc}
                   onChange={(e) => setNewOrgDesc(e.target.value)}
                   placeholder="Brief summary of ventures"
-                  className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
+                  className="w-full rounded-xl bg-surface border border-border p-2.5 text-sm sm:text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
                 />
               </div>
 
@@ -171,7 +195,7 @@ export function OrgSwitcher({ onOrgChange }: OrgSwitcherProps) {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full rounded-xl bg-primary py-2.5 text-xs font-bold text-primary-foreground shadow-md hover:bg-blue-600 transition-all disabled:opacity-50"
+                className="w-full rounded-2xl bg-primary py-3 text-xs font-bold text-primary-foreground shadow-lg hover:bg-blue-600 transition-all disabled:opacity-50"
               >
                 Create Workspace (Owner)
               </button>
@@ -182,34 +206,42 @@ export function OrgSwitcher({ onOrgChange }: OrgSwitcherProps) {
 
       {/* Join Organization Modal */}
       {isJoinOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-fade-in">
-          <div className="glass-card w-full max-w-sm rounded-2xl border p-5 shadow-2xl">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsJoinOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-fade-in cursor-pointer sm:cursor-default"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="glass-card w-full max-w-sm rounded-3xl border border-border/80 dark:border-white/10 p-6 shadow-2xl space-y-4 cursor-default"
+          >
             <div className="flex items-center justify-between border-b border-border pb-3">
               <h3 className="text-base font-bold text-foreground flex items-center gap-2">
                 <UserPlus className="h-4 w-4 text-accent" /> Join Organization
               </h3>
-              <button onClick={() => setIsJoinOpen(false)} className="rounded-lg p-1 text-muted-foreground hover:text-foreground">
+              <button type="button" onClick={() => setIsJoinOpen(false)} className="rounded-xl p-1 text-muted-foreground hover:bg-surface-muted hover:text-foreground">
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <form onSubmit={handleJoinOrg} className="mt-4 space-y-3">
+            <form onSubmit={handleJoinOrg} className="space-y-3">
               <div>
-                <label className="text-xs font-semibold text-muted-foreground">Invitation Token or Code</label>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1 block">Invitation Token or Code</label>
                 <input
                   type="text"
                   required
                   value={inviteToken}
                   onChange={(e) => setInviteToken(e.target.value)}
                   placeholder="Paste invitation token"
-                  className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-accent focus:outline-none"
+                  className="w-full rounded-xl bg-surface border border-border p-2.5 text-sm sm:text-xs text-foreground placeholder-muted-foreground focus:border-accent focus:outline-none"
                   autoFocus
                 />
               </div>
 
               <button
                 type="submit"
-                className="w-full rounded-xl bg-accent py-2.5 text-xs font-bold text-accent-foreground shadow-md hover:bg-indigo-600 transition-all"
+                className="w-full rounded-2xl bg-accent py-3 text-xs font-bold text-accent-foreground shadow-lg hover:bg-indigo-600 transition-all"
               >
                 Accept & Join Organization
               </button>

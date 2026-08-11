@@ -120,8 +120,21 @@ export function CommandMenu({ isOpen, onClose, onOpenQuickAdd }: CommandMenuProp
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 bg-black/75 backdrop-blur-md p-4 animate-fade-in" suppressHydrationWarning>
-      <div ref={panelRef} className="glass-card w-full max-w-lg rounded-2xl border border-border shadow-2xl overflow-hidden" role="dialog" aria-modal="true" aria-label="Command menu">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-start justify-center pt-20 bg-black/75 backdrop-blur-md p-4 animate-fade-in cursor-pointer sm:cursor-default"
+      suppressHydrationWarning
+    >
+      <div
+        ref={panelRef}
+        onClick={(e) => e.stopPropagation()}
+        className="glass-card w-full max-w-lg rounded-2xl border border-border/80 dark:border-white/10 shadow-2xl overflow-hidden cursor-default"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Command menu"
+      >
         {/* Search Input */}
         <div className="flex items-center px-4 py-3 border-b border-border">
           <Search className="h-4 w-4 text-muted-foreground shrink-0 mr-3" />

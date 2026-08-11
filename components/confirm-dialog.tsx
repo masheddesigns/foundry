@@ -72,8 +72,21 @@ export function ConfirmDialog({
   const isDestructive = variant === "destructive";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-fade-in" suppressHydrationWarning>
-      <div ref={panelRef} className="glass-card w-full max-w-md rounded-3xl border border-border p-6 shadow-2xl space-y-4" role="dialog" aria-modal="true" aria-label={title}>
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-fade-in cursor-pointer sm:cursor-default"
+      suppressHydrationWarning
+    >
+      <div
+        ref={panelRef}
+        onClick={(e) => e.stopPropagation()}
+        className="glass-card w-full max-w-md rounded-3xl border border-border/80 dark:border-white/10 p-6 shadow-2xl space-y-4 cursor-default"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-3">
             <div className={`flex h-10 w-10 items-center justify-center rounded-2xl shrink-0 ${

@@ -103,10 +103,17 @@ export function EventDrawer({ isOpen, onClose, onSaved }: EventDrawerProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-md sm:items-center p-0 sm:p-4 animate-fade-in" suppressHydrationWarning>
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-md sm:items-center p-0 sm:p-4 animate-fade-in cursor-pointer sm:cursor-default"
+      suppressHydrationWarning
+    >
       <div
         ref={panelRef}
-        className="glass-card w-full max-w-md rounded-t-3xl sm:rounded-3xl border border-border shadow-2xl flex flex-col max-h-[92dvh] sm:max-h-[85vh] overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+        className="glass-card w-full max-w-md rounded-t-3xl sm:rounded-3xl border border-border/80 dark:border-white/10 shadow-2xl flex flex-col max-h-[92dvh] sm:max-h-[85vh] overflow-hidden cursor-default"
         role="dialog"
         aria-modal="true"
         aria-label="Create calendar event"

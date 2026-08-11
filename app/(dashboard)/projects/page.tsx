@@ -244,32 +244,40 @@ export default function ProjectsPage() {
 
       {/* Create Project Modal */}
       {isCreateOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-fade-in">
-          <div className="glass-card w-full max-w-sm rounded-2xl border p-5 shadow-2xl">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsCreateOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-fade-in cursor-pointer sm:cursor-default"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="glass-card w-full max-w-sm rounded-3xl border border-border/80 dark:border-white/10 p-6 shadow-2xl space-y-4 cursor-default"
+          >
             <h3 className="text-base font-bold text-foreground">Create New Venture Project</h3>
 
             <form onSubmit={handleCreateProject} className="mt-4 space-y-3">
               <div>
-                <label className="text-xs font-semibold text-muted-foreground">Project Name</label>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1 block">Project Name</label>
                 <input
                   type="text"
                   required
                   value={newProjectName}
                   onChange={(e) => setNewProjectName(e.target.value)}
                   placeholder="e.g. SpendX Pro"
-                  className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
+                  className="w-full rounded-xl bg-surface border border-border p-2.5 text-sm sm:text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
                   autoFocus
                 />
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-muted-foreground">Project Emoji Icon</label>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1 block">Project Emoji Icon</label>
                 <input
                   type="text"
                   value={newEmoji}
                   onChange={(e) => setNewEmoji(e.target.value)}
                   placeholder="e.g. 💳"
-                  className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
+                  className="w-full rounded-xl bg-surface border border-border p-2.5 text-sm sm:text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
                 />
               </div>
 
@@ -277,14 +285,14 @@ export default function ProjectsPage() {
                 <button
                   type="button"
                   onClick={() => setIsCreateOpen(false)}
-                  className="flex-1 rounded-xl bg-surface-muted py-2 text-xs font-semibold text-muted-foreground border border-border"
+                  className="flex-1 rounded-xl bg-surface-muted py-2.5 text-xs font-semibold text-muted-foreground border border-border hover:bg-surface transition-all"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="flex-1 rounded-xl bg-primary py-2 text-xs font-bold text-primary-foreground shadow hover:bg-blue-600 transition-all disabled:opacity-50"
+                  className="flex-1 rounded-xl bg-primary py-2.5 text-xs font-bold text-primary-foreground shadow-md hover:bg-blue-600 transition-all disabled:opacity-50"
                 >
                   Create
                 </button>
