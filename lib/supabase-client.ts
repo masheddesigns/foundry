@@ -95,10 +95,19 @@ export async function signInWithGithub(redirectTo?: string) {
 }
 
 export async function signOutUser() {
-  await supabase.auth.signOut();
+  const { error } = await supabase.auth.signOut();
+  if (error) console.error("Sign-out error:", error.message);
+
   if (typeof window !== "undefined") {
     Object.keys(localStorage).forEach((k) => {
       if (k.startsWith("sb-") || k.includes("supabase")) localStorage.removeItem(k);
+    });
+    document.cookie.split(";").forEach((c) => {
+      const eq = c.indexOf("=");
+      const name = eq > -1 ? c.substring(0, eq).trim() : c.trim();
+      if (name.startsWith("sb-")) {
+        document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/;`;
+      }
     });
   }
 }

@@ -16,19 +16,32 @@ function LoginContent() {
   const [isChecking, setIsChecking] = useState(true);
 
   useEffect(() => {
+    let cancelled = false;
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (cancelled) return;
+      if (session && !session.expires_at) {
+        setIsChecking(false);
+        return;
+      }
+      const isExpired = session?.expires_at ? new Date(session.expires_at) < new Date() : false;
+      if (session && !isExpired) {
+        router.push(nextUrl);
+        return;
+      }
+      if (session && isExpired) {
+        supabase.auth.signOut();
+      }
+      setIsChecking(false);
+    });
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event: string, session: any) => {
       if (event === "SIGNED_IN" && session) {
         router.push(nextUrl);
       }
-      if (event === "INITIAL_SESSION") {
-        setIsChecking(false);
-        if (session) {
-          router.push(nextUrl);
-        }
-      }
     });
 
-    return () => subscription.unsubscribe();
+    return () => { cancelled = true; subscription.unsubscribe(); };
   }, [nextUrl, router]);
 
   if (isChecking) {
