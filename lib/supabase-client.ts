@@ -76,6 +76,9 @@ export async function signInWithGoogle(redirectTo?: string) {
     provider: "google",
     options: {
       redirectTo: callbackUrl,
+      queryParams: {
+        prompt: "select_account",
+      },
     },
   });
 }
