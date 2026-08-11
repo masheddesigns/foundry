@@ -48,9 +48,14 @@ export default function PlanningPage() {
     () => events.filter((e) => toLocalDateKey(e.start_at) === selectedDate).sort((a, b) => a.start_at.localeCompare(b.start_at)),
     [events, selectedDate]
   );
+  const todayKey = toLocalDateKey(new Date().toISOString());
   const dayTasks = useMemo(
-    () => tasks.filter((t) => !t.parent_task_id && toLocalDateKey(t.due_date) === selectedDate),
-    [tasks, selectedDate]
+    () => tasks.filter((t) => {
+      if (t.parent_task_id) return false;
+      if (!t.due_date) return selectedDate === todayKey;
+      return toLocalDateKey(t.due_date) === selectedDate;
+    }),
+    [tasks, selectedDate, todayKey]
   );
   const dayNotes = useMemo(
     () => notes.filter((n) => toLocalDateKey(n.created_at) === selectedDate),
@@ -165,6 +170,9 @@ export default function PlanningPage() {
               {task.title}
             </div>
             <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground mt-0.5">
+              {!task.due_date && (
+                <span className="text-amber-600 dark:text-amber-400 font-medium">No due date</span>
+              )}
               {project && (
                 <span className="flex items-center gap-1 font-medium text-foreground">
                   {project.emoji} {project.name}
