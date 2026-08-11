@@ -47,21 +47,58 @@ export function useCurrentUser() {
   });
 }
 
-function invalidateOrg(queryClient: ReturnType<typeof useQueryClient>, orgId: string) {
-  const base = orgId ? [orgId] : [];
-  queryClient.invalidateQueries({ queryKey: ["transactions", ...base] });
-  queryClient.invalidateQueries({ queryKey: ["projects", ...base] });
-  queryClient.invalidateQueries({ queryKey: ["members", ...base] });
-  queryClient.invalidateQueries({ queryKey: ["tasks", ...base] });
-  queryClient.invalidateQueries({ queryKey: ["notes", ...base] });
-  queryClient.invalidateQueries({ queryKey: ["calendar-events", ...base] });
-  queryClient.invalidateQueries({ queryKey: ["mappings", ...base] });
-  queryClient.invalidateQueries({ queryKey: ["categories", ...base] });
-  queryClient.invalidateQueries({ queryKey: ["export-batches", ...base] });
-  queryClient.invalidateQueries({ queryKey: ["activity", ...base] });
-  queryClient.invalidateQueries({ queryKey: ["invites", ...base] });
-  queryClient.invalidateQueries({ queryKey: ["dashboard-data", ...base] });
-  queryClient.invalidateQueries({ queryKey: ["settlements", ...base] });
+function invalidateFinances(queryClient: ReturnType<typeof useQueryClient>, orgId: string | null) {
+  if (!orgId) return;
+  queryClient.invalidateQueries({ queryKey: ["transactions", orgId] });
+  queryClient.invalidateQueries({ queryKey: ["settlements", orgId] });
+  queryClient.invalidateQueries({ queryKey: ["dashboard-data", orgId] });
+}
+
+function invalidateProjects(queryClient: ReturnType<typeof useQueryClient>, orgId: string | null) {
+  if (!orgId) return;
+  queryClient.invalidateQueries({ queryKey: ["projects", orgId] });
+  queryClient.invalidateQueries({ queryKey: ["dashboard-data", orgId] });
+  queryClient.invalidateQueries({ queryKey: ["activity", orgId] });
+}
+
+function invalidateOrgMembers(queryClient: ReturnType<typeof useQueryClient>, orgId: string | null) {
+  if (!orgId) return;
+  queryClient.invalidateQueries({ queryKey: ["members", orgId] });
+  queryClient.invalidateQueries({ queryKey: ["invites", orgId] });
+  queryClient.invalidateQueries({ queryKey: ["dashboard-data", orgId] });
+  queryClient.invalidateQueries({ queryKey: ["organizations"] });
+}
+
+function invalidateTasks(queryClient: ReturnType<typeof useQueryClient>, orgId: string | null) {
+  if (!orgId) return;
+  queryClient.invalidateQueries({ queryKey: ["tasks", orgId] });
+  queryClient.invalidateQueries({ queryKey: ["dashboard-data", orgId] });
+  queryClient.invalidateQueries({ queryKey: ["activity", orgId] });
+}
+
+function invalidateNotes(queryClient: ReturnType<typeof useQueryClient>, orgId: string | null) {
+  if (!orgId) return;
+  queryClient.invalidateQueries({ queryKey: ["notes", orgId] });
+  queryClient.invalidateQueries({ queryKey: ["dashboard-data", orgId] });
+  queryClient.invalidateQueries({ queryKey: ["activity", orgId] });
+}
+
+function invalidateEvents(queryClient: ReturnType<typeof useQueryClient>, orgId: string | null) {
+  if (!orgId) return;
+  queryClient.invalidateQueries({ queryKey: ["calendar-events", orgId] });
+  queryClient.invalidateQueries({ queryKey: ["dashboard-data", orgId] });
+  queryClient.invalidateQueries({ queryKey: ["activity", orgId] });
+}
+
+function invalidateCategories(queryClient: ReturnType<typeof useQueryClient>, orgId: string | null) {
+  if (!orgId) return;
+  queryClient.invalidateQueries({ queryKey: ["categories", orgId] });
+}
+
+function invalidateExports(queryClient: ReturnType<typeof useQueryClient>, orgId: string | null) {
+  if (!orgId) return;
+  queryClient.invalidateQueries({ queryKey: ["export-batches", orgId] });
+  queryClient.invalidateQueries({ queryKey: ["mappings", orgId] });
 }
 
 // ─── Members ────────────────────────────────────────────────────────────────
@@ -91,8 +128,7 @@ export function useRemoveMember() {
     mutationFn: (userId: string) => data.removeMember(orgId!, userId),
     onSuccess: () => {
       if (orgId) {
-        invalidateOrg(queryClient, orgId);
-        queryClient.invalidateQueries({ queryKey: ["organizations"] });
+        invalidateOrgMembers(queryClient, orgId);
       }
     },
   });
@@ -105,7 +141,7 @@ export function useUpdateMemberRole() {
     mutationFn: ({ userId, role }: { userId: string; role: data.OrgMembership["role"] }) =>
       data.updateMemberRole(orgId!, userId, role),
     onSuccess: () => {
-      if (orgId) invalidateOrg(queryClient, orgId);
+      if (orgId) invalidateOrgMembers(queryClient, orgId);
     },
   });
 }
@@ -127,7 +163,7 @@ export function useCreateTransaction() {
   return useMutation({
     mutationFn: (input: data.CreateTransactionInput) => data.createTransaction(orgId!, input),
     onSuccess: () => {
-      if (orgId) invalidateOrg(queryClient, orgId);
+      if (orgId) invalidateFinances(queryClient, orgId);
     },
   });
 }
@@ -139,7 +175,7 @@ export function useUpdateTransaction() {
     mutationFn: ({ txId, input }: { txId: string; input: data.UpdateTransactionInput }) =>
       data.updateTransaction(txId, input),
     onSuccess: () => {
-      if (orgId) invalidateOrg(queryClient, orgId);
+      if (orgId) invalidateFinances(queryClient, orgId);
     },
   });
 }
@@ -150,7 +186,7 @@ export function useDeleteTransaction() {
   return useMutation({
     mutationFn: (txId: string) => data.deleteTransaction(txId),
     onSuccess: () => {
-      if (orgId) invalidateOrg(queryClient, orgId);
+      if (orgId) invalidateFinances(queryClient, orgId);
     },
   });
 }
@@ -172,7 +208,7 @@ export function useCreateProject() {
   return useMutation({
     mutationFn: (input: data.CreateProjectInput) => data.createProject(orgId!, input),
     onSuccess: () => {
-      if (orgId) invalidateOrg(queryClient, orgId);
+      if (orgId) invalidateProjects(queryClient, orgId);
     },
   });
 }
@@ -183,7 +219,7 @@ export function useArchiveProject() {
   return useMutation({
     mutationFn: (projectId: string) => data.archiveProject(projectId),
     onSuccess: () => {
-      if (orgId) invalidateOrg(queryClient, orgId);
+      if (orgId) invalidateProjects(queryClient, orgId);
     },
   });
 }
@@ -194,7 +230,7 @@ export function useRestoreProject() {
   return useMutation({
     mutationFn: (projectId: string) => data.restoreProject(projectId),
     onSuccess: () => {
-      if (orgId) invalidateOrg(queryClient, orgId);
+      if (orgId) invalidateProjects(queryClient, orgId);
     },
   });
 }
@@ -205,7 +241,7 @@ export function useDeleteProject() {
   return useMutation({
     mutationFn: (projectId: string) => data.deleteProject(projectId),
     onSuccess: () => {
-      if (orgId) invalidateOrg(queryClient, orgId);
+      if (orgId) invalidateProjects(queryClient, orgId);
     },
   });
 }
@@ -237,7 +273,7 @@ export function useCreateNote() {
     mutationFn: ({ projectId, input }: { projectId: string; input: { title: string; content?: string } }) =>
       data.createNote(orgId!, projectId, input),
     onSuccess: () => {
-      if (orgId) invalidateOrg(queryClient, orgId);
+      if (orgId) invalidateNotes(queryClient, orgId);
     },
   });
 }
@@ -248,7 +284,7 @@ export function useDeleteNote() {
   return useMutation({
     mutationFn: (noteId: string) => data.deleteNote(noteId),
     onSuccess: () => {
-      if (orgId) invalidateOrg(queryClient, orgId);
+      if (orgId) invalidateNotes(queryClient, orgId);
     },
   });
 }
@@ -260,7 +296,7 @@ export function useUpdateNote() {
     mutationFn: ({ noteId, input }: { noteId: string; input: { title?: string; content?: string } }) =>
       data.updateNote(noteId, input),
     onSuccess: () => {
-      if (orgId) invalidateOrg(queryClient, orgId);
+      if (orgId) invalidateNotes(queryClient, orgId);
     },
   });
 }
@@ -282,7 +318,7 @@ export function useCreateTask() {
   return useMutation({
     mutationFn: (input: data.CreateTaskInput) => data.createTask(orgId!, input),
     onSuccess: () => {
-      if (orgId) invalidateOrg(queryClient, orgId);
+      if (orgId) invalidateTasks(queryClient, orgId);
     },
   });
 }
@@ -294,7 +330,7 @@ export function useUpdateTask() {
     mutationFn: ({ taskId, input }: { taskId: string; input: data.UpdateTaskInput }) =>
       data.updateTask(taskId, input),
     onSuccess: () => {
-      if (orgId) invalidateOrg(queryClient, orgId);
+      if (orgId) invalidateTasks(queryClient, orgId);
     },
   });
 }
@@ -305,7 +341,7 @@ export function useDeleteTask() {
   return useMutation({
     mutationFn: (taskId: string) => data.deleteTask(taskId),
     onSuccess: () => {
-      if (orgId) invalidateOrg(queryClient, orgId);
+      if (orgId) invalidateTasks(queryClient, orgId);
     },
   });
 }
@@ -327,7 +363,7 @@ export function useCreateCalendarEvent() {
   return useMutation({
     mutationFn: (input: data.CreateCalendarEventInput) => data.createCalendarEvent(orgId!, input),
     onSuccess: () => {
-      if (orgId) invalidateOrg(queryClient, orgId);
+      if (orgId) invalidateEvents(queryClient, orgId);
     },
   });
 }
@@ -338,7 +374,7 @@ export function useDeleteCalendarEvent() {
   return useMutation({
     mutationFn: (eventId: string) => data.deleteCalendarEvent(eventId),
     onSuccess: () => {
-      if (orgId) invalidateOrg(queryClient, orgId);
+      if (orgId) invalidateEvents(queryClient, orgId);
     },
   });
 }
@@ -371,7 +407,7 @@ export function useUpsertAccountMapping() {
     mutationFn: (input: { category: string; zoho_account: string; payment_method?: string; zoho_payment_account?: string }) =>
       data.upsertAccountMapping(orgId!, input),
     onSuccess: () => {
-      if (orgId) invalidateOrg(queryClient, orgId);
+      if (orgId) invalidateExports(queryClient, orgId);
     },
   });
 }
@@ -439,7 +475,7 @@ export function useRecordExportBatch() {
     mutationFn: (input: { export_type: ExportBatch["export_type"]; record_count: number; total_amount: number }) =>
       data.recordExportBatch(orgId!, input),
     onSuccess: () => {
-      if (orgId) invalidateOrg(queryClient, orgId);
+      if (orgId) invalidateExports(queryClient, orgId);
     },
   });
 }
@@ -473,7 +509,7 @@ export function useCreateInvite() {
     mutationFn: ({ email, role }: { email: string; role: data.OrgMembership["role"] }) =>
       data.createInvite(orgId!, email, role),
     onSuccess: () => {
-      if (orgId) invalidateOrg(queryClient, orgId);
+      if (orgId) invalidateOrgMembers(queryClient, orgId);
     },
   });
 }
@@ -484,7 +520,7 @@ export function useRevokeInvite() {
   return useMutation({
     mutationFn: (token: string) => data.revokeInvite(token),
     onSuccess: () => {
-      if (orgId) invalidateOrg(queryClient, orgId);
+      if (orgId) invalidateOrgMembers(queryClient, orgId);
     },
   });
 }
@@ -567,7 +603,7 @@ export function useCreateSettlement() {
   return useMutation({
     mutationFn: (input: data.CreateSettlementInput) => data.createSettlement(input),
     onSuccess: () => {
-      if (orgId) invalidateOrg(queryClient, orgId);
+      if (orgId) invalidateFinances(queryClient, orgId);
     },
   });
 }

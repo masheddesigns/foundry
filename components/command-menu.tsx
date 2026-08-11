@@ -122,7 +122,7 @@ export function CommandMenu({ isOpen, onClose, onOpenQuickAdd }: CommandMenuProp
             className="w-full bg-transparent text-sm text-foreground placeholder-muted-foreground focus:outline-none"
             autoFocus
           />
-          <button onClick={onClose} className="rounded p-1 text-muted-foreground hover:text-foreground">
+          <button onClick={onClose} className="rounded p-1.5 text-muted-foreground hover:text-foreground">
             <X className="h-4 w-4" />
           </button>
         </div>

@@ -304,20 +304,20 @@ export default function ReportsPage() {
                 <thead className="bg-surface-muted text-muted-foreground border-b border-border">
                   <tr>
                     <th className="p-3 font-bold">Export Type</th>
-                    <th className="p-3 font-bold">Records</th>
-                    <th className="p-3 font-bold">Total Amount</th>
+                    <th className="p-3 font-bold hidden sm:table-cell">Records</th>
+                    <th className="p-3 font-bold hidden md:table-cell">Total Amount</th>
                     <th className="p-3 font-bold">Exported By</th>
-                    <th className="p-3 font-bold">Date & Time</th>
+                    <th className="p-3 font-bold hidden sm:table-cell">Date</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border bg-surface">
                   {exportBatches.map((b) => (
                     <tr key={b.id} className="text-foreground">
                       <td className="p-3 font-bold uppercase text-primary">{b.export_type.replace("_", " ")}</td>
-                      <td className="p-3 font-bold font-numeric">{b.record_count} entries</td>
-                      <td className="p-3 font-bold font-numeric">{formatCurrency(b.total_amount, currency)}</td>
+                      <td className="p-3 font-bold font-numeric hidden sm:table-cell">{b.record_count} entries</td>
+                      <td className="p-3 font-bold font-numeric hidden md:table-cell">{formatCurrency(b.total_amount, currency)}</td>
                       <td className="p-3">{b.downloaded_by_name || "Team Member"}</td>
-                      <td className="p-3 text-muted-foreground">{formatDate(b.created_at)}</td>
+                      <td className="p-3 text-muted-foreground hidden sm:table-cell">{formatDate(b.created_at)}</td>
                     </tr>
                   ))}
                 </tbody>

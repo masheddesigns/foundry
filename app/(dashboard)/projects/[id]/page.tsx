@@ -308,7 +308,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                       <button
                         onClick={() => handleToggleTaskStatus(task.id, task.status)}
                         aria-label={task.status === "done" ? `Mark ${task.title} as to do` : `Mark ${task.title} as done`}
-                        className={`mt-0.5 flex h-4 w-4 items-center justify-center rounded border transition-colors ${
+                        className={`mt-0.5 flex h-5 w-5 items-center justify-center rounded border transition-colors ${
                           task.status === "done" ? "bg-emerald-500 border-emerald-500 text-white" : "border-border"
                         }`}
                       >
@@ -374,7 +374,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                       <button
                         onClick={() => { setEditingTask(task); setIsTaskOpen(true); }}
                         aria-label={`Edit ${task.title}`}
-                        className="rounded p-1 text-muted-foreground hover:text-foreground"
+                        className="rounded p-1.5 text-muted-foreground hover:text-foreground"
                       >
                         <Edit3 className="h-3.5 w-3.5" />
                       </button>
@@ -382,7 +382,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                       <button
                         onClick={() => { setParentTaskId(task.id); setEditingTask(null); setIsTaskOpen(true); }}
                         aria-label={`Add subtask to ${task.title}`}
-                        className="rounded p-1 text-muted-foreground hover:text-primary"
+                        className="rounded p-1.5 text-muted-foreground hover:text-primary"
                       >
                         <ListChecks className="h-3.5 w-3.5" />
                       </button>
@@ -390,7 +390,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                       <button
                         onClick={() => setDeletingTask(task)}
                         aria-label={`Delete ${task.title}`}
-                        className="rounded p-1 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400"
+                        className="rounded p-1.5 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -446,11 +446,11 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                       <button
                         onClick={() => { setEditingNote(n); setIsNoteOpen(true); }}
                         aria-label={`Edit ${n.title}`}
-                        className="rounded p-1 text-muted-foreground hover:text-foreground"
+                        className="rounded p-1.5 text-muted-foreground hover:text-foreground"
                       >
                         <Edit3 className="h-3.5 w-3.5" />
                       </button>
-                      <button onClick={() => setDeletingNote(n)} aria-label={`Delete ${n.title}`} className="rounded p-1 text-muted-foreground hover:text-rose-600">
+                      <button onClick={() => setDeletingNote(n)} aria-label={`Delete ${n.title}`} className="rounded p-1.5 text-muted-foreground hover:text-rose-600">
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>

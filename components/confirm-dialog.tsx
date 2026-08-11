@@ -74,7 +74,7 @@ export function ConfirmDialog({
               <h3 className="text-base font-bold text-foreground">{title}</h3>
             </div>
           </div>
-          <button onClick={onClose} className="rounded-lg p-1 text-muted-foreground hover:text-foreground">
+          <button onClick={onClose} className="rounded-lg p-2 text-muted-foreground hover:text-foreground">
             <X className="h-4 w-4" />
           </button>
         </div>

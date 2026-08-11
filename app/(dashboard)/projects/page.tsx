@@ -187,7 +187,7 @@ export default function ProjectsPage() {
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => setActiveMenuId(activeMenuId === p.id ? null : p.id)}
-                    className="rounded-lg p-1.5 text-muted-foreground hover:bg-surface-muted hover:text-foreground transition-colors"
+                    className="rounded-lg p-2 text-muted-foreground hover:bg-surface-muted hover:text-foreground transition-colors"
                   >
                     <MoreVertical className="h-4 w-4" />
                   </button>

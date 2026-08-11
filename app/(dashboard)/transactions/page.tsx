@@ -224,7 +224,7 @@ export default function TransactionsPage() {
                     <div className="relative">
                       <button
                         onClick={() => setActiveMenuId(activeMenuId === tx.id ? null : tx.id)}
-                        className="rounded-lg p-1 text-muted-foreground hover:bg-surface-muted hover:text-foreground transition-colors"
+                        className="rounded-lg p-1.5 text-muted-foreground hover:bg-surface-muted hover:text-foreground transition-colors"
                         title="Transaction options"
                       >
                         <MoreVertical className="h-4 w-4" />

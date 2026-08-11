@@ -298,7 +298,7 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
           <h3 className="text-base font-bold text-foreground flex items-center gap-2">
             <DollarSign className="h-5 w-5 text-rose-600 dark:text-rose-400" /> {transactionToEdit ? "Edit Transaction" : "Quick Add"}
           </h3>
-          <button onClick={onClose} className="rounded-lg p-1 text-muted-foreground hover:text-foreground">
+          <button onClick={onClose} className="rounded-lg p-2 text-muted-foreground hover:text-foreground">
             <X className="h-5 w-5" />
           </button>
         </div>
