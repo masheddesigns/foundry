@@ -1,4 +1,4 @@
-import { Transaction, Project, Profile, DebtOwed, DashboardMetrics, ProductCostSummary, FounderSettlementSummary, Settlement, PersonBalance, UserBalances, SettlementSplit } from "@/types";
+import { Transaction, Project, Profile, DebtOwed, DashboardMetrics, ProductCostSummary, FounderSettlementSummary, Settlement, PersonBalance, UserBalances, SettlementSplit, AnalyticsData, AnalyticsProjectPerformance } from "@/types";
 
 export class FinancialEngine {
   /**
@@ -302,5 +302,168 @@ export class FinancialEngine {
     }
 
     return results;
+  }
+
+  /**
+   * Derive RC10 venture financial analytics from existing transactions.
+   * Personal transactions (scope === 'personal') are strictly excluded.
+   * Settlements and debt transfers do NOT count as revenue or operating expenses.
+   */
+  static calculateAnalytics(
+    transactions: Transaction[],
+    projects: Project[],
+    profiles: Profile[],
+    timePeriod: "30d" | "3m" | "6m" | "12m" | "all" = "all"
+  ): AnalyticsData {
+    const profileMap = new Map(profiles.map((p) => [p.id, p.name]));
+    const projectMap = new Map(projects.map((p) => [p.id, p]));
+
+    // Determine cutoff date for time period filter
+    let cutoffDate: Date | null = null;
+    if (timePeriod !== "all") {
+      const days = timePeriod === "30d" ? 30 : timePeriod === "3m" ? 90 : timePeriod === "6m" ? 180 : 365;
+      cutoffDate = new Date();
+      cutoffDate.setDate(cutoffDate.getDate() - days);
+    }
+
+    // Filter project-scope transactions within timePeriod
+    const validTx = transactions.filter((t) => {
+      const isProjectScope = (t.scope || "project") === "project";
+      if (!isProjectScope) return false;
+
+      if (cutoffDate) {
+        const txDate = t.transaction_date ? new Date(t.transaction_date) : new Date();
+        if (txDate < cutoffDate) return false;
+      }
+      return true;
+    });
+
+    // 1. Money In
+    let revenue = 0;
+    let founderFunding = 0;
+
+    // 2. Money Out
+    let operatingExpenses = 0;
+    let founderCompensation = 0;
+
+    // Category tracking for operating expenses
+    const categoryTotals: Record<string, number> = {};
+
+    // Project tracking
+    const projRevMap: Record<string, number> = {};
+    const projExpMap: Record<string, number> = {};
+
+    // Founder contribution tracking
+    const founderFundingMap: Record<string, number> = {};
+
+    // Time-series monthly tracking: monthKey (YYYY-MM) -> { revenue, expenses, funding }
+    const monthMap: Record<string, { label: string; date: string; revenue: number; expenses: number; funding: number }> = {};
+
+    validTx.forEach((t) => {
+      const txDate = t.transaction_date ? new Date(t.transaction_date) : new Date();
+      const monthKey = `${txDate.getFullYear()}-${String(txDate.getMonth() + 1).padStart(2, "0")}`;
+      const monthLabel = txDate.toLocaleDateString("en-US", { month: "short", year: "numeric" });
+
+      if (!monthMap[monthKey]) {
+        monthMap[monthKey] = { label: monthLabel, date: monthKey, revenue: 0, expenses: 0, funding: 0 };
+      }
+
+      if (t.type === "income") {
+        revenue += t.amount;
+        monthMap[monthKey].revenue += t.amount;
+
+        const pId = t.project_id || "unassigned";
+        projRevMap[pId] = (projRevMap[pId] || 0) + t.amount;
+      } else if (t.type === "funding") {
+        founderFunding += t.amount;
+        monthMap[monthKey].funding += t.amount;
+
+        const payerId = t.paid_by;
+        founderFundingMap[payerId] = (founderFundingMap[payerId] || 0) + t.amount;
+      } else if (t.type === "expense") {
+        const isComp = t.category === "Founder Salary" || t.category === "Founder Compensation" || t.category === "Founder Withdrawal";
+
+        if (isComp) {
+          founderCompensation += t.amount;
+        } else {
+          operatingExpenses += t.amount;
+          categoryTotals[t.category || "General"] = (categoryTotals[t.category || "General"] || 0) + t.amount;
+        }
+
+        monthMap[monthKey].expenses += t.amount;
+
+        const pId = t.project_id || "unassigned";
+        projExpMap[pId] = (projExpMap[pId] || 0) + t.amount;
+      }
+    });
+
+    const moneyIn = { revenue, founderFunding, total: revenue + founderFunding };
+    const moneyOut = { operatingExpenses, founderCompensation, total: operatingExpenses + founderCompensation };
+
+    // 3. Category breakdown
+    const totalExp = operatingExpenses || 1;
+    const categoryBreakdown = Object.entries(categoryTotals)
+      .map(([category, amount]) => ({
+        category,
+        amount,
+        percentage: Math.round((amount / totalExp) * 100),
+      }))
+      .sort((a, b) => b.amount - a.amount);
+
+    // 4. Project performance
+    const projectPerformance: AnalyticsData["projectPerformance"] = [];
+    projects.forEach((p) => {
+      const pRev = projRevMap[p.id] || 0;
+      const pExp = projExpMap[p.id] || 0;
+      projectPerformance.push({
+        projectId: p.id,
+        projectName: p.name,
+        emoji: p.emoji,
+        color: p.color,
+        revenue: pRev,
+        expenses: pExp,
+        netResult: pRev - pExp,
+      });
+    });
+
+    // Unassigned project if present
+    if (projRevMap["unassigned"] || projExpMap["unassigned"]) {
+      const uRev = projRevMap["unassigned"] || 0;
+      const uExp = projExpMap["unassigned"] || 0;
+      projectPerformance.push({
+        projectId: "unassigned",
+        projectName: "General Venture (Unassigned)",
+        emoji: "🌐",
+        color: "#64748b",
+        revenue: uRev,
+        expenses: uExp,
+        netResult: uRev - uExp,
+      });
+    }
+
+    projectPerformance.sort((a: AnalyticsProjectPerformance, b: AnalyticsProjectPerformance) => b.revenue + b.expenses - (a.revenue + a.expenses));
+
+    // 5. Founder contributions
+    const totalFundingAmount = founderFunding || 1;
+    const founderContributions = Object.entries(founderFundingMap)
+      .map(([profileId, amount]) => ({
+        profileId,
+        profileName: profileMap.get(profileId) || "Co-founder",
+        amount,
+        percentage: Math.round((amount / totalFundingAmount) * 100),
+      }))
+      .sort((a, b) => b.amount - a.amount);
+
+    // 6. Time series sorted chronologically
+    const timeSeries = Object.values(monthMap).sort((a, b) => a.date.localeCompare(b.date));
+
+    return {
+      moneyIn,
+      moneyOut,
+      categoryBreakdown,
+      projectPerformance,
+      founderContributions,
+      timeSeries,
+    };
   }
 }

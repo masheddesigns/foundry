@@ -36,3 +36,51 @@ export interface SettlementSplit {
   outstanding: number;
   transaction: Transaction;
 }
+
+export interface AnalyticsCategoryBreakdown {
+  category: string;
+  amount: number;
+  percentage: number;
+}
+
+export interface AnalyticsProjectPerformance {
+  projectId: string;
+  projectName: string;
+  emoji: string;
+  color: string;
+  revenue: number;
+  expenses: number;
+  netResult: number;
+}
+
+export interface AnalyticsFounderContribution {
+  profileId: string;
+  profileName: string;
+  amount: number;
+  percentage: number;
+}
+
+export interface AnalyticsTimeSeriesPoint {
+  label: string;
+  date: string;
+  revenue: number;
+  expenses: number;
+  funding: number;
+}
+
+export interface AnalyticsData {
+  moneyIn: {
+    revenue: number;
+    founderFunding: number;
+    total: number;
+  };
+  moneyOut: {
+    operatingExpenses: number;
+    founderCompensation: number;
+    total: number;
+  };
+  categoryBreakdown: AnalyticsCategoryBreakdown[];
+  projectPerformance: AnalyticsProjectPerformance[];
+  founderContributions: AnalyticsFounderContribution[];
+  timeSeries: AnalyticsTimeSeriesPoint[];
+}
