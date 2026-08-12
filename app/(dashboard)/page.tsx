@@ -237,9 +237,9 @@ export default function DashboardPage() {
       <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-            <Handshake className="h-4 w-4 text-amber-600 dark:text-amber-400" /> Net Split Matrix (Who Owes Whom)
+            <Handshake className="h-4 w-4 text-amber-600 dark:text-amber-400" /> Co-founder Balances
           </h3>
-          <span className="text-[11px] text-muted-foreground font-medium">Pairwise Net Settlement</span>
+          <span className="text-[11px] text-muted-foreground font-medium">Summary</span>
         </div>
 
         {debts.length === 0 ? (

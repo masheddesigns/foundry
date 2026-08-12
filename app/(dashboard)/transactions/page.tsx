@@ -194,12 +194,14 @@ export default function TransactionsPage() {
         ) : transactions.length === 0 ? (
           <div className="py-10 text-center space-y-2">
             <DollarSign className="mx-auto h-8 w-8 text-rose-600 dark:text-rose-400" />
-            <div className="text-xs font-bold text-foreground">No transactions yet</div>
-            <div className="text-xs text-muted-foreground">Log your first expense, funding, or income to start tracking treasury.</div>
+            <div className="text-xs font-bold text-foreground">
+              {scopeFilter === "project" ? "No shared expenses yet." : scopeFilter === "personal" ? "No personal transactions recorded yet." : "No transactions recorded yet."}
+            </div>
+            <div className="text-xs text-muted-foreground">Log your first expense, funding, or income to start tracking.</div>
           </div>
         ) : filtered.length === 0 ? (
           <div className="py-8 text-center text-xs text-muted-foreground">
-            No transactions match the selected filter.
+            {filterType === "expense" ? "No expenses match the selected filter." : filterType === "income" ? "No income recorded yet." : "No transactions match the selected filter."}
           </div>
         ) : (
           <div className="divide-y divide-border">

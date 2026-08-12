@@ -93,9 +93,9 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
             <ArrowRightLeft className="h-4 w-4" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-foreground">Spread Balances</h3>
+            <h3 className="text-sm font-bold text-foreground">Co-founder Balances</h3>
             <p className="text-[11px] text-muted-foreground">
-              Net: {netBalance > 0 ? `You are owed ${formatCurrency(netBalance, currency)}` : netBalance < 0 ? `You owe ${formatCurrency(Math.abs(netBalance), currency)}` : "Even"}
+              {netBalance > 0 ? `Owed to you ${formatCurrency(netBalance, currency)} total` : netBalance < 0 ? `You owe ${formatCurrency(Math.abs(netBalance), currency)} total` : "All even"}
             </p>
           </div>
         </div>
@@ -103,7 +103,7 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
         {balances.youOwe.length > 0 && (
           <div className="space-y-2">
             <div className="text-[11px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
-              You owe
+              YOU OWE
             </div>
             {balances.youOwe.map((b) => (
               <div
@@ -135,7 +135,7 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
         {balances.owedToYou.length > 0 && (
           <div className="space-y-2">
             <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-              Owed to you
+              OWED TO YOU
             </div>
             {balances.owedToYou.map((b) => (
               <div
@@ -145,7 +145,7 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-foreground truncate">{b.profileName}</div>
                   <div className="text-[11px] text-muted-foreground">
-                    {b.splitCount} expense{b.splitCount === 1 ? "" : "s"} · they owe you
+                    {b.splitCount} expense{b.splitCount === 1 ? "" : "s"}
                   </div>
                 </div>
                 <span className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400 font-numeric shrink-0">
@@ -159,13 +159,12 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
 
       <ConfirmDialog
         isOpen={pendingSettle !== null}
-        title={`Settle up with ${pendingSettle?.personName ?? ""}?`}
+        title={`You owe ${pendingSettle?.personName ?? ""}`}
         description={
           pendingSettle ? (
             <div className="space-y-3">
               <p className="text-xs text-foreground">
-                This will mark <span className="font-bold">{pendingConstituentSplits.length} expense{pendingConstituentSplits.length === 1 ? "" : "s"}</span> as paid
-                across {new Set(pendingConstituentSplits.map((r) => r.transaction.id)).size} transaction{new Set(pendingConstituentSplits.map((r) => r.transaction.id)).size === 1 ? "" : "s"}:
+                Expenses to settle with <span className="font-bold">{pendingSettle.personName}</span>:
               </p>
               <div className="space-y-1.5 max-h-48 overflow-y-auto custom-scrollbar pr-0.5">
                 {pendingConstituentSplits.map((r, i) => (
@@ -174,11 +173,6 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
                       <div className="text-foreground truncate font-bold">
                         {r.transaction.description || r.transaction.category}
                       </div>
-                      {r.transaction.split_mode && (
-                        <div className="text-[10px] text-muted-foreground capitalize">
-                          {r.transaction.split_mode} split
-                        </div>
-                      )}
                     </div>
                     <span className="font-numeric font-extrabold text-rose-600 dark:text-rose-400 shrink-0">
                       {formatCurrency(r.outstanding, currency)}
@@ -187,18 +181,18 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
                 ))}
               </div>
               <div className="flex items-center justify-between rounded-xl bg-amber-500/10 border border-amber-500/20 px-3 py-2 text-xs font-bold text-amber-600 dark:text-amber-400">
-                <span>Total Settlement</span>
+                <span>Total</span>
                 <span className="font-numeric font-extrabold text-sm">
                   {formatCurrency(pendingSettle.amount, currency)}
                 </span>
               </div>
               <p className="text-[11px] text-muted-foreground">
-                Settlement records are created against the original transactions and cannot be undone.
+                This will record payment settlements against the original expenses.
               </p>
             </div>
           ) : ""
         }
-        confirmLabel={isSettling ? "Settling…" : `Settle ${pendingSettle ? formatCurrency(pendingSettle.amount, currency) : ""}`}
+        confirmLabel={isSettling ? "Settling…" : "Mark as Paid"}
         variant="default"
         isLoading={isSettling}
         onConfirm={handleSettleUp}

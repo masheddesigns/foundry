@@ -139,18 +139,20 @@ export function TransactionDetailModal({
             {transaction.splits && transaction.splits.length > 0 && (
               <div className="space-y-2">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  Participant Breakdown ({transaction.splits.length})
+                  Split Breakdown ({transaction.splits.length})
                 </h4>
                 <div className="space-y-1.5">
                   {transaction.splits.map((s) => {
                     const member = memberById.get(s.profile_id);
                     const name = member?.user_name || s.profile_name || "Team Member";
                     const isPayer = s.profile_id === transaction.paid_by;
+                    const paidAmount = s.settled_amount || (s.is_settled ? s.amount : 0);
+                    const remainingAmount = Math.max(0, s.amount - paidAmount);
 
                     return (
                       <div
                         key={s.id || s.profile_id}
-                        className="flex items-center justify-between rounded-xl bg-surface p-3 border border-border text-xs"
+                        className="flex items-center justify-between gap-2 rounded-xl bg-surface p-3 border border-border text-xs"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <div className="h-7 w-7 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs shrink-0">
@@ -165,30 +167,33 @@ export function TransactionDetailModal({
                                 </span>
                               )}
                             </div>
-                            {s.percentage != null && (
-                              <div className="text-[10px] text-muted-foreground">{s.percentage}% share</div>
-                            )}
-                            {s.shares != null && (
-                              <div className="text-[10px] text-muted-foreground">{s.shares} share(s)</div>
-                            )}
+                            <div className="text-[10px] text-muted-foreground font-numeric">
+                              Share: {formatCurrency(s.amount, currency)}
+                            </div>
                           </div>
                         </div>
 
-                        <div className="text-right shrink-0">
-                          <div className="font-extrabold font-numeric text-foreground">
-                            {formatCurrency(s.amount, currency)}
-                          </div>
-                          <div className="text-[10px]">
-                            {isPayer ? (
-                              <span className="text-muted-foreground font-semibold">Paid upfront</span>
-                            ) : s.is_settled ? (
-                              <span className="text-emerald-600 dark:text-emerald-400 font-bold flex items-center justify-end gap-1">
-                                <CheckCircle2 className="h-3 w-3" /> Settled
-                              </span>
-                            ) : (
-                              <span className="text-amber-600 dark:text-amber-400 font-bold">Outstanding</span>
-                            )}
-                          </div>
+                        <div className="text-right shrink-0 font-numeric">
+                          {isPayer ? (
+                            <span className="text-xs text-muted-foreground font-semibold">Own share</span>
+                          ) : (
+                            <div className="space-y-0.5">
+                              <div className="text-xs font-extrabold text-foreground">
+                                {paidAmount > 0 ? (
+                                  <span className="text-emerald-600 dark:text-emerald-400">{formatCurrency(paidAmount, currency)} paid</span>
+                                ) : (
+                                  <span className="text-muted-foreground">₹0 paid</span>
+                                )}
+                              </div>
+                              <div className="text-[10px] font-bold">
+                                {remainingAmount > 0 ? (
+                                  <span className="text-amber-600 dark:text-amber-400">{formatCurrency(remainingAmount, currency)} remaining</span>
+                                ) : (
+                                  <span className="text-emerald-600 dark:text-emerald-400">Settled</span>
+                                )}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       </div>
                     );
@@ -204,7 +209,7 @@ export function TransactionDetailModal({
               </h4>
               {txSettlements.length === 0 ? (
                 <div className="rounded-xl bg-surface p-4 text-center text-xs text-muted-foreground border border-border">
-                  No settlements recorded for this expense.
+                  No payments recorded yet.
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -215,22 +220,19 @@ export function TransactionDetailModal({
                     >
                       <div className="min-w-0 space-y-0.5">
                         <div className="font-bold text-foreground truncate">
-                          {st.payer_name || "Co-founder"} → {st.payee_name || "Co-founder"}
+                          {formatDate(st.marked_at)} · {st.payer_name || "Payer"} → {st.payee_name || "Payee"}
                         </div>
-                        <div className="text-[10px] text-muted-foreground">
-                          {formatDate(st.marked_at)} • via {st.method.toUpperCase()}
+                        <div className="text-[10px] text-muted-foreground font-numeric">
+                          {formatCurrency(st.amount, currency)} • via {st.method.toUpperCase()}
                         </div>
                         {st.reversal_note && (
                           <div className="text-[10px] text-rose-600 dark:text-rose-400 font-medium italic">
-                            Note: {st.reversal_note}
+                            Reason: {st.reversal_note}
                           </div>
                         )}
                       </div>
 
                       <div className="text-right shrink-0 space-y-1">
-                        <div className="font-extrabold font-numeric text-foreground">
-                          {formatCurrency(st.amount, currency)}
-                        </div>
                         <div>
                           {st.reversed_at ? (
                             <span className="inline-flex items-center gap-1 rounded-md bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-400 border border-rose-500/20">
@@ -292,22 +294,16 @@ export function TransactionDetailModal({
       {/* Settlement Reversal Confirmation Dialog */}
       <ConfirmDialog
         isOpen={reversingSettlement !== null}
-        title="Reverse Settlement?"
+        title="Reverse this settlement?"
         description={
           reversingSettlement ? (
             <div className="space-y-3">
-              <div className="rounded-xl bg-rose-500/10 p-3 border border-rose-500/20 text-xs text-rose-600 dark:text-rose-400 flex items-start gap-2">
-                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-                <div>
-                  <div className="font-bold">Restores Co-founder Debt</div>
-                  <div>
-                    Reversing this payment of <span className="font-extrabold">{formatCurrency(reversingSettlement.amount, currency)}</span> will restore the outstanding debt balance between {reversingSettlement.payer_name || "payer"} and {reversingSettlement.payee_name || "payee"}.
-                  </div>
-                </div>
-              </div>
+              <p className="text-xs text-foreground">
+                This will restore <span className="font-extrabold font-numeric">{formatCurrency(reversingSettlement.amount, currency)}</span> to the outstanding balance between <span className="font-bold">{reversingSettlement.payer_name || "payer"}</span> and <span className="font-bold">{reversingSettlement.payee_name || "payee"}</span>.
+              </p>
 
               <div>
-                <label className="text-xs font-semibold text-muted-foreground">Reason / Audit Note (Optional)</label>
+                <label className="text-xs font-semibold text-muted-foreground">Why are you reversing this payment? (Optional)</label>
                 <input
                   type="text"
                   value={reversalNote}

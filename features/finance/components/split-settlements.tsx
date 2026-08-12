@@ -260,23 +260,34 @@ export function SplitSettlements({ transaction, currentUserId, members, settleme
 
       <ConfirmDialog
         isOpen={settleAllOpen}
-        title="Settle all outstanding splits?"
+        title="Settle All Balances"
         description={
           <div>
-            <p className="font-bold text-foreground mb-2">This will mark the following as received from co-founders:</p>
-            <div className="space-y-1.5">
-              {outstandingSplits.map((s) => (
-                <div key={s.splitId} className="flex items-center justify-between rounded-lg bg-surface-muted border border-border px-2.5 py-1.5 text-xs">
-                  <span className="font-semibold text-foreground">{s.name}</span>
-                  <span className="font-numeric font-bold text-emerald-600 dark:text-emerald-400">{formatCurrency(s.amount, currency)}</span>
-                </div>
-              ))}
-            </div>
-            <p className="mt-2 text-muted-foreground">
-              Total: <span className="font-bold text-foreground">{formatCurrency(outstandingSplits.reduce((sum, s) => sum + s.amount, 0), currency)}</span>. This records settlements against the original transaction and cannot be undone.
-            </p>
+            <p className="font-bold text-foreground mb-2 text-xs">You are settling:</p>
+            {outstandingSplits.length === 0 ? (
+              <p className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold py-2">
+                You don't owe anyone right now.
+              </p>
+            ) : (
+              <div className="space-y-1.5 max-h-48 overflow-y-auto custom-scrollbar pr-0.5">
+                {outstandingSplits.map((s) => (
+                  <div key={s.splitId} className="flex items-center justify-between rounded-xl bg-surface-muted border border-border px-3 py-2 text-xs">
+                    <span className="font-bold text-foreground">{s.name}</span>
+                    <span className="font-numeric font-extrabold text-emerald-600 dark:text-emerald-400">{formatCurrency(s.amount, currency)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {outstandingSplits.length > 0 && (
+              <div className="mt-3 flex items-center justify-between rounded-xl bg-amber-500/10 border border-amber-500/20 px-3 py-2 text-xs font-bold text-amber-600 dark:text-amber-400">
+                <span>Total</span>
+                <span className="font-numeric font-extrabold text-sm">
+                  {formatCurrency(outstandingSplits.reduce((sum, s) => sum + s.amount, 0), currency)}
+                </span>
+              </div>
+            )}
             {settleAllError && (
-              <p className="mt-2 rounded-lg bg-rose-500/10 border border-rose-500/20 px-2.5 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400">
+              <p className="mt-2 rounded-xl bg-rose-500/10 border border-rose-500/20 px-3 py-2 text-xs font-bold text-rose-600 dark:text-rose-400">
                 {settleAllError}
               </p>
             )}
