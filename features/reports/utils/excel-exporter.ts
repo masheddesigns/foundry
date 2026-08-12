@@ -22,12 +22,12 @@ export function exportTransactionsToExcel(
   const summaryRows = [
     { Metric: "Organization Name", Value: orgName },
     { Metric: "Report Generated Date", Value: new Date().toLocaleDateString() },
-    { Metric: "Available Cash Treasury (" + currency + ")", Value: metrics.availableCash },
+    { Metric: "Venture Position (Net)", Value: metrics.availableCash },
     { Metric: "Total Funding (" + currency + ")", Value: metrics.totalFunding },
-    { Metric: "Total Revenue / Income (" + currency + ")", Value: metrics.totalIncome },
+    { Metric: "Total Revenue (" + currency + ")", Value: metrics.totalIncome },
     { Metric: "Total Operating Expenses (" + currency + ")", Value: metrics.totalExpense },
     { Metric: "Pending Splits Owed (" + currency + ")", Value: metrics.pendingSplitTotal },
-    { Metric: "Monthly Burn Rate (" + currency + "/mo)", Value: metrics.monthlyBurnRate },
+    { Metric: "Expenses, Last 30 Days (" + currency + ")", Value: metrics.monthlyBurnRate },
   ];
   const summarySheet = XLSX.utils.json_to_sheet(summaryRows);
   XLSX.utils.book_append_sheet(workbook, summarySheet, "Executive Summary");

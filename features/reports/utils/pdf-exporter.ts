@@ -59,12 +59,12 @@ export async function exportFinancialPDFReport(
   yPos -= 30;
 
   const metricsData = [
-    { label: "Available Cash", value: `${currencySymbol}${metrics.availableCash.toLocaleString()}` },
-    { label: "Total Income", value: `${currencySymbol}${metrics.totalIncome.toLocaleString()}` },
+    { label: "Venture Position (Net)", value: `${currencySymbol}${metrics.availableCash.toLocaleString()}` },
+    { label: "Total Revenue", value: `${currencySymbol}${metrics.totalIncome.toLocaleString()}` },
     { label: "Total Operating Expense", value: `${currencySymbol}${metrics.totalExpense.toLocaleString()}` },
     { label: "Total Founder Funding", value: `${currencySymbol}${metrics.totalFunding.toLocaleString()}` },
     { label: "Pending Splits Owed", value: `${currencySymbol}${metrics.pendingSplitTotal.toLocaleString()}` },
-    { label: "Monthly Burn Rate", value: `${currencySymbol}${metrics.monthlyBurnRate.toLocaleString()}/mo` },
+    { label: "Expenses, Last 30 Days", value: `${currencySymbol}${metrics.monthlyBurnRate.toLocaleString()}` },
   ];
 
   metricsData.forEach((m, i) => {

@@ -566,9 +566,9 @@ export default function ReportsPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-3">
               <div>
                 <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-                  <Handshake className="h-5 w-5 text-amber-500" /> Monthly Founder Net Settlements
+                  <Handshake className="h-5 w-5 text-amber-500" /> Founder Settlement Summary
                 </h3>
-                <p className="text-xs text-muted-foreground">Pairwise net debt reconciliation report for co-founders</p>
+                <p className="text-xs text-muted-foreground">Equal-share reconciliation of who paid versus an even split of all venture expenses</p>
               </div>
 
               <div className="flex gap-2">
