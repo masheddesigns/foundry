@@ -159,16 +159,18 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         <div className="space-y-5 animate-fade-in">
           <div className="grid grid-cols-3 gap-2 sm:gap-3">
             <div className="glass-card rounded-2xl p-3 sm:p-4 border border-rose-500/20 min-w-0">
-              <div className="text-[11px] text-muted-foreground font-medium">Spent</div>
+              <div className="text-[11px] text-muted-foreground font-medium">Expenses</div>
               <div className="mt-1 text-base sm:text-lg font-bold text-rose-600 dark:text-rose-400 font-numeric truncate">{formatCurrency(spent, currency)}</div>
             </div>
-            <div className="glass-card rounded-2xl p-3 sm:p-4 border border-blue-500/20 min-w-0">
-              <div className="text-[11px] text-muted-foreground font-medium">Funded</div>
-              <div className="mt-1 text-base sm:text-lg font-bold text-blue-600 dark:text-blue-400 font-numeric truncate">{formatCurrency(funded, currency)}</div>
-            </div>
             <div className="glass-card rounded-2xl p-3 sm:p-4 border border-emerald-500/20 min-w-0">
-              <div className="text-[11px] text-muted-foreground font-medium">Net Balance</div>
-              <div className="mt-1 text-base sm:text-lg font-bold text-emerald-600 dark:text-emerald-400 font-numeric truncate">{formatCurrency(funded - spent, currency)}</div>
+              <div className="text-[11px] text-muted-foreground font-medium">Revenue</div>
+              <div className="mt-1 text-base sm:text-lg font-bold text-emerald-600 dark:text-emerald-400 font-numeric truncate">{formatCurrency(funded, currency)}</div>
+            </div>
+            <div className="glass-card rounded-2xl p-3 sm:p-4 border border-border min-w-0">
+              <div className="text-[11px] text-muted-foreground font-medium">Net Result</div>
+              <div className={`mt-1 text-base sm:text-lg font-bold font-numeric truncate ${funded - spent >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                {funded - spent >= 0 ? "+" : ""}{formatCurrency(funded - spent, currency)}
+              </div>
             </div>
           </div>
 
