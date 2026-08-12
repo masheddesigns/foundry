@@ -248,6 +248,12 @@ export default function TransactionsPage() {
                           ? `Received by ${memberNameById.get(tx.paid_by) || "Co-founder"}`
                           : `Paid by ${memberNameById.get(tx.paid_by) || "Co-founder"}`}
                       </span>
+                      {isSharedExpense && tx.splits && (
+                        <>
+                          <span>•</span>
+                          <span>Split with {tx.splits.filter(s => s.profile_id !== tx.paid_by).map(s => memberNameById.get(s.profile_id) || "Co-founder").join(", ")}</span>
+                        </>
+                      )}
                     </div>
 
                     {isSharedExpense && !settlementsError && currentProfile && (

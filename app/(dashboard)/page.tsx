@@ -81,17 +81,17 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* This Month's Expenses */}
+        {/* Last 30 Days - Venture Expenses */}
         <div className="glass-card rounded-2xl p-4 border border-border">
           <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">This Month</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider">Last 30 Days</span>
             <TrendingDown className="h-4 w-4 text-rose-600 dark:text-rose-400" />
           </div>
           <div suppressHydrationWarning className="mt-2 text-lg sm:text-xl font-extrabold text-rose-600 dark:text-rose-400 font-numeric truncate">
             {formatCurrency(metrics.monthlyBurnRate, currency)}
           </div>
           <div className="mt-1 text-[10px] text-muted-foreground font-medium">
-            Recent 30-day venture expenses
+            Venture expenses (30-day)
           </div>
         </div>
 

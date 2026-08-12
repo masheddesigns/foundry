@@ -117,15 +117,12 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
                 className="flex items-center justify-between gap-2 rounded-xl bg-surface-muted p-3 border border-border"
               >
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-foreground truncate">{b.profileName}</div>
+                  <div className="text-xs font-bold text-foreground truncate">You owe {b.profileName} {formatCurrency(b.amount, currency)}</div>
                   <div className="text-[11px] text-muted-foreground">
-                    {b.splitCount} expense{b.splitCount === 1 ? "" : "s"}
+                    {b.splitCount} expense{b.splitCount === 1 ? "" : "s"} · settle to clear
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-xs font-extrabold text-rose-600 dark:text-rose-400 font-numeric">
-                    {formatCurrency(b.amount, currency)}
-                  </span>
                   <button
                     onClick={() => setPendingSettle({ mode: "settle_up", personId: b.profileId, personName: b.profileName, amount: b.amount })}
                     className="rounded-lg bg-primary px-2.5 py-1 text-[11px] font-bold text-primary-foreground shadow hover:bg-blue-600 transition-colors"
@@ -149,20 +146,17 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
                 className="flex items-center justify-between gap-2 rounded-xl bg-surface-muted p-3 border border-border"
               >
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-foreground truncate">{b.profileName} owes you</div>
+                  <div className="text-xs font-bold text-foreground truncate">{b.profileName} owes you {formatCurrency(b.amount, currency)}</div>
                   <div className="text-[11px] text-muted-foreground">
-                    {b.splitCount} expense{b.splitCount === 1 ? "" : "s"}
+                    {b.splitCount} expense{b.splitCount === 1 ? "" : "s"} · awaiting your confirmation
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400 font-numeric">
-                    {formatCurrency(b.amount, currency)}
-                  </span>
                   <button
                     onClick={() => setPendingSettle({ mode: "mark_received", personId: b.profileId, personName: b.profileName, amount: b.amount })}
                     className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white shadow hover:bg-emerald-500 transition-colors"
                   >
-                    Mark as Received
+                    Confirm Received
                   </button>
                 </div>
               </div>
