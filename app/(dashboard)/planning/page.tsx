@@ -110,25 +110,8 @@ export default function PlanningPage() {
             <span className="text-base font-extrabold text-foreground">{start.getDate()}</span>
           </div>
           <div className="space-y-1 min-w-0">
-            <div className="text-sm font-bold text-foreground flex items-center gap-2 truncate">
+            <div className="text-sm font-bold text-foreground truncate">
               {evt.title}
-              {evt.sync_status === "synced" ? (
-                <span className="shrink-0 flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                  <Check className="h-3 w-3" /> Google
-                </span>
-              ) : evt.sync_status === "sync_error" ? (
-                <span className="shrink-0 flex items-center gap-1 rounded-full bg-rose-500/10 px-2 py-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-400 border border-rose-500/20">
-                  Sync error
-                </span>
-              ) : evt.sync_status === "pending_sync" ? (
-                <span className="shrink-0 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                  Pending sync
-                </span>
-              ) : (
-                <span className="shrink-0 rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground border border-border">
-                  Foundry only
-                </span>
-              )}
             </div>
             {evt.description && <p className="text-xs text-muted-foreground truncate">{evt.description}</p>}
             <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">

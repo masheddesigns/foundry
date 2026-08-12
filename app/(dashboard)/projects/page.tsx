@@ -55,10 +55,12 @@ export default function ProjectsPage() {
   const tasksByProject = new Map<string, number>();
   allTasks.forEach((t) => tasksByProject.set(t.project_id, (tasksByProject.get(t.project_id) || 0) + 1));
 
-  const calculateProjectCost = (projId: string) => {
-    return transactions
-      .filter((t) => t.project_id === projId && t.type === "expense")
-      .reduce((sum, t) => sum + t.amount, 0);
+  const calculateProjectFinancials = (projId: string) => {
+    const projTx = transactions.filter((t) => t.project_id === projId && (t.scope || "project") === "project");
+    const revenue = projTx.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
+    const expenses = projTx.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0);
+    const netResult = revenue - expenses;
+    return { revenue, expenses, netResult };
   };
 
   const handleCreateProject = async (e: React.FormEvent) => {
@@ -99,7 +101,7 @@ export default function ProjectsPage() {
           <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
             <Layers className="h-5 w-5 text-primary" /> Projects
           </h2>
-          <p className="text-xs text-muted-foreground">Track expenses, tasks, and notes by project</p>
+          <p className="text-xs text-muted-foreground">Scoped containers for tasks, notes, events, and project finances</p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -126,7 +128,7 @@ export default function ProjectsPage() {
       {projectsLoading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="glass-card rounded-2xl p-5 border border-border h-32 animate-pulse" />
+            <div key={i} className="glass-card rounded-2xl p-5 border border-border h-36 animate-pulse" />
           ))}
         </div>
       ) : projectsError ? (
@@ -140,17 +142,25 @@ export default function ProjectsPage() {
           </button>
         </div>
       ) : projects.length === 0 ? (
-        <div className="glass-card rounded-2xl p-10 border border-border text-center space-y-2">
+        <div className="glass-card rounded-2xl p-10 border border-border text-center space-y-3">
           <Layers className="mx-auto h-8 w-8 text-primary" />
-          <div className="text-xs font-bold text-foreground">No ventures yet</div>
-          <div className="text-xs text-muted-foreground">
-            Create your first project to track product-level burn, tasks, and notes.
+          <div>
+            <div className="text-sm font-bold text-foreground">No projects yet</div>
+            <div className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
+              Create your first project to organize tasks, notes, events, and track product-level revenue and expenses.
+            </div>
           </div>
+          <button
+            onClick={() => setIsCreateOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow hover:bg-blue-600 transition-all"
+          >
+            <Plus className="h-4 w-4" /> Create First Project
+          </button>
         </div>
       ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {projects.map((p) => {
-          const totalSpent = calculateProjectCost(p.id);
+          const { revenue, expenses, netResult } = calculateProjectFinancials(p.id);
           const taskCount = tasksByProject.get(p.id) || 0;
           const noteCount = notesByProject.get(p.id) || 0;
 
@@ -230,11 +240,26 @@ export default function ProjectsPage() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-border text-xs">
-                <span className="text-muted-foreground font-medium">Total Expenses</span>
-                <span className="font-extrabold text-foreground font-numeric text-sm">
-                  {formatCurrency(totalSpent, currentOrg?.currency || "INR")}
-                </span>
+              {/* Financial Position Breakdown: Expenses, Revenue, Net Result */}
+              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-border text-xs">
+                <div>
+                  <span className="text-muted-foreground text-[10px] block">Expenses</span>
+                  <span className="font-extrabold text-rose-600 dark:text-rose-400 font-numeric text-xs">
+                    {formatCurrency(expenses, currentOrg?.currency || "INR")}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground text-[10px] block">Revenue</span>
+                  <span className="font-extrabold text-emerald-600 dark:text-emerald-400 font-numeric text-xs">
+                    {formatCurrency(revenue, currentOrg?.currency || "INR")}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground text-[10px] block">Net Result</span>
+                  <span className={`font-extrabold font-numeric text-xs ${netResult >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                    {netResult >= 0 ? "+" : ""}{formatCurrency(netResult, currentOrg?.currency || "INR")}
+                  </span>
+                </div>
               </div>
             </div>
           );
@@ -254,9 +279,14 @@ export default function ProjectsPage() {
             onClick={(e) => e.stopPropagation()}
             className="glass-card w-full max-w-sm rounded-3xl border border-border/80 dark:border-white/10 p-6 shadow-2xl space-y-4 cursor-default"
           >
-            <h3 className="text-base font-bold text-foreground">Create New Venture Project</h3>
+            <div>
+              <h3 className="text-base font-bold text-foreground">Create New Project</h3>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                A project acts as a container for your tasks, notes, events, and finances.
+              </p>
+            </div>
 
-            <form onSubmit={handleCreateProject} className="mt-4 space-y-3">
+            <form onSubmit={handleCreateProject} className="space-y-3">
               <div>
                 <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1 block">Project Name</label>
                 <input
@@ -264,37 +294,51 @@ export default function ProjectsPage() {
                   required
                   value={newProjectName}
                   onChange={(e) => setNewProjectName(e.target.value)}
-                  placeholder="e.g. SpendX Pro"
+                  placeholder="e.g. Client Website or Mobile App"
                   className="w-full rounded-xl bg-surface border border-border p-2.5 text-sm sm:text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
                   autoFocus
                 />
               </div>
 
               <div>
-                <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1 block">Project Emoji Icon</label>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1 block">Project Icon</label>
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 mb-1.5 no-scrollbar">
+                  {["🚀", "💻", "💳", "🎨", "📱", "🛒", "⚡", "📦"].map((e) => (
+                    <button
+                      key={e}
+                      type="button"
+                      onClick={() => setNewEmoji(e)}
+                      className={`flex h-8 w-8 items-center justify-center rounded-lg text-sm border transition-all shrink-0 ${
+                        newEmoji === e ? "bg-primary/20 border-primary" : "bg-surface-muted border-border hover:bg-surface"
+                      }`}
+                    >
+                      {e}
+                    </button>
+                  ))}
+                </div>
                 <input
                   type="text"
                   value={newEmoji}
                   onChange={(e) => setNewEmoji(e.target.value)}
-                  placeholder="e.g. 💳"
+                  placeholder="Or type custom emoji..."
                   className="w-full rounded-xl bg-surface border border-border p-2.5 text-sm sm:text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
                 />
               </div>
 
-              <div className="flex gap-2 pt-2">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
                 <button
                   type="button"
                   onClick={() => setIsCreateOpen(false)}
-                  className="flex-1 rounded-xl bg-surface-muted py-2.5 text-xs font-semibold text-muted-foreground border border-border hover:bg-surface transition-all"
+                  className="rounded-xl px-4 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={isSaving}
-                  className="flex-1 rounded-xl bg-primary py-2.5 text-xs font-bold text-primary-foreground shadow-md hover:bg-blue-600 transition-all disabled:opacity-50"
+                  disabled={isSaving || !newProjectName.trim()}
+                  className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow hover:bg-blue-600 transition-all disabled:opacity-50"
                 >
-                  Create
+                  {isSaving ? "Creating..." : "Create Project"}
                 </button>
               </div>
             </form>

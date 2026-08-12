@@ -209,28 +209,34 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
             <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
-                  <FileText className="h-4 w-4 text-accent" /> Project Notes
+                  <FileText className="h-4 w-4 text-accent" /> Recent Notes
                 </h3>
-                <button onClick={() => setIsNoteOpen(true)} className="text-xs text-accent hover:underline font-semibold">
+                <button onClick={() => { setEditingNote(null); setIsNoteOpen(true); }} className="text-xs text-accent hover:underline font-semibold">
                   + New Note
                 </button>
               </div>
-              <div className="space-y-1.5 pt-1">
-                {notes.slice(0, 2).map((n) => (
-                  <div key={n.id} className="rounded-xl bg-surface-muted p-2.5 text-xs border border-border flex items-start justify-between">
-                    <div>
-                      <div className="font-bold text-foreground">{n.title}</div>
-                      <div className="text-[11px] text-muted-foreground truncate mt-0.5">{n.content}</div>
+              {notes.length === 0 ? (
+                <div className="py-4 text-center text-xs text-muted-foreground">
+                  No notes added yet. Capture project specs or decisions.
+                </div>
+              ) : (
+                <div className="space-y-1.5 pt-1">
+                  {notes.slice(0, 2).map((n) => (
+                    <div key={n.id} className="rounded-xl bg-surface-muted p-2.5 text-xs border border-border flex items-start justify-between">
+                      <div>
+                        <div className="font-bold text-foreground">{n.title}</div>
+                        <div className="text-[11px] text-muted-foreground truncate mt-0.5">{n.content}</div>
+                      </div>
+                      <button
+                        onClick={() => setDeletingNote(n)}
+                        className="rounded p-1 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
-                    <button
-                      onClick={() => setDeletingNote(n)}
-                      className="rounded p-1 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -238,21 +244,64 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
 
       {/* FINANCE TAB */}
       {activeTab === "finance" && (
-        <div className="glass-card rounded-2xl p-5 border border-border space-y-3 animate-fade-in">
-          <h3 className="text-sm font-bold text-foreground">Project Financial Ledger</h3>
-          <div className="divide-y divide-border">
-            {projectTransactions.map((t) => (
-              <div key={t.id} className="flex items-center justify-between gap-2 py-3">
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-foreground truncate">{t.description || t.category}</div>
-                  <div className="text-[11px] text-muted-foreground truncate">{t.type.toUpperCase()} • {formatDate(t.transaction_date)}</div>
-                </div>
-                <div className={`font-numeric text-xs font-bold shrink-0 ${t.type === "expense" ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"}`}>
-                  {formatCurrency(t.amount, currency)}
-                </div>
-              </div>
-            ))}
+        <div className="glass-card rounded-2xl p-5 border border-border space-y-4 animate-fade-in">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-foreground">Project Financial Ledger</h3>
+            <span className="text-xs text-muted-foreground font-numeric font-bold">
+              {projectTransactions.length} transaction{projectTransactions.length === 1 ? "" : "s"}
+            </span>
           </div>
+
+          {projectTransactions.length === 0 ? (
+            <div className="py-8 text-center text-xs text-muted-foreground font-medium space-y-1">
+              <DollarSign className="mx-auto h-8 w-8 text-muted-foreground/60" />
+              <div className="font-bold text-foreground">No project transactions yet</div>
+              <div>Use Quick Add (+) to record an expense or revenue for this project.</div>
+            </div>
+          ) : (
+            <div className="divide-y divide-border">
+              {projectTransactions.map((t) => {
+                const label =
+                  t.type === "income"
+                    ? "Revenue"
+                    : t.type === "funding"
+                    ? "Founder Funding"
+                    : t.type === "transfer"
+                    ? "Transfer"
+                    : "Expense";
+
+                const isPositive = t.type === "income" || t.type === "funding";
+
+                return (
+                  <div key={t.id} className="flex items-center justify-between gap-2 py-3">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-foreground truncate">{t.description || t.category}</span>
+                        <span className={`rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase shrink-0 ${
+                          t.type === "income"
+                            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+                            : t.type === "funding"
+                            ? "bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20"
+                            : "bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20"
+                        }`}>
+                          {label}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {formatDate(t.transaction_date)} • {t.category}
+                      </div>
+                    </div>
+
+                    <div className={`font-numeric text-xs font-bold shrink-0 ${
+                      t.type === "expense" ? "text-rose-600 dark:text-rose-400" : isPositive ? "text-emerald-600 dark:text-emerald-400" : "text-foreground"
+                    }`}>
+                      {t.type === "expense" ? "-" : "+"}{formatCurrency(t.amount, currency)}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
