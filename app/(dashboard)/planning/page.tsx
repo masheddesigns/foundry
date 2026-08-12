@@ -13,8 +13,10 @@ import {
   useTasks,
   useAllNotes,
   useUpdateTask,
+  useCreateTask,
+  useDeleteTask,
 } from "@/features/shared/hooks/use-org-data";
-import { CalendarDays, Plus, Trash2, Check, ListTodo, StickyNote, Calendar, RefreshCw } from "lucide-react";
+import { CalendarDays, Plus, Trash2, Check, ListTodo, StickyNote, Calendar, RefreshCw, ChevronDown, ChevronRight } from "lucide-react";
 
 type PlanningTab = "all" | "events" | "tasks" | "notes";
 
@@ -34,6 +36,8 @@ export default function PlanningPage() {
   const [isEventOpen, setIsEventOpen] = useState(false);
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [deletingEvent, setDeletingEvent] = useState<CalendarEvent | null>(null);
+  const [expandedTaskIds, setExpandedTaskIds] = useState<Set<string>>(new Set());
+  const [newSubtaskInputs, setNewSubtaskInputs] = useState<Record<string, string>>({});
 
   const { data: events = [], isLoading: eventsLoading, isError: eventsError, refetch: refetchEvents } = useCalendarEvents();
   const { data: tasks = [], isLoading: tasksLoading, isError: tasksError, refetch: refetchTasks } = useTasks();
@@ -41,6 +45,8 @@ export default function PlanningPage() {
   const { data: projects = [] } = useProjects();
   const deleteCalendarEvent = useDeleteCalendarEvent();
   const updateTask = useUpdateTask();
+  const createTask = useCreateTask();
+  const deleteTask = useDeleteTask();
 
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
 
@@ -153,47 +159,174 @@ export default function PlanningPage() {
 
   const renderTaskRow = (task: Task) => {
     const project = task.project_id ? projectMap.get(task.project_id) : null;
+    const subtasks = task.subtasks ?? [];
+    const subtaskTotal = task.subtask_count ?? subtasks.length;
+    const subtaskDone = task.subtasks_done ?? subtasks.filter((s) => s.status === "done").length;
+    const isExpanded = expandedTaskIds.has(task.id);
+    const newSubtaskTitle = newSubtaskInputs[task.id] || "";
+
+    const toggleExpand = () => {
+      setExpandedTaskIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(task.id)) {
+          next.delete(task.id);
+        } else {
+          next.add(task.id);
+        }
+        return next;
+      });
+    };
+
+    const handleAddInlineSubtask = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!newSubtaskTitle.trim()) return;
+
+      const targetProjectId = task.project_id || projects[0]?.id;
+      if (!targetProjectId) return;
+
+      try {
+        await createTask.mutateAsync({
+          project_id: targetProjectId,
+          parent_task_id: task.id,
+          title: newSubtaskTitle.trim(),
+          status: "todo",
+          priority: "medium",
+        });
+        setNewSubtaskInputs((prev) => ({ ...prev, [task.id]: "" }));
+        if (!expandedTaskIds.has(task.id)) {
+          setExpandedTaskIds((prev) => new Set(prev).add(task.id));
+        }
+      } catch (err) {
+        console.error("Failed to create subtask:", err);
+      }
+    };
+
     return (
-      <div key={task.id} className="flex items-start justify-between gap-2 py-3">
-        <div className="flex items-start gap-2.5 min-w-0">
-          <button
-            onClick={() => updateTask.mutateAsync({ taskId: task.id, input: { status: task.status === "done" ? "todo" : "done" } })}
-            aria-label={task.status === "done" ? `Mark ${task.title} as to do` : `Mark ${task.title} as done`}
-            className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
-              task.status === "done" ? "bg-emerald-500 border-emerald-500 text-white" : "border-border hover:border-emerald-500"
-            }`}
-          >
-            {task.status === "done" && <Check className="h-3 w-3 stroke-[3]" />}
-          </button>
-          <div className="min-w-0">
-            <div className={`text-xs font-bold truncate ${task.status === "done" ? "line-through text-muted-foreground" : "text-foreground"}`}>
-              {task.title}
-            </div>
-            <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground mt-0.5">
-              {!task.due_date && (
-                <span className="text-amber-600 dark:text-amber-400 font-medium">No due date</span>
-              )}
-              {project && (
-                <span className="flex items-center gap-1 font-medium text-foreground">
-                  {project.emoji} {project.name}
-                </span>
-              )}
-              {task.assignee_name && <span>• {task.assignee_name}</span>}
-              {task.subtask_count && task.subtask_count > 0 ? (
-                <span className="flex items-center gap-1">
-                  • <span className={`font-bold ${task.subtasks_done === task.subtask_count ? "text-emerald-600 dark:text-emerald-400" : ""}`}>
-                    {task.subtasks_done}/{task.subtask_count} subtasks
+      <div key={task.id} className="py-3 space-y-2 border-b border-border/60 last:border-0">
+        {/* Parent Task Row */}
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            <button
+              onClick={() => updateTask.mutateAsync({ taskId: task.id, input: { status: task.status === "done" ? "todo" : "done" } })}
+              aria-label={task.status === "done" ? `Mark ${task.title} as to do` : `Mark ${task.title} as done`}
+              className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
+                task.status === "done" ? "bg-emerald-500 border-emerald-500 text-white" : "border-border hover:border-emerald-500"
+              }`}
+            >
+              {task.status === "done" && <Check className="h-3 w-3 stroke-[3]" />}
+            </button>
+
+            <div className="min-w-0 flex-1">
+              <div className={`text-xs font-bold truncate ${task.status === "done" ? "line-through text-muted-foreground" : "text-foreground"}`}>
+                {task.title}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground mt-0.5">
+                {!task.due_date && (
+                  <span className="text-amber-600 dark:text-amber-400 font-medium">No due date</span>
+                )}
+                {project && (
+                  <span className="flex items-center gap-1 font-medium text-foreground">
+                    {project.emoji} {project.name}
                   </span>
-                </span>
-              ) : null}
+                )}
+                {task.assignee_name && <span>• {task.assignee_name}</span>}
+
+                {/* Collapsible Subtask Badge / Toggle Button */}
+                <button
+                  type="button"
+                  onClick={toggleExpand}
+                  className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold transition-colors ${
+                    subtaskTotal > 0
+                      ? isExpanded
+                        ? "bg-primary/10 text-primary border border-primary/20"
+                        : "bg-surface-muted text-muted-foreground hover:text-foreground border border-border"
+                      : "text-muted-foreground hover:text-primary"
+                  }`}
+                >
+                  {isExpanded ? (
+                    <ChevronDown className="h-3 w-3" />
+                  ) : (
+                    <ChevronRight className="h-3 w-3" />
+                  )}
+                  <span>
+                    {subtaskTotal > 0 ? `${subtaskDone}/${subtaskTotal} subtasks` : "+ Add subtask"}
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+              task.priority === "urgent" ? "bg-rose-500/20 text-rose-600 dark:text-rose-300" : "bg-blue-500/20 text-primary"
+            }`}>
+              {task.priority}
+            </span>
+          </div>
         </div>
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
-          task.priority === "urgent" ? "bg-rose-500/20 text-rose-600 dark:text-rose-300" : "bg-blue-500/20 text-primary"
-        }`}>
-          {task.priority}
-        </span>
+
+        {/* Collapsible Subtasks Section */}
+        {isExpanded && (
+          <div className="ml-6 pl-3 border-l-2 border-primary/30 space-y-2 pt-1 pb-1 animate-fade-in">
+            {/* Subtask Items */}
+            {subtasks.length > 0 && (
+              <div className="space-y-1.5">
+                {subtasks.map((st) => (
+                  <div key={st.id} className="flex items-center justify-between gap-2 text-xs group bg-surface-muted/50 rounded-lg p-2 border border-border/40 hover:bg-surface-muted transition-colors">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <button
+                        onClick={() => updateTask.mutateAsync({ taskId: st.id, input: { status: st.status === "done" ? "todo" : "done" } })}
+                        aria-label={st.status === "done" ? `Mark ${st.title} as to do` : `Mark ${st.title} as done`}
+                        className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors ${
+                          st.status === "done" ? "bg-emerald-500 border-emerald-500 text-white" : "border-border hover:border-emerald-500"
+                        }`}
+                      >
+                        {st.status === "done" && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+                      </button>
+
+                      <span className={`text-[11px] font-medium truncate ${st.status === "done" ? "line-through text-muted-foreground" : "text-foreground"}`}>
+                        {st.title}
+                      </span>
+
+                      {st.assignee_name && (
+                        <span className="text-[10px] text-muted-foreground">• {st.assignee_name}</span>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => deleteTask.mutateAsync(st.id)}
+                      className="p-1 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 transition-all rounded"
+                      title="Delete subtask"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Quick Add Subtask Form */}
+            <form onSubmit={handleAddInlineSubtask} className="flex items-center gap-1.5 pt-0.5">
+              <input
+                type="text"
+                value={newSubtaskTitle}
+                onChange={(e) => setNewSubtaskInputs((prev) => ({ ...prev, [task.id]: e.target.value }))}
+                placeholder="+ Type subtask and press Enter..."
+                className="flex-1 rounded-lg bg-surface border border-border px-2.5 py-1 text-[11px] text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
+              />
+              {newSubtaskTitle.trim() && (
+                <button
+                  type="submit"
+                  className="rounded-lg bg-primary px-2.5 py-1 text-[10px] font-bold text-primary-foreground shadow hover:bg-blue-600 transition-colors shrink-0"
+                >
+                  Add
+                </button>
+              )}
+            </form>
+          </div>
+        )}
       </div>
     );
   };
