@@ -73,11 +73,11 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
 
   const projectTransactions = transactions.filter((t) => t.project_id === project.id);
 
-  let spent = 0;
-  let funded = 0;
+  let revenue = 0;
+  let expenses = 0;
   projectTransactions.forEach((t) => {
-    if (t.type === "expense") spent += t.amount;
-    if (t.type === "funding" || t.type === "income") funded += t.amount;
+    if (t.type === "income") revenue += t.amount;
+    if (t.type === "expense") expenses += t.amount;
   });
 
   const totalTasks = tasks.length;
@@ -121,7 +121,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
               <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
                 {project.name}
               </h2>
-              <p className="text-xs text-muted-foreground">Venture product hub & activity matrix</p>
+              <p className="text-xs text-muted-foreground">Tasks, notes, events and finances for this project</p>
             </div>
           </div>
         </div>
@@ -160,16 +160,16 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           <div className="grid grid-cols-3 gap-2 sm:gap-3">
             <div className="glass-card rounded-2xl p-3 sm:p-4 border border-rose-500/20 min-w-0">
               <div className="text-[11px] text-muted-foreground font-medium">Expenses</div>
-              <div className="mt-1 text-base sm:text-lg font-bold text-rose-600 dark:text-rose-400 font-numeric truncate">{formatCurrency(spent, currency)}</div>
+              <div className="mt-1 text-base sm:text-lg font-bold text-rose-600 dark:text-rose-400 font-numeric truncate">{formatCurrency(expenses, currency)}</div>
             </div>
             <div className="glass-card rounded-2xl p-3 sm:p-4 border border-emerald-500/20 min-w-0">
               <div className="text-[11px] text-muted-foreground font-medium">Revenue</div>
-              <div className="mt-1 text-base sm:text-lg font-bold text-emerald-600 dark:text-emerald-400 font-numeric truncate">{formatCurrency(funded, currency)}</div>
+              <div className="mt-1 text-base sm:text-lg font-bold text-emerald-600 dark:text-emerald-400 font-numeric truncate">{formatCurrency(revenue, currency)}</div>
             </div>
             <div className="glass-card rounded-2xl p-3 sm:p-4 border border-border min-w-0">
               <div className="text-[11px] text-muted-foreground font-medium">Net Result</div>
-              <div className={`mt-1 text-base sm:text-lg font-bold font-numeric truncate ${funded - spent >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
-                {funded - spent >= 0 ? "+" : ""}{formatCurrency(funded - spent, currency)}
+              <div className={`mt-1 text-base sm:text-lg font-bold font-numeric truncate ${revenue - expenses >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                {revenue - expenses >= 0 ? "+" : ""}{formatCurrency(revenue - expenses, currency)}
               </div>
             </div>
           </div>

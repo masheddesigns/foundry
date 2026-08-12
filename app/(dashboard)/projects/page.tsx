@@ -97,9 +97,9 @@ export default function ProjectsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
-            <Layers className="h-5 w-5 text-primary" /> Product Ventures
+            <Layers className="h-5 w-5 text-primary" /> Projects
           </h2>
-          <p className="text-xs text-muted-foreground">Track financial burn, tasks, and notes by product</p>
+          <p className="text-xs text-muted-foreground">Track expenses, tasks, and notes by project</p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -231,7 +231,7 @@ export default function ProjectsPage() {
               </div>
 
               <div className="flex items-center justify-between pt-2 border-t border-border text-xs">
-                <span className="text-muted-foreground font-medium">Total Product Burn</span>
+                <span className="text-muted-foreground font-medium">Total Expenses</span>
                 <span className="font-extrabold text-foreground font-numeric text-sm">
                   {formatCurrency(totalSpent, currentOrg?.currency || "INR")}
                 </span>
