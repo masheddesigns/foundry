@@ -167,21 +167,28 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
                 This will mark <span className="font-bold">{pendingConstituentSplits.length} expense{pendingConstituentSplits.length === 1 ? "" : "s"}</span> as paid
                 across {new Set(pendingConstituentSplits.map((r) => r.transaction.id)).size} transaction{new Set(pendingConstituentSplits.map((r) => r.transaction.id)).size === 1 ? "" : "s"}:
               </p>
-              <div className="space-y-1.5 max-h-60 overflow-y-auto">
+              <div className="space-y-1.5 max-h-48 overflow-y-auto custom-scrollbar pr-0.5">
                 {pendingConstituentSplits.map((r, i) => (
-                  <div key={`${r.transaction.id}-${r.split.id ?? i}`} className="flex items-center justify-between rounded-lg bg-surface-muted border border-border px-2.5 py-1.5 text-[11px]">
-                    <span className="text-foreground truncate font-medium pr-2">
-                      {r.transaction.description || r.transaction.category}
-                    </span>
-                    <span className="font-numeric font-bold text-rose-600 dark:text-rose-400 shrink-0">
+                  <div key={`${r.transaction.id}-${r.split.id ?? i}`} className="flex items-center justify-between rounded-xl bg-surface-muted border border-border px-3 py-2 text-xs">
+                    <div className="min-w-0 pr-2 space-y-0.5">
+                      <div className="text-foreground truncate font-bold">
+                        {r.transaction.description || r.transaction.category}
+                      </div>
+                      {r.transaction.split_mode && (
+                        <div className="text-[10px] text-muted-foreground capitalize">
+                          {r.transaction.split_mode} split
+                        </div>
+                      )}
+                    </div>
+                    <span className="font-numeric font-extrabold text-rose-600 dark:text-rose-400 shrink-0">
                       {formatCurrency(r.outstanding, currency)}
                     </span>
                   </div>
                 ))}
               </div>
-              <div className="flex items-center justify-between rounded-lg bg-amber-500/10 border border-amber-500/20 px-2.5 py-1.5 text-xs">
-                <span className="font-bold text-amber-600 dark:text-amber-400">Total</span>
-                <span className="font-numeric font-extrabold text-amber-600 dark:text-amber-400">
+              <div className="flex items-center justify-between rounded-xl bg-amber-500/10 border border-amber-500/20 px-3 py-2 text-xs font-bold text-amber-600 dark:text-amber-400">
+                <span>Total Settlement</span>
+                <span className="font-numeric font-extrabold text-sm">
                   {formatCurrency(pendingSettle.amount, currency)}
                 </span>
               </div>

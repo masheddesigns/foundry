@@ -76,18 +76,18 @@ export function ConfirmDialog({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-fade-in cursor-pointer sm:cursor-default"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md p-4 pb-20 sm:pb-4 animate-fade-in cursor-pointer sm:cursor-default"
       suppressHydrationWarning
     >
       <div
         ref={panelRef}
         onClick={(e) => e.stopPropagation()}
-        className="glass-card w-full max-w-md rounded-3xl border border-border/80 dark:border-white/10 p-6 shadow-2xl space-y-4 cursor-default"
+        className="glass-card w-full max-w-md rounded-3xl border border-border/80 dark:border-white/10 p-5 sm:p-6 shadow-2xl flex flex-col max-h-[80vh] sm:max-h-[85vh] overflow-hidden cursor-default"
         role="dialog"
         aria-modal="true"
         aria-label={title}
       >
-        <div className="flex items-start justify-between">
+        <div className="flex items-start justify-between shrink-0 pb-2">
           <div className="flex items-center gap-3">
             <div className={`flex h-10 w-10 items-center justify-center rounded-2xl shrink-0 ${
               isDestructive ? "bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20" : "bg-primary/10 text-primary border border-primary/20"
@@ -103,25 +103,27 @@ export function ConfirmDialog({
           </button>
         </div>
 
-        <div className="text-xs text-muted-foreground leading-relaxed">{description}</div>
+        <div className="flex-1 overflow-y-auto custom-scrollbar pr-0.5 space-y-4 text-xs text-muted-foreground leading-relaxed">
+          {description}
 
-        {requireMatchText && (
-          <div className="space-y-1.5 pt-1">
-            <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-              Type <span className="text-foreground font-mono font-extrabold">{requireMatchText}</span> to confirm
-            </label>
-            <input
-              type="text"
-              value={matchInput}
-              onChange={(e) => setMatchInput(e.target.value)}
-              placeholder={`Type "${requireMatchText}"`}
-              className="w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-rose-500 focus:outline-none font-mono"
-              autoFocus
-            />
-          </div>
-        )}
+          {requireMatchText && (
+            <div className="space-y-1.5 pt-1">
+              <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                Type <span className="text-foreground font-mono font-extrabold">{requireMatchText}</span> to confirm
+              </label>
+              <input
+                type="text"
+                value={matchInput}
+                onChange={(e) => setMatchInput(e.target.value)}
+                placeholder={`Type "${requireMatchText}"`}
+                className="w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-rose-500 focus:outline-none font-mono"
+                autoFocus
+              />
+            </div>
+          )}
+        </div>
 
-        <div className="flex gap-2 pt-2">
+        <div className="flex gap-2 pt-3 shrink-0 border-t border-border/60 mt-2">
           <button
             type="button"
             onClick={onClose}
