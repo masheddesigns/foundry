@@ -156,12 +156,12 @@ export default function TransactionsPage() {
           />
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto rounded-xl bg-surface-muted p-1 border border-border">
+        <div className="flex items-center gap-1.5 overflow-x-auto max-w-full rounded-xl bg-surface-muted p-1 border border-border no-scrollbar touch-pan-x">
           {["all", "expense", "income", "funding", "transfer"].map((t) => (
             <button
               key={t}
               onClick={() => setFilterType(t)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold uppercase transition-all whitespace-nowrap ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold uppercase transition-all whitespace-nowrap shrink-0 ${
                 filterType === t
                   ? "bg-primary text-primary-foreground shadow"
                   : "text-muted-foreground hover:text-foreground"

@@ -523,7 +523,7 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
               {/* Intent-First Category Selector: WHAT HAPPENED? */}
               <div className="space-y-2">
                 <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">What happened?</label>
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 rounded-2xl bg-surface-muted p-1 border border-border">
+                <div className="flex items-center gap-1.5 overflow-x-auto max-w-full rounded-2xl bg-surface-muted p-1 border border-border no-scrollbar touch-pan-x sm:grid sm:grid-cols-6">
                   {[
                     { id: "shared_expense", label: "Shared Expense", emoji: "🤝", scope: "project", type: "expense", enableSplit: true, subtitle: "Money spent for venture and shared between founders" },
                     { id: "solo_expense", label: "Solo Expense", emoji: "💸", scope: "project", type: "expense", enableSplit: false, subtitle: "Venture expense paid by one person (no splits)" },
@@ -573,14 +573,14 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
                             setSelectedParticipantIds(payerOptions.map((p) => p.id));
                           }
                         }}
-                        className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2 px-1 text-[10px] sm:text-[11px] font-bold transition-all ${
+                        className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2 px-2 text-[10px] sm:text-[11px] font-bold transition-all shrink-0 min-w-[95px] sm:min-w-0 ${
                           isActive
                             ? "bg-surface text-foreground shadow border border-border"
                             : "text-muted-foreground hover:text-foreground"
                         }`}
                       >
                         <span className="text-sm">{cat.emoji}</span>
-                        <span className="text-center leading-tight">{cat.label}</span>
+                        <span className="text-center leading-tight whitespace-nowrap sm:whitespace-normal">{cat.label}</span>
                       </button>
                     );
                   })}

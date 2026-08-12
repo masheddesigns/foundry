@@ -132,7 +132,7 @@ export default function ReportsPage() {
       )}
 
       {/* Workspace Tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto rounded-2xl bg-surface-muted p-1 border border-border w-fit">
+      <div className="flex items-center gap-1.5 overflow-x-auto max-w-full rounded-2xl bg-surface-muted p-1 border border-border no-scrollbar touch-pan-x">
         {[
           { id: "overview", label: "Financial Overview", icon: BarChart3 },
           { id: "exports", label: "Zoho & Accounting Exports", icon: FileSpreadsheet },
@@ -143,7 +143,7 @@ export default function ReportsPage() {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id as any)}
-              className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
+              className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                 activeTab === tab.id
                   ? "bg-primary text-primary-foreground shadow-md"
                   : "text-muted-foreground hover:text-foreground"
