@@ -39,14 +39,35 @@ export class FinancialEngine {
     let totalFunding = 0;
     let pendingSplitTotal = 0;
 
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+    let expensesThisMonth = 0;
+    let revenueThisMonth = 0;
+
     transactions.forEach((t) => {
-      if (t.type === "income") totalIncome += t.amount;
-      if (t.type === "expense") totalExpense += t.amount;
-      if (t.type === "funding") totalFunding += t.amount;
+      const isProjectScope = (t.scope || "project") === "project";
+
+      // Venture dashboard metrics must strictly evaluate project-scope transactions
+      if (isProjectScope) {
+        const txDate = t.transaction_date ? new Date(t.transaction_date) : new Date();
+
+        if (t.type === "income") {
+          totalIncome += t.amount;
+          if (txDate >= thirtyDaysAgo) revenueThisMonth += t.amount;
+        }
+        if (t.type === "expense") {
+          totalExpense += t.amount;
+          if (txDate >= thirtyDaysAgo) expensesThisMonth += t.amount;
+        }
+        if (t.type === "funding") {
+          totalFunding += t.amount;
+        }
+      }
 
       // Pending split calculations for current user: others owe current user
       // the outstanding remainder of their split after confirmed settlements.
-      if (t.type === "expense" && t.splits && t.splits.length > 0) {
+      if (isProjectScope && t.type === "expense" && t.splits && t.splits.length > 0) {
         if (t.paid_by === currentUserId) {
           t.splits.forEach((s) => {
             if (s.profile_id !== currentUserId && s.amount > 0) {
@@ -59,7 +80,6 @@ export class FinancialEngine {
     });
 
     const availableCash = totalFunding + totalIncome - totalExpense;
-    const monthlyBurnRate = totalExpense; // V1 monthly expense rate
 
     return {
       availableCash,
@@ -67,7 +87,7 @@ export class FinancialEngine {
       totalExpense,
       totalFunding,
       pendingSplitTotal,
-      monthlyBurnRate,
+      monthlyBurnRate: expensesThisMonth || totalExpense,
     };
   }
 
@@ -218,7 +238,7 @@ export class FinancialEngine {
     const profileMap = new Map(profiles.map((p) => [p.id, p.name]));
 
     for (const t of transactions) {
-      if (t.type !== "expense" || !t.splits || t.splits.length === 0) continue;
+      if ((t.scope || "project") !== "project" || t.type !== "expense" || !t.splits || t.splits.length === 0) continue;
 
       for (const s of t.splits) {
         if (s.profile_id === t.paid_by) continue;

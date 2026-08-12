@@ -161,20 +161,24 @@ export default function ReportsPage() {
         <div className="space-y-5 animate-fade-in">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="glass-card rounded-2xl p-4 border border-border min-w-0">
-              <div className="text-[11px] text-muted-foreground font-semibold uppercase">Available Cash</div>
+              <div className="text-[11px] text-muted-foreground font-semibold uppercase">Venture Position</div>
               <div className="mt-1 text-lg sm:text-xl font-extrabold text-foreground font-numeric truncate">{formatCurrency(metrics.availableCash, currency)}</div>
+              <div className="text-[10px] text-muted-foreground mt-0.5">Venture Cash</div>
             </div>
             <div className="glass-card rounded-2xl p-4 border border-border min-w-0">
-              <div className="text-[11px] text-muted-foreground font-semibold uppercase">Monthly Burn</div>
+              <div className="text-[11px] text-muted-foreground font-semibold uppercase">This Month</div>
               <div className="mt-1 text-lg sm:text-xl font-extrabold text-rose-600 dark:text-rose-400 font-numeric truncate">{formatCurrency(metrics.monthlyBurnRate, currency)}</div>
+              <div className="text-[10px] text-muted-foreground mt-0.5">30-day Expenses</div>
             </div>
             <div className="glass-card rounded-2xl p-4 border border-border min-w-0">
-              <div className="text-[11px] text-muted-foreground font-semibold uppercase">Total Income</div>
+              <div className="text-[11px] text-muted-foreground font-semibold uppercase">Venture Revenue</div>
               <div className="mt-1 text-lg sm:text-xl font-extrabold text-blue-600 dark:text-blue-400 font-numeric truncate">{formatCurrency(metrics.totalIncome, currency)}</div>
+              <div className="text-[10px] text-muted-foreground mt-0.5">Total Earnings</div>
             </div>
             <div className="glass-card rounded-2xl p-4 border border-border min-w-0">
               <div className="text-[11px] text-muted-foreground font-semibold uppercase">Founder Funding</div>
-              <div className="mt-1 text-lg sm:text-xl font-extrabold text-emerald-600 dark:text-emerald-400 font-numeric truncate">{formatCurrency(metrics.totalFunding, currency)}</div>
+              <div className="mt-1 text-lg sm:text-xl font-extrabold text-purple-600 dark:text-purple-400 font-numeric truncate">{formatCurrency(metrics.totalFunding, currency)}</div>
+              <div className="text-[10px] text-muted-foreground mt-0.5">Capital Contributions</div>
             </div>
           </div>
         </div>

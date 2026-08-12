@@ -520,92 +520,105 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
                 </div>
               )}
 
-              {/* Top Context Selector: Project Venture vs Personal Finance */}
-              <div className="flex items-center justify-between rounded-2xl bg-surface-muted p-1 border border-border">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setScope("project");
-                    setEnableSplit(type === "expense");
-                    setSelectedParticipantIds(payerOptions.map((p) => p.id));
-                    setSplitMode("equal");
-                    setErrorMessage("");
-                    if (type === "transfer") setType("expense");
-                  }}
-                  className={`flex-1 rounded-xl py-2 text-center text-xs font-bold transition-all ${
-                    scope === "project"
-                      ? "bg-surface text-foreground shadow border border-border"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  🌐 Project Venture
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
+              {/* Intent-First Category Selector: What are you recording? */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">What are you recording?</label>
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 rounded-2xl bg-surface-muted p-1 border border-border">
+                  {[
+                    { id: "shared_expense", label: "Shared Expense", emoji: "🤝", scope: "project", type: "expense", enableSplit: true },
+                    { id: "solo_expense", label: "Solo Expense", emoji: "💸", scope: "project", type: "expense", enableSplit: false },
+                    { id: "revenue", label: "Revenue", emoji: "💰", scope: "project", type: "income", enableSplit: false },
+                    { id: "funding", label: "Founder Funding", emoji: "🪙", scope: "project", type: "funding", enableSplit: false },
+                    { id: "compensation", label: "Founder Compensation", emoji: "💳", scope: "project", type: "expense", enableSplit: false },
+                    { id: "personal", label: "Personal Finance", emoji: "🔒", scope: "personal", type: "expense", enableSplit: false },
+                  ].map((cat) => {
                     const authUserId = currentProfile?.id || payerOptions[0]?.id || "";
-                    setScope("personal");
-                    setPaidBy(authUserId);
-                    setProjectId("");
-                    setEnableSplit(false);
-                    setSelectedParticipantIds(authUserId ? [authUserId] : []);
-                    setCustomPercentages({});
-                    setCustomShares({});
-                    setCustomExacts({});
-                    setErrorMessage("");
-                    if (type === "funding") setType("expense");
-                  }}
-                  className={`flex-1 rounded-xl py-2 text-center text-xs font-bold transition-all ${
-                    scope === "personal"
-                      ? "bg-surface text-foreground shadow border border-border"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  🔒 Personal Finance
-                </button>
+                    let isActive = false;
+
+                    if (cat.id === "personal") {
+                      isActive = scope === "personal";
+                    } else if (cat.id === "shared_expense") {
+                      isActive = scope === "project" && type === "expense" && enableSplit && category !== "Founder Salary" && category !== "Founder Compensation";
+                    } else if (cat.id === "solo_expense") {
+                      isActive = scope === "project" && type === "expense" && !enableSplit && category !== "Founder Salary" && category !== "Founder Compensation";
+                    } else if (cat.id === "revenue") {
+                      isActive = scope === "project" && type === "income";
+                    } else if (cat.id === "funding") {
+                      isActive = scope === "project" && type === "funding";
+                    } else if (cat.id === "compensation") {
+                      isActive = scope === "project" && type === "expense" && (category === "Founder Salary" || category === "Founder Compensation" || category === "Founder Withdrawal");
+                    }
+
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => {
+                          setScope(cat.scope as any);
+                          setType(cat.type as any);
+                          setEnableSplit(cat.enableSplit);
+                          setErrorMessage("");
+
+                          if (cat.id === "personal") {
+                            setPaidBy(authUserId);
+                            setProjectId("");
+                            setSelectedParticipantIds(authUserId ? [authUserId] : []);
+                          } else if (cat.id === "compensation") {
+                            setCategory("Founder Salary");
+                            setSelectedParticipantIds(payerOptions.map((p) => p.id));
+                          } else {
+                            if (category === "Founder Salary" || category === "Founder Compensation" || category === "Founder Withdrawal") {
+                              setCategory("");
+                            }
+                            setSelectedParticipantIds(payerOptions.map((p) => p.id));
+                          }
+                        }}
+                        className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2 px-1 text-[10px] sm:text-[11px] font-bold transition-all ${
+                          isActive
+                            ? "bg-surface text-foreground shadow border border-border"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        <span className="text-sm">{cat.emoji}</span>
+                        <span className="text-center leading-tight">{cat.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              {/* Transaction Type Selector (Conditional on Scope) */}
-              <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-surface-muted p-1 border border-border">
-                {(scope === "project"
-                  ? [
-                      { id: "expense", label: "Project Expense", icon: TrendingDown, color: "text-rose-600 dark:text-rose-400" },
-                      { id: "funding", label: "Co-founder Funding", icon: DollarSign, color: "text-primary" },
-                      { id: "income", label: "Project Revenue", icon: ArrowUpRight, color: "text-emerald-600 dark:text-emerald-400" },
-                    ]
-                  : [
-                      { id: "expense", label: "Personal Expense", icon: TrendingDown, color: "text-rose-600 dark:text-rose-400" },
-                      { id: "income", label: "Personal Income", icon: ArrowUpRight, color: "text-emerald-600 dark:text-emerald-400" },
-                      { id: "transfer", label: "Transfer", icon: RefreshCw, color: "text-sky-600 dark:text-sky-400" },
-                    ]
-                ).map((t) => {
-                  const Icon = t.icon;
-                  const isActive = type === t.id;
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => {
-                        setType(t.id as TransactionType);
-                        if (scope === "personal" || t.id !== "expense") {
+              {/* Sub-selector for Personal Finance */}
+              {scope === "personal" && (
+                <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-surface-muted p-1 border border-border">
+                  {[
+                    { id: "expense", label: "Personal Expense", icon: TrendingDown, color: "text-rose-600 dark:text-rose-400" },
+                    { id: "income", label: "Personal Income", icon: ArrowUpRight, color: "text-emerald-600 dark:text-emerald-400" },
+                    { id: "transfer", label: "Personal Transfer", icon: RefreshCw, color: "text-sky-600 dark:text-sky-400" },
+                  ].map((t) => {
+                    const Icon = t.icon;
+                    const isActive = type === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => {
+                          setType(t.id as TransactionType);
                           setEnableSplit(false);
-                        } else {
-                          setEnableSplit(true);
-                        }
-                        setErrorMessage("");
-                      }}
-                      className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2.5 px-1 text-[11px] font-bold transition-all ${
-                        isActive
-                          ? "bg-surface text-foreground shadow border border-border"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      <Icon className={`h-4 w-4 ${t.color}`} />
-                      <span>{t.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+                          setErrorMessage("");
+                        }}
+                        className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2 px-1 text-[11px] font-bold transition-all ${
+                          isActive
+                            ? "bg-surface text-foreground shadow border border-border"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        <Icon className={`h-4 w-4 ${t.color}`} />
+                        <span>{t.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               {/* Dominant Amount Input */}
               <div className="rounded-2xl bg-surface-muted p-4 border border-border text-center space-y-1">

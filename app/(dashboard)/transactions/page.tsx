@@ -207,41 +207,51 @@ export default function TransactionsPage() {
           <div className="divide-y divide-border">
             {filtered.map((tx) => {
               const txScope = tx.scope || (tx.splits && tx.splits.length > 0 ? "project" : "personal");
+              const isSharedExpense = txScope === "project" && tx.type === "expense" && !!tx.split_mode && tx.splits && tx.splits.length > 1;
+
               return (
-                <div key={tx.id} className="py-3.5 flex items-start justify-between gap-3 relative hover:bg-surface-muted/50 p-2 rounded-xl transition-colors cursor-pointer" onClick={() => setSelectedDetailTx(tx)}>
+                <div
+                  key={tx.id}
+                  className={`py-3.5 px-3 flex items-start justify-between gap-3 relative hover:bg-surface-muted/50 rounded-xl transition-colors cursor-pointer border-l-4 ${
+                    isSharedExpense
+                      ? "border-l-rose-500 bg-rose-500/5"
+                      : tx.type === "funding"
+                      ? "border-l-purple-500"
+                      : tx.type === "income"
+                      ? "border-l-emerald-500"
+                      : txScope === "personal"
+                      ? "border-l-purple-400/50"
+                      : "border-l-border"
+                  }`}
+                  onClick={() => setSelectedDetailTx(tx)}
+                >
                   <div className="space-y-1 min-w-0 flex-1">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="text-sm font-bold text-foreground truncate">
                         {tx.description || tx.category}
                       </span>
                       {renderTypeBadge(tx.type)}
-                      <span className={`rounded px-1.5 py-0.2 text-[9px] font-extrabold uppercase ${
-                        txScope === "personal"
-                          ? "bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20"
-                          : "bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20"
-                      }`}>
-                        {txScope === "personal" ? "Personal" : "Project"}
-                      </span>
+                      {isSharedExpense && (
+                        <span className="rounded px-1.5 py-0.2 text-[9px] font-extrabold uppercase bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                          Shared
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       <span>{formatDate(tx.transaction_date)}</span>
                       <span>•</span>
                       <span>
-                        Paid by {memberNameById.get(tx.paid_by) || "Team Member"}
+                        {tx.type === "funding"
+                          ? `Contributed by ${memberNameById.get(tx.paid_by) || "Co-founder"}`
+                          : tx.type === "income"
+                          ? `Received by ${memberNameById.get(tx.paid_by) || "Co-founder"}`
+                          : `Paid by ${memberNameById.get(tx.paid_by) || "Co-founder"}`}
                       </span>
-                      <span>•</span>
-                      {renderSyncBadge(tx.sync_state)}
                     </div>
 
-                    {tx.splits && tx.splits.length > 0 && (
-                      <div className="text-[11px] text-muted-foreground font-medium pt-0.5">
-                        Split ({tx.splits.length} members): {tx.split_mode ? `${tx.split_mode.toUpperCase()} mode` : "Equal"}
-                      </div>
-                    )}
-
-                    {!settlementsError && currentProfile && txScope === "project" && (
-                      <div onClick={(e) => e.stopPropagation()}>
+                    {isSharedExpense && !settlementsError && currentProfile && (
+                      <div onClick={(e) => e.stopPropagation()} className="pt-1">
                         <SplitSettlements
                           transaction={tx}
                           currentUserId={currentProfile.id}

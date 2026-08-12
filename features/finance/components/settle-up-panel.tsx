@@ -19,6 +19,7 @@ interface SettleUpPanelProps {
 }
 
 interface PendingSettle {
+  mode: "settle_up" | "mark_received";
   personId: string;
   personName: string;
   amount: number;
@@ -38,8 +39,10 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
 
   const pendingConstituentSplits = useMemo(() => {
     if (!pendingSettle) return [];
+    const debtorId = pendingSettle.mode === "settle_up" ? currentUserId : pendingSettle.personId;
+    const creditorId = pendingSettle.mode === "settle_up" ? pendingSettle.personId : currentUserId;
     return FinancialEngine.getConstituentSplits(
-      transactions, settlements, currentUserId, pendingSettle.personId,
+      transactions, settlements, debtorId, creditorId,
     );
   }, [pendingSettle, transactions, settlements, currentUserId]);
 
@@ -51,19 +54,21 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
     if (!pendingSettle) return;
     setIsSettling(true);
     try {
+      const debtorId = pendingSettle.mode === "settle_up" ? currentUserId : pendingSettle.personId;
+      const creditorId = pendingSettle.mode === "settle_up" ? pendingSettle.personId : currentUserId;
       const results = FinancialEngine.getConstituentSplits(
-        transactions, settlements, currentUserId, pendingSettle.personId,
+        transactions, settlements, debtorId, creditorId,
       );
       const splitIds = results.map((r) => r.split.id).filter((id): id is string => !!id);
       if (splitIds.length > 0) {
         await settleUpMutation.mutateAsync({
-          creditorId: pendingSettle.personId,
+          creditorId,
           splitIds,
         });
       }
       setPendingSettle(null);
     } catch (err) {
-      console.error("Settle Up failed:", err);
+      console.error("Settlement action failed:", err);
     } finally {
       setIsSettling(false);
     }
@@ -121,7 +126,7 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
                     {formatCurrency(b.amount, currency)}
                   </span>
                   <button
-                    onClick={() => setPendingSettle({ personId: b.profileId, personName: b.profileName, amount: b.amount })}
+                    onClick={() => setPendingSettle({ mode: "settle_up", personId: b.profileId, personName: b.profileName, amount: b.amount })}
                     className="rounded-lg bg-primary px-2.5 py-1 text-[11px] font-bold text-primary-foreground shadow hover:bg-blue-600 transition-colors"
                   >
                     Settle Up
@@ -143,14 +148,22 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
                 className="flex items-center justify-between gap-2 rounded-xl bg-surface-muted p-3 border border-border"
               >
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-foreground truncate">{b.profileName}</div>
+                  <div className="text-xs font-bold text-foreground truncate">{b.profileName} owes you</div>
                   <div className="text-[11px] text-muted-foreground">
                     {b.splitCount} expense{b.splitCount === 1 ? "" : "s"}
                   </div>
                 </div>
-                <span className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400 font-numeric shrink-0">
-                  {formatCurrency(b.amount, currency)}
-                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400 font-numeric">
+                    {formatCurrency(b.amount, currency)}
+                  </span>
+                  <button
+                    onClick={() => setPendingSettle({ mode: "mark_received", personId: b.profileId, personName: b.profileName, amount: b.amount })}
+                    className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white shadow hover:bg-emerald-500 transition-colors"
+                  >
+                    Mark as Received
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -159,12 +172,16 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
 
       <ConfirmDialog
         isOpen={pendingSettle !== null}
-        title={`You owe ${pendingSettle?.personName ?? ""}`}
+        title={pendingSettle?.mode === "settle_up" ? `Settle up with ${pendingSettle.personName}` : `Mark payment from ${pendingSettle?.personName ?? ""}`}
         description={
           pendingSettle ? (
             <div className="space-y-3">
               <p className="text-xs text-foreground">
-                Expenses to settle with <span className="font-bold">{pendingSettle.personName}</span>:
+                {pendingSettle.mode === "settle_up" ? (
+                  <>You are paying <span className="font-bold">{pendingSettle.personName}</span> <span className="font-extrabold font-numeric">{formatCurrency(pendingSettle.amount, currency)}</span> for:</>
+                ) : (
+                  <><span className="font-bold">{pendingSettle.personName}</span> has paid you <span className="font-extrabold font-numeric">{formatCurrency(pendingSettle.amount, currency)}</span> for:</>
+                )}
               </p>
               <div className="space-y-1.5 max-h-48 overflow-y-auto custom-scrollbar pr-0.5">
                 {pendingConstituentSplits.map((r, i) => (
@@ -174,7 +191,7 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
                         {r.transaction.description || r.transaction.category}
                       </div>
                     </div>
-                    <span className="font-numeric font-extrabold text-rose-600 dark:text-rose-400 shrink-0">
+                    <span className="font-numeric font-extrabold text-amber-600 dark:text-amber-400 shrink-0">
                       {formatCurrency(r.outstanding, currency)}
                     </span>
                   </div>
@@ -186,13 +203,10 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
                   {formatCurrency(pendingSettle.amount, currency)}
                 </span>
               </div>
-              <p className="text-[11px] text-muted-foreground">
-                This will record payment settlements against the original expenses.
-              </p>
             </div>
           ) : ""
         }
-        confirmLabel={isSettling ? "Settling…" : "Mark as Paid"}
+        confirmLabel={isSettling ? "Recording…" : pendingSettle?.mode === "settle_up" ? "Mark as Paid" : "Mark as Received"}
         variant="default"
         isLoading={isSettling}
         onConfirm={handleSettleUp}

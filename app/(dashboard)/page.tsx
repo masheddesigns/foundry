@@ -67,59 +67,59 @@ export default function DashboardPage() {
 
       {/* Hero Financial Metric Cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" suppressHydrationWarning>
-        {/* Available Cash */}
+        {/* Venture Position */}
         <div className="glass-card rounded-2xl p-4 border border-border">
           <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Available Cash</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider">Venture Position</span>
             <DollarSign className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
           </div>
           <div suppressHydrationWarning className="mt-2 text-lg sm:text-xl font-extrabold text-foreground font-numeric truncate">
             {formatCurrency(metrics.availableCash, currency)}
           </div>
           <div className="mt-1 text-[10px] text-muted-foreground font-medium">
-            Funding: {formatCurrency(metrics.totalFunding, currency)}
+            Funding + Revenue − Expenses
           </div>
         </div>
 
-        {/* Monthly Burn Rate */}
+        {/* This Month's Expenses */}
         <div className="glass-card rounded-2xl p-4 border border-border">
           <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Monthly Burn</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider">This Month</span>
             <TrendingDown className="h-4 w-4 text-rose-600 dark:text-rose-400" />
           </div>
           <div suppressHydrationWarning className="mt-2 text-lg sm:text-xl font-extrabold text-rose-600 dark:text-rose-400 font-numeric truncate">
             {formatCurrency(metrics.monthlyBurnRate, currency)}
           </div>
           <div className="mt-1 text-[10px] text-muted-foreground font-medium">
-            Expenses: {formatCurrency(metrics.totalExpense, currency)}
+            Recent 30-day venture expenses
           </div>
         </div>
 
-        {/* Total Income */}
+        {/* Venture Revenue */}
         <div className="glass-card rounded-2xl p-4 border border-border">
           <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Total Income</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider">Venture Revenue</span>
             <ArrowUpRight className="h-4 w-4 text-blue-600 dark:text-blue-400" />
           </div>
           <div suppressHydrationWarning className="mt-2 text-lg sm:text-xl font-extrabold text-blue-600 dark:text-blue-400 font-numeric truncate">
             {formatCurrency(metrics.totalIncome, currency)}
           </div>
           <div className="mt-1 text-[10px] text-muted-foreground font-medium">
-            Revenue & payouts
+            Total venture earnings
           </div>
         </div>
 
-        {/* Pending Splits */}
+        {/* Founder Funding */}
         <div className="glass-card rounded-2xl p-4 border border-border">
           <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Pending Splits</span>
-            <Handshake className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+            <span className="text-[11px] font-semibold uppercase tracking-wider">Founder Funding</span>
+            <Handshake className="h-4 w-4 text-purple-600 dark:text-purple-400" />
           </div>
-          <div className="mt-2 text-lg sm:text-xl font-extrabold text-amber-600 dark:text-amber-400 font-numeric truncate">
-            {formatCurrency(metrics.pendingSplitTotal, currency)}
+          <div className="mt-2 text-lg sm:text-xl font-extrabold text-purple-600 dark:text-purple-400 font-numeric truncate">
+            {formatCurrency(metrics.totalFunding, currency)}
           </div>
           <div className="mt-1 text-[10px] text-muted-foreground font-medium">
-            Unsettled co-founder debts
+            Founder contributions
           </div>
         </div>
       </div>
