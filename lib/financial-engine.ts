@@ -305,6 +305,26 @@ export class FinancialEngine {
   }
 
   /**
+   * Determine whether an expense category represents founder compensation.
+   *
+   * Foundry has NO dedicated `paid_to`/recipient field and no controlled enum
+   * for compensation. Categories are free-text and user-editable. The seeded
+   * categories contain no "Founder Salary" expense entry (the seeded "Salary"
+   * category is type=income). This heuristic therefore matches common
+   * compensation spellings case-insensitively so a user who enters "salary",
+   * "draw", "withdrawal", "compensation", "payroll" or "stipend" (in any
+   * casing) is classified as compensation rather than operating expense.
+   *
+   * This is a best-effort approximation, NOT a reliable accounting
+   * classification. Accurate per-recipient compensation requires an explicit
+   * recipient relationship (e.g. a `paid_to` column) which does not yet exist.
+   */
+  private static isFounderCompensation(category: string): boolean {
+    const c = (category || "").trim().toLowerCase();
+    return /(salary|compensation|withdrawal|withdraw|draw|payroll|stipend|founder pay)/.test(c);
+  }
+
+  /**
    * Derive RC10 venture financial analytics from existing transactions.
    * Personal transactions (scope === 'personal') are strictly excluded.
    * Settlements and debt transfers do NOT count as revenue or operating expenses.
@@ -326,10 +346,12 @@ export class FinancialEngine {
       cutoffDate.setDate(cutoffDate.getDate() - days);
     }
 
-    // Filter project-scope transactions within timePeriod
+    // Filter project-scope transactions within timePeriod.
+    // Deleted transactions (deleted_at IS NOT NULL) are strictly excluded.
     const validTx = transactions.filter((t) => {
       const isProjectScope = (t.scope || "project") === "project";
       if (!isProjectScope) return false;
+      if (t.deleted_at) return false;
 
       if (cutoffDate) {
         const txDate = t.transaction_date ? new Date(t.transaction_date) : new Date();
@@ -381,7 +403,7 @@ export class FinancialEngine {
         const payerId = t.paid_by;
         founderFundingMap[payerId] = (founderFundingMap[payerId] || 0) + t.amount;
       } else if (t.type === "expense") {
-        const isComp = t.category === "Founder Salary" || t.category === "Founder Compensation" || t.category === "Founder Withdrawal";
+        const isComp = FinancialEngine.isFounderCompensation(t.category);
 
         if (isComp) {
           founderCompensation += t.amount;

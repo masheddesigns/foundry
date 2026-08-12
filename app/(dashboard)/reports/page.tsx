@@ -205,9 +205,9 @@ export default function ReportsPage() {
                 <div className="text-[10px] text-muted-foreground mt-0.5">Revenue + Funding − Expenses</div>
               </div>
               <div className="glass-card rounded-2xl p-4 border border-border min-w-0">
-                <div className="text-[11px] text-muted-foreground font-semibold uppercase">This Month</div>
+                <div className="text-[11px] text-muted-foreground font-semibold uppercase">Last 30 Days</div>
                 <div className="mt-1 text-lg sm:text-xl font-extrabold text-rose-600 dark:text-rose-400 font-numeric truncate">{formatCurrency(metrics.monthlyBurnRate, currency)}</div>
-                <div className="text-[10px] text-muted-foreground mt-0.5">30-day Expenses</div>
+                <div className="text-[10px] text-muted-foreground mt-0.5">Venture Expenses</div>
               </div>
               <div className="glass-card rounded-2xl p-4 border border-border min-w-0">
                 <div className="text-[11px] text-muted-foreground font-semibold uppercase">Venture Revenue</div>
@@ -270,12 +270,12 @@ export default function ReportsPage() {
                   <div className="flex items-center justify-between p-3 rounded-xl bg-surface-muted border border-border">
                     <div>
                       <div className="font-bold text-foreground">Founder Payments</div>
-                      <div className="text-[10px] text-muted-foreground">Venture payments to co-founders (salary / draw)</div>
+                      <div className="text-[10px] text-muted-foreground">Expenses categorized as salary, draw, or compensation</div>
                     </div>
                     <span className="font-numeric font-extrabold text-purple-600 dark:text-purple-400">{formatCurrency(moneyOut.founderCompensation, currency)}</span>
                   </div>
                   <div className="text-[10px] text-muted-foreground italic px-1 pt-0.5">
-                    Note: Individual founder recipient analytics requires an explicit recipient schema.
+                    Based on expense category keywords. Individual founder recipient tracking requires an explicit recipient schema (not yet available).
                   </div>
                 </div>
               </div>
