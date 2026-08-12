@@ -654,6 +654,7 @@ export interface SplitInput {
 
 export interface CreateTransactionInput {
   type: TransactionType;
+  scope?: "project" | "personal";
   project_id?: string | null;
   amount: number;
   currency?: string;
@@ -718,7 +719,10 @@ export async function createTransaction(orgId: string, input: CreateTransactionI
   }
   if (!input.category.trim()) throw new FoundryError("VALIDATION", "Category is required.");
 
-  if (input.type === "expense" && input.paid_by) {
+  const isPersonal = input.scope === "personal";
+  const isProjectExpense = !isPersonal && input.type === "expense" && input.paid_by && (input.splits && input.splits.length > 1);
+
+  if (isProjectExpense) {
     const splitMode = input.split_mode || "equal";
     const splitsJson = (input.splits || []).map((s) => ({
       profile_id: requireUuid(s.profile_id, "split profile id"),
@@ -750,7 +754,8 @@ export async function createTransaction(orgId: string, input: CreateTransactionI
     .insert({
       organization_id: orgUuid,
       type: input.type,
-      project_id: input.project_id ? requireUuid(input.project_id, "project id") : null,
+      scope: isPersonal ? "personal" : "project",
+      project_id: isPersonal ? null : (input.project_id ? requireUuid(input.project_id, "project id") : null),
       amount: input.amount,
       currency: input.currency || "INR",
       category: input.category.trim(),
@@ -796,8 +801,9 @@ export async function updateTransaction(
   replaceSplits = true
 ): Promise<Transaction> {
   const txUuid = requireUuid(txId, "transaction id");
+  const isPersonal = input.scope === "personal";
 
-  if (input.type === "expense" || input.splits !== undefined || input.split_mode !== undefined) {
+  if (!isPersonal && (input.type === "expense" || input.splits !== undefined || input.split_mode !== undefined)) {
     const splitsJson = input.splits
       ? input.splits.map((s) => ({
           profile_id: requireUuid(s.profile_id, "split profile id"),

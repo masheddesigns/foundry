@@ -328,16 +328,20 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
       ];
     }
 
+    const authUserId = currentProfile?.id || paidBy || payerOptions[0]?.id;
+    const isPersonal = scope === "personal";
+
     if (transactionToEdit) {
       await updateTransaction.mutateAsync({
         txId: transactionToEdit.id,
         input: {
           type,
+          scope: isPersonal ? "personal" : "project",
           amount: parsedAmount,
           category,
           description: description || null,
-          paid_by: paidBy,
-          project_id: scope === "project" ? (projectId || null) : null,
+          paid_by: isPersonal ? authUserId : paidBy,
+          project_id: isPersonal ? null : (projectId || null),
           split_mode: effectiveSplitMode,
           splits: splitsPayload,
         },
@@ -345,12 +349,13 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
     } else {
       await createTransaction.mutateAsync({
         type,
+        scope: isPersonal ? "personal" : "project",
         amount: parsedAmount,
         currency: currentOrg?.currency || "INR",
         category,
         description: description || null,
-        paid_by: paidBy,
-        project_id: scope === "project" ? (projectId || null) : null,
+        paid_by: isPersonal ? authUserId : paidBy,
+        project_id: isPersonal ? null : (projectId || null),
         payment_method: "card",
         transaction_date: new Date().toISOString(),
         split_mode: effectiveSplitMode,
@@ -518,6 +523,10 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
                   type="button"
                   onClick={() => {
                     setScope("project");
+                    setEnableSplit(type === "expense");
+                    setSelectedParticipantIds(payerOptions.map((p) => p.id));
+                    setSplitMode("equal");
+                    setErrorMessage("");
                     if (type === "transfer") setType("expense");
                   }}
                   className={`flex-1 rounded-xl py-2 text-center text-xs font-bold transition-all ${
@@ -531,8 +540,16 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
                 <button
                   type="button"
                   onClick={() => {
+                    const authUserId = currentProfile?.id || payerOptions[0]?.id || "";
                     setScope("personal");
+                    setPaidBy(authUserId);
+                    setProjectId("");
                     setEnableSplit(false);
+                    setSelectedParticipantIds(authUserId ? [authUserId] : []);
+                    setCustomPercentages({});
+                    setCustomShares({});
+                    setCustomExacts({});
+                    setErrorMessage("");
                     if (type === "funding") setType("expense");
                   }}
                   className={`flex-1 rounded-xl py-2 text-center text-xs font-bold transition-all ${
@@ -572,6 +589,7 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
                         } else {
                           setEnableSplit(true);
                         }
+                        setErrorMessage("");
                       }}
                       className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2.5 px-1 text-[11px] font-bold transition-all ${
                         isActive
@@ -625,17 +643,26 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
                       ? "From Account"
                       : "Paid By"}
                   </label>
-                  <select
-                    value={paidBy}
-                    onChange={(e) => setPaidBy(e.target.value)}
-                    className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
-                  >
-                    {payerOptions.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        👤 {p.name}
-                      </option>
-                    ))}
-                  </select>
+                  {scope === "personal" ? (
+                    <div className="mt-1 w-full rounded-xl bg-surface-muted border border-border p-2.5 text-xs font-bold text-foreground opacity-90 flex items-center justify-between">
+                      <span>👤 {currentProfile?.name || payerOptions.find((p) => p.id === paidBy)?.name || "You"} (Authenticated User)</span>
+                      <span className="text-[10px] bg-purple-500/10 text-purple-600 dark:text-purple-400 px-1.5 py-0.5 rounded font-extrabold border border-purple-500/20">
+                        Locked
+                      </span>
+                    </div>
+                  ) : (
+                    <select
+                      value={paidBy}
+                      onChange={(e) => setPaidBy(e.target.value)}
+                      className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
+                    >
+                      {payerOptions.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          👤 {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
               </div>
 
