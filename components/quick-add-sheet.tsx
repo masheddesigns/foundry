@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { Transaction, TransactionType, Project, TaskPriority, OrgRole } from "@/types";
 import { getCurrencySymbol } from "@/lib/utils";
 import { useOrg } from "@/components/org-context";
@@ -17,6 +18,7 @@ import {
 } from "@/features/shared/hooks/use-org-data";
 import { X, DollarSign, ArrowUpRight, TrendingDown, RefreshCw, Check, ListTodo, StickyNote, CalendarDays, Plus } from "lucide-react";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
+import { useMounted } from "@/hooks/use-mounted";
 import { CategorySelect } from "@/components/category-select";
 
 export type QuickAddKind = "transaction" | "task" | "note" | "event";
@@ -41,6 +43,7 @@ interface QuickAddSheetProps {
 export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, initialKind }: QuickAddSheetProps) {
   const amountInputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const mounted = useMounted();
   const { currentOrg } = useOrg();
   const { data: members = [] } = useOrgMembers();
   const { data: projects = [] } = useProjects();
@@ -214,7 +217,7 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
 
   useFocusTrap(isOpen, panelRef);
 
-  if (!isOpen) return null;
+  if (!isOpen || !mounted) return null;
 
   const closeAfterSave = () => {
     setAmount("");
@@ -460,12 +463,12 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
     { id: "event", label: "Event", icon: CalendarDays, color: "text-emerald-600 dark:text-emerald-400" },
   ];
 
-  return (
+  return createPortal(
     <div
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-md sm:items-center p-0 sm:p-4 animate-fade-in cursor-pointer sm:cursor-default"
+      className="fixed inset-0 z-[9999] flex items-end justify-center bg-black/80 backdrop-blur-md sm:items-center p-0 sm:p-4 animate-fade-in cursor-pointer sm:cursor-default"
       suppressHydrationWarning
     >
       <div
@@ -1351,6 +1354,7 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
           </form>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { Transaction, OrganizationMember, Settlement, Profile } from "@/types";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { useReverseSettlement, membersToProfiles } from "@/features/shared/hooks/use-org-data";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useMounted } from "@/hooks/use-mounted";
 import { X, Calendar, User, DollarSign, Tag, Clock, RotateCcw, AlertTriangle, Edit3, Trash2, CheckCircle2, ShieldAlert } from "lucide-react";
 
 interface TransactionDetailModalProps {
@@ -37,8 +39,9 @@ export function TransactionDetailModal({
   const [reversalNote, setReversalNote] = useState("");
   const [isReversing, setIsReversing] = useState(false);
   const [reversalError, setReversalError] = useState("");
+  const mounted = useMounted();
 
-  if (!isOpen || !transaction) return null;
+  if (!isOpen || !transaction || !mounted) return null;
 
   const memberById = new Map(members.map((m) => [m.user_id, m]));
   const payerMember = memberById.get(transaction.paid_by);
@@ -65,13 +68,13 @@ export function TransactionDetailModal({
     }
   };
 
-  return (
+  return createPortal(
     <>
       <div
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}
-        className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-md sm:items-center p-0 sm:p-4 animate-fade-in cursor-pointer sm:cursor-default"
+        className="fixed inset-0 z-[9999] flex items-end justify-center bg-black/80 backdrop-blur-md sm:items-center p-0 sm:p-4 animate-fade-in cursor-pointer sm:cursor-default"
       >
         <div
           onClick={(e) => e.stopPropagation()}
@@ -328,6 +331,7 @@ export function TransactionDetailModal({
         onConfirm={handleReverseConfirm}
         onClose={() => setReversingSettlement(null)}
       />
-    </>
+    </>,
+    document.body
   );
 }

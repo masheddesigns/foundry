@@ -1,8 +1,10 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { AlertTriangle, X, Loader2 } from "lucide-react";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
+import { useMounted } from "@/hooks/use-mounted";
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -31,6 +33,7 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const [matchInput, setMatchInput] = useState("");
   const [wasOpen, setWasOpen] = useState(false);
+  const mounted = useMounted();
   const panelRef = useRef<HTMLDivElement>(null);
 
   // Reset the confirmation text each time the dialog (re)opens, without a
@@ -65,24 +68,24 @@ export function ConfirmDialog({
 
   useFocusTrap(isOpen, panelRef);
 
-  if (!isOpen) return null;
+  if (!isOpen || !mounted) return null;
 
   const isMatchValid = !requireMatchText || matchInput.trim().toUpperCase() === requireMatchText.trim().toUpperCase();
 
   const isDestructive = variant === "destructive";
 
-  return (
+  return createPortal(
     <div
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md p-4 pb-20 sm:pb-4 animate-fade-in cursor-pointer sm:cursor-default"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/85 backdrop-blur-md p-4 pb-24 sm:pb-6 animate-fade-in cursor-pointer sm:cursor-default"
       suppressHydrationWarning
     >
       <div
         ref={panelRef}
         onClick={(e) => e.stopPropagation()}
-        className="glass-card w-full max-w-md rounded-3xl border border-border/80 dark:border-white/10 p-5 sm:p-6 shadow-2xl flex flex-col max-h-[80vh] sm:max-h-[85vh] overflow-hidden cursor-default"
+        className="glass-card w-full max-w-md rounded-3xl border border-border/80 dark:border-white/10 p-5 sm:p-6 shadow-2xl flex flex-col max-h-[75vh] sm:max-h-[85vh] overflow-hidden cursor-default"
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -147,6 +150,7 @@ export function ConfirmDialog({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
