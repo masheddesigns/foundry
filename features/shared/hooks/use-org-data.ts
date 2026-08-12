@@ -612,8 +612,8 @@ export function useSettleUp() {
   const queryClient = useQueryClient();
   const orgId = useActiveOrgId();
   return useMutation({
-    mutationFn: ({ creditorId, splitIds }: { creditorId: string; splitIds: string[] }) =>
-      data.settleUp(orgId!, creditorId, splitIds),
+    mutationFn: ({ creditorId, splitIds, payerId }: { creditorId: string; splitIds: string[]; payerId?: string }) =>
+      data.settleUp(orgId!, creditorId, splitIds, payerId),
     onSuccess: () => {
       if (orgId) {
         invalidateFinances(queryClient, orgId);

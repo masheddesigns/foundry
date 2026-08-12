@@ -1404,11 +1404,12 @@ export interface SettleUpResult {
   settlement_ids: string[];
 }
 
-export async function settleUp(orgId: string, creditorId: string, splitIds: string[]): Promise<SettleUpResult> {
+export async function settleUp(orgId: string, creditorId: string, splitIds: string[], payerId?: string): Promise<SettleUpResult> {
   const { data, error } = await supabase.rpc("settle_up", {
     p_org_id: requireUuid(orgId, "organization id"),
     p_creditor_id: requireUuid(creditorId, "creditor id"),
     p_split_ids: splitIds.map((id) => requireUuid(id, "split id")),
+    p_payer_id: payerId ? requireUuid(payerId, "payer id") : null,
   });
   if (error) throw toFoundryError(error, "Failed to settle up.");
   return data as SettleUpResult;

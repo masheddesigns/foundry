@@ -64,6 +64,7 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
         await settleUpMutation.mutateAsync({
           creditorId,
           splitIds,
+          payerId: debtorId,
         });
       }
       setPendingSettle(null);
