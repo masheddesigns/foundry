@@ -124,7 +124,7 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Global Balances & Settle Up */}
+      {/* Global Balances & Settle Up (Personalized Founder Balances) */}
       {currentUserId && (
         <SettleUpPanel
           transactions={transactions}
@@ -135,8 +135,8 @@ export default function DashboardPage() {
         />
       )}
 
-      {/* Planning strip: upcoming events + open tasks + outstanding */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      {/* Planning Strip: Upcoming Events + Open Tasks */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
@@ -192,115 +192,60 @@ export default function DashboardPage() {
             </div>
           )}
         </div>
-
-        <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-              <Handshake className="h-4 w-4 text-amber-600 dark:text-amber-400" /> Outstanding
-            </h3>
-            <Link href="/transactions" className="text-xs font-bold text-primary hover:underline flex items-center gap-1">
-              Transactions <ChevronRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-muted-foreground font-medium">Unpaid split balance</span>
-              <span className="font-extrabold text-amber-600 dark:text-amber-400 font-numeric">
-                {formatCurrency(pendingSplitTotal, currency)}
-              </span>
-            </div>
-            {debts.length === 0 ? (
-              <div className="py-1 text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
-                ✓ Everything settled
-              </div>
-            ) : (
-              <div className="space-y-1">
-                {debts.slice(0, 3).map((d, i) => (
-                  <div key={i} className="flex items-center justify-between text-[11px]">
-                    <span className="text-muted-foreground truncate pr-2">
-                      {d.from_name} → {d.to_name}
-                    </span>
-                    <span className="font-bold text-foreground shrink-0">{formatCurrency(d.amount, currency)}</span>
-                  </div>
-                ))}
-                {debts.length > 3 && (
-                  <div className="text-[10px] text-muted-foreground">+{debts.length - 3} more pairs</div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
       </div>
 
-      {/* Net Split Matrix & Product Costs */}
+      {/* Project Performance (Revenue vs Expenses vs Net Result) */}
       <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-            <Handshake className="h-4 w-4 text-amber-600 dark:text-amber-400" /> Co-founder Balances
-          </h3>
-          <span className="text-[11px] text-muted-foreground font-medium">Summary</span>
-        </div>
-
-        {debts.length === 0 ? (
-          <div className="py-6 text-center text-xs text-muted-foreground font-medium">
-            ✓ All co-founder expenses are currently settled. No pending debts!
-          </div>
-        ) : (
-          <div className="divide-y divide-border">
-            {debts.map((d, i) => (
-              <div key={i} className="py-2.5 flex items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-bold text-foreground truncate">{d.from_name}</span>
-                  <span className="text-muted-foreground shrink-0">owes</span>
-                  <span className="font-bold text-foreground truncate">{d.to_name}</span>
-                </div>
-                <div className="font-extrabold text-amber-600 dark:text-amber-400 font-numeric shrink-0">
-                  {formatCurrency(d.amount, currency)}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Cost Distribution by Product */}
-      <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-            <Activity className="h-4 w-4 text-primary" /> Cost Distribution by Product
+            <Activity className="h-4 w-4 text-primary" /> Project Performance
           </h3>
           <Link href="/projects" className="text-xs font-bold text-primary hover:underline flex items-center gap-1">
             View Projects <ChevronRight className="h-3.5 w-3.5" />
           </Link>
         </div>
 
-        {productCosts.length === 0 ? (
+        {data?.projects?.length === 0 ? (
           <div className="py-6 text-center text-xs text-muted-foreground font-medium">
             No active venture projects recorded yet.
           </div>
         ) : (
-          <div className="space-y-2">
-            {productCosts.map((pc) => (
-              <div key={pc.projectId} className="space-y-1">
-                <div className="flex items-center justify-between gap-2 text-xs font-medium">
-                  <span className="text-foreground font-bold truncate min-w-0">{pc.emoji} {pc.projectName}</span>
-                  <span className="text-muted-foreground font-numeric shrink-0">{formatCurrency(pc.totalExpense, currency)} ({pc.percentage.toFixed(1)}%)</span>
+          <div className="divide-y divide-border">
+            {(data?.projects ?? []).map((p) => {
+              const projTx = transactions.filter((t) => t.project_id === p.id && (t.scope || "project") === "project");
+              const revenue = projTx.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
+              const expenses = projTx.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0);
+              const netResult = revenue - expenses;
+
+              return (
+                <div key={p.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                  <div className="min-w-0">
+                    <span className="font-bold text-foreground truncate block">{p.emoji} {p.name}</span>
+                    <span className="text-[11px] text-muted-foreground">
+                      Revenue {formatCurrency(revenue, currency)} · Expenses {formatCurrency(expenses, currency)}
+                    </span>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className={`font-extrabold font-numeric text-xs ${netResult >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                      {netResult >= 0 ? "+" : ""}{formatCurrency(netResult, currency)}
+                    </span>
+                    <div className="text-[10px] text-muted-foreground font-medium">
+                      Net Result
+                    </div>
+                  </div>
                 </div>
-                <div className="h-2 w-full rounded-full bg-surface-muted overflow-hidden">
-                  <div className="h-full bg-primary rounded-full transition-all duration-500" style={{ width: `${pc.percentage}%` }} />
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
 
+      {/* Recent Activity */}
       {recentTx.length > 0 && (
         <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-              <Activity className="h-4 w-4 text-primary" /> Recent Transactions
+              <Activity className="h-4 w-4 text-primary" /> Recent Activity
             </h3>
             <Link href="/transactions" className="text-xs font-bold text-primary hover:underline flex items-center gap-1">
               View All <ChevronRight className="h-3.5 w-3.5" />
@@ -311,7 +256,9 @@ export default function DashboardPage() {
               <div key={tx.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
                 <div className="min-w-0">
                   <span className="font-bold text-foreground truncate block">{tx.description || tx.category}</span>
-                  <span className="text-muted-foreground text-[11px] truncate block">{tx.category}</span>
+                  <span className="text-muted-foreground text-[11px] truncate block">
+                    {formatDate(tx.transaction_date)} · {tx.category}
+                  </span>
                 </div>
                 <span className={`font-extrabold font-numeric shrink-0 ${tx.type === "expense" ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"}`}>
                   {tx.type === "expense" ? "-" : "+"}{formatCurrency(tx.amount, currency)}

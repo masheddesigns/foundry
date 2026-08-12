@@ -520,17 +520,17 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
                 </div>
               )}
 
-              {/* Intent-First Category Selector: What are you recording? */}
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">What are you recording?</label>
+              {/* Intent-First Category Selector: WHAT HAPPENED? */}
+              <div className="space-y-2">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">What happened?</label>
                 <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 rounded-2xl bg-surface-muted p-1 border border-border">
                   {[
-                    { id: "shared_expense", label: "Shared Expense", emoji: "🤝", scope: "project", type: "expense", enableSplit: true },
-                    { id: "solo_expense", label: "Solo Expense", emoji: "💸", scope: "project", type: "expense", enableSplit: false },
-                    { id: "revenue", label: "Revenue", emoji: "💰", scope: "project", type: "income", enableSplit: false },
-                    { id: "funding", label: "Founder Funding", emoji: "🪙", scope: "project", type: "funding", enableSplit: false },
-                    { id: "compensation", label: "Founder Compensation", emoji: "💳", scope: "project", type: "expense", enableSplit: false },
-                    { id: "personal", label: "Personal Finance", emoji: "🔒", scope: "personal", type: "expense", enableSplit: false },
+                    { id: "shared_expense", label: "Shared Expense", emoji: "🤝", scope: "project", type: "expense", enableSplit: true, subtitle: "Money spent for venture and shared between founders" },
+                    { id: "solo_expense", label: "Solo Expense", emoji: "💸", scope: "project", type: "expense", enableSplit: false, subtitle: "Venture expense paid by one person (no splits)" },
+                    { id: "revenue", label: "Revenue", emoji: "💰", scope: "project", type: "income", enableSplit: false, subtitle: "Money received by venture from customers" },
+                    { id: "funding", label: "Founder Funding", emoji: "🪙", scope: "project", type: "funding", enableSplit: false, subtitle: "Capital a founder put into the venture" },
+                    { id: "compensation", label: "Founder Payment", emoji: "💳", scope: "project", type: "expense", enableSplit: false, subtitle: "Money venture paid to a founder (salary / draw)" },
+                    { id: "personal", label: "Personal Finance", emoji: "🔒", scope: "personal", type: "expense", enableSplit: false, subtitle: "My own personal money (private)" },
                   ].map((cat) => {
                     const authUserId = currentProfile?.id || payerOptions[0]?.id || "";
                     let isActive = false;

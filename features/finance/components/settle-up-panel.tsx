@@ -207,7 +207,7 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
             </div>
           ) : ""
         }
-        confirmLabel={isSettling ? "Recording…" : pendingSettle?.mode === "settle_up" ? "Mark as Paid" : "Mark as Received"}
+        confirmLabel={isSettling ? "Recording…" : pendingSettle?.mode === "settle_up" ? "Mark as Paid" : "Confirm Received"}
         variant="default"
         isLoading={isSettling}
         onConfirm={handleSettleUp}

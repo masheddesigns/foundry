@@ -158,12 +158,13 @@ export default function ReportsPage() {
 
       {/* OVERVIEW TAB */}
       {activeTab === "overview" && (
-        <div className="space-y-5 animate-fade-in">
+        <div className="space-y-6 animate-fade-in">
+          {/* Key Financial Position */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="glass-card rounded-2xl p-4 border border-border min-w-0">
               <div className="text-[11px] text-muted-foreground font-semibold uppercase">Venture Position</div>
               <div className="mt-1 text-lg sm:text-xl font-extrabold text-foreground font-numeric truncate">{formatCurrency(metrics.availableCash, currency)}</div>
-              <div className="text-[10px] text-muted-foreground mt-0.5">Venture Cash</div>
+              <div className="text-[10px] text-muted-foreground mt-0.5">Revenue + Funding − Expenses</div>
             </div>
             <div className="glass-card rounded-2xl p-4 border border-border min-w-0">
               <div className="text-[11px] text-muted-foreground font-semibold uppercase">This Month</div>
@@ -173,13 +174,85 @@ export default function ReportsPage() {
             <div className="glass-card rounded-2xl p-4 border border-border min-w-0">
               <div className="text-[11px] text-muted-foreground font-semibold uppercase">Venture Revenue</div>
               <div className="mt-1 text-lg sm:text-xl font-extrabold text-blue-600 dark:text-blue-400 font-numeric truncate">{formatCurrency(metrics.totalIncome, currency)}</div>
-              <div className="text-[10px] text-muted-foreground mt-0.5">Total Earnings</div>
+              <div className="text-[10px] text-muted-foreground mt-0.5">Customer Earnings</div>
             </div>
             <div className="glass-card rounded-2xl p-4 border border-border min-w-0">
               <div className="text-[11px] text-muted-foreground font-semibold uppercase">Founder Funding</div>
               <div className="mt-1 text-lg sm:text-xl font-extrabold text-purple-600 dark:text-purple-400 font-numeric truncate">{formatCurrency(metrics.totalFunding, currency)}</div>
               <div className="text-[10px] text-muted-foreground mt-0.5">Capital Contributions</div>
             </div>
+          </div>
+
+          {/* Where Did Money Come From & Where Did Money Go */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* WHERE DID MONEY COME FROM? */}
+            <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
+              <h3 className="text-sm font-bold text-foreground">Where did the money come from?</h3>
+              <div className="space-y-2 text-xs">
+                <div className="flex items-center justify-between p-3 rounded-xl bg-surface-muted border border-border">
+                  <div>
+                    <div className="font-bold text-foreground">Customer Revenue</div>
+                    <div className="text-[10px] text-muted-foreground">Earnings from products & client projects</div>
+                  </div>
+                  <span className="font-numeric font-extrabold text-emerald-600 dark:text-emerald-400">{formatCurrency(metrics.totalIncome, currency)}</span>
+                </div>
+
+                <div className="flex items-center justify-between p-3 rounded-xl bg-surface-muted border border-border">
+                  <div>
+                    <div className="font-bold text-foreground">Founder Contributions</div>
+                    <div className="text-[10px] text-muted-foreground">Capital put into venture by co-founders</div>
+                  </div>
+                  <span className="font-numeric font-extrabold text-purple-600 dark:text-purple-400">{formatCurrency(metrics.totalFunding, currency)}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* WHERE DID MONEY GO? */}
+            <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
+              <h3 className="text-sm font-bold text-foreground">Where did the money go?</h3>
+              <div className="space-y-2 text-xs">
+                <div className="flex items-center justify-between p-3 rounded-xl bg-surface-muted border border-border">
+                  <div>
+                    <div className="font-bold text-foreground">Operating Expenses</div>
+                    <div className="text-[10px] text-muted-foreground">Cloud hosting, tools, and venture costs</div>
+                  </div>
+                  <span className="font-numeric font-extrabold text-rose-600 dark:text-rose-400">{formatCurrency(metrics.totalExpense, currency)}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* HOW DID WE PERFORM? (Project Breakdown) */}
+          <div className="glass-card rounded-2xl p-5 border border-border space-y-3">
+            <h3 className="text-sm font-bold text-foreground">How did projects perform?</h3>
+            {projects.length === 0 ? (
+              <div className="py-6 text-center text-xs text-muted-foreground font-medium">
+                No active projects recorded yet.
+              </div>
+            ) : (
+              <div className="divide-y divide-border">
+                {projects.map((p) => {
+                  const projTx = transactions.filter((t) => t.project_id === p.id && (t.scope || "project") === "project");
+                  const rev = projTx.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
+                  const exp = projTx.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0);
+                  const net = rev - exp;
+
+                  return (
+                    <div key={p.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                      <div className="min-w-0">
+                        <span className="font-bold text-foreground block">{p.emoji} {p.name}</span>
+                        <span className="text-[10px] text-muted-foreground">
+                          Revenue {formatCurrency(rev, currency)} · Expenses {formatCurrency(exp, currency)}
+                        </span>
+                      </div>
+                      <span className={`font-numeric font-extrabold text-xs ${net >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                        {net >= 0 ? "+" : ""}{formatCurrency(net, currency)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}
