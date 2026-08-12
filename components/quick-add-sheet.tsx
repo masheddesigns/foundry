@@ -512,22 +512,68 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
                 </div>
               )}
 
-              {/* Transaction Type Selector */}
-              <div className="grid grid-cols-4 gap-1.5 rounded-2xl bg-surface-muted p-1 border border-border">
-                {[
-                  { id: "expense", label: "Expense", icon: TrendingDown, color: "text-rose-600 dark:text-rose-400" },
-                  { id: "income", label: "Income", icon: ArrowUpRight, color: "text-emerald-600 dark:text-emerald-400" },
-                  { id: "funding", label: "Funding", icon: DollarSign, color: "text-primary" },
-                  { id: "transfer", label: "Transfer", icon: RefreshCw, color: "text-sky-600 dark:text-sky-400" },
-                ].map((t) => {
+              {/* Top Context Selector: Project Venture vs Personal Finance */}
+              <div className="flex items-center justify-between rounded-2xl bg-surface-muted p-1 border border-border">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScope("project");
+                    if (type === "transfer") setType("expense");
+                  }}
+                  className={`flex-1 rounded-xl py-2 text-center text-xs font-bold transition-all ${
+                    scope === "project"
+                      ? "bg-surface text-foreground shadow border border-border"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  🌐 Project Venture
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScope("personal");
+                    setEnableSplit(false);
+                    if (type === "funding") setType("expense");
+                  }}
+                  className={`flex-1 rounded-xl py-2 text-center text-xs font-bold transition-all ${
+                    scope === "personal"
+                      ? "bg-surface text-foreground shadow border border-border"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  🔒 Personal Finance
+                </button>
+              </div>
+
+              {/* Transaction Type Selector (Conditional on Scope) */}
+              <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-surface-muted p-1 border border-border">
+                {(scope === "project"
+                  ? [
+                      { id: "expense", label: "Project Expense", icon: TrendingDown, color: "text-rose-600 dark:text-rose-400" },
+                      { id: "funding", label: "Co-founder Funding", icon: DollarSign, color: "text-primary" },
+                      { id: "income", label: "Project Revenue", icon: ArrowUpRight, color: "text-emerald-600 dark:text-emerald-400" },
+                    ]
+                  : [
+                      { id: "expense", label: "Personal Expense", icon: TrendingDown, color: "text-rose-600 dark:text-rose-400" },
+                      { id: "income", label: "Personal Income", icon: ArrowUpRight, color: "text-emerald-600 dark:text-emerald-400" },
+                      { id: "transfer", label: "Transfer", icon: RefreshCw, color: "text-sky-600 dark:text-sky-400" },
+                    ]
+                ).map((t) => {
                   const Icon = t.icon;
                   const isActive = type === t.id;
                   return (
                     <button
                       key={t.id}
                       type="button"
-                      onClick={() => setType(t.id as TransactionType)}
-                      className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2 px-1 text-[11px] font-bold transition-all ${
+                      onClick={() => {
+                        setType(t.id as TransactionType);
+                        if (scope === "personal" || t.id !== "expense") {
+                          setEnableSplit(false);
+                        } else {
+                          setEnableSplit(true);
+                        }
+                      }}
+                      className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2.5 px-1 text-[11px] font-bold transition-all ${
                         isActive
                           ? "bg-surface text-foreground shadow border border-border"
                           : "text-muted-foreground hover:text-foreground"
@@ -570,7 +616,15 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-muted-foreground">Paid By</label>
+                  <label className="text-xs font-semibold text-muted-foreground">
+                    {type === "funding"
+                      ? "Contributed By"
+                      : type === "income"
+                      ? "Received By"
+                      : type === "transfer"
+                      ? "From Account"
+                      : "Paid By"}
+                  </label>
                   <select
                     value={paidBy}
                     onChange={(e) => setPaidBy(e.target.value)}
@@ -585,38 +639,7 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
                 </div>
               </div>
 
-              {/* Scope Selector: Project Shared vs Personal */}
-              <div className="flex items-center justify-between rounded-2xl bg-surface-muted p-1 border border-border">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setScope("project");
-                    setEnableSplit(true);
-                  }}
-                  className={`flex-1 rounded-xl py-2 text-center text-xs font-bold transition-all ${
-                    scope === "project"
-                      ? "bg-surface text-foreground shadow border border-border"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  🌐 Project Shared
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setScope("personal");
-                    setEnableSplit(false);
-                  }}
-                  className={`flex-1 rounded-xl py-2 text-center text-xs font-bold transition-all ${
-                    scope === "personal"
-                      ? "bg-surface text-foreground shadow border border-border"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  🔒 Personal Finance
-                </button>
-              </div>
-
+              {/* Project Association (Project Venture Scope Only) */}
               {scope === "project" && (
                 <div>
                   <label className="text-xs font-semibold text-muted-foreground">Project Association</label>
@@ -625,7 +648,7 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
                     onChange={(e) => setProjectId(e.target.value)}
                     className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
                   >
-                    <option value="">None (General Org Expense)</option>
+                    <option value="">None (General Org Venture)</option>
                     {projects.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.emoji} {p.name}
@@ -641,12 +664,20 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
                   type="text"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="e.g. AWS & Vercel billing"
+                  placeholder={
+                    type === "funding"
+                      ? "e.g. Initial capital contribution"
+                      : type === "income"
+                      ? "e.g. Client retainer / Stripe payout"
+                      : type === "transfer"
+                      ? "e.g. Bank transfer to wallet"
+                      : "e.g. AWS & Vercel billing"
+                  }
                   className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
                 />
               </div>
 
-              {/* Advanced Split Editor (Project Expenses Only) */}
+              {/* Split Expense Editor (STRICTLY for Shared Project Expenses Only) */}
               {scope === "project" && type === "expense" && (
                 <div className="space-y-3 rounded-2xl bg-surface-muted p-3.5 border border-border">
                   <div className="flex items-center justify-between">
