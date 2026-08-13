@@ -1172,23 +1172,38 @@ create policy "Projects: delete owner/admin"
 drop policy if exists "Transactions: select member" on public.transactions;
 create policy "Transactions: select member"
   on public.transactions for select to authenticated
-  using (internal.is_org_member(organization_id));
+  using (
+    (coalesce(scope, 'project') = 'project' and internal.is_org_member(organization_id))
+    or (scope = 'personal' and paid_by = auth.uid())
+  );
 
 drop policy if exists "Transactions: insert non-viewer" on public.transactions;
 create policy "Transactions: insert non-viewer"
   on public.transactions for insert to authenticated
-  with check (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false);
+  with check (
+    (coalesce(scope, 'project') = 'project' and internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false)
+    or (scope = 'personal' and paid_by = auth.uid() and internal.is_org_member(organization_id))
+  );
 
 drop policy if exists "Transactions: update non-viewer" on public.transactions;
 create policy "Transactions: update non-viewer"
   on public.transactions for update to authenticated
-  using (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false)
-  with check (internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false);
+  using (
+    (coalesce(scope, 'project') = 'project' and internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false)
+    or (scope = 'personal' and paid_by = auth.uid() and internal.is_org_member(organization_id))
+  )
+  with check (
+    (coalesce(scope, 'project') = 'project' and internal.is_org_member(organization_id) and internal.is_org_viewer(organization_id) = false)
+    or (scope = 'personal' and paid_by = auth.uid() and internal.is_org_member(organization_id))
+  );
 
 drop policy if exists "Transactions: delete owner/admin" on public.transactions;
 create policy "Transactions: delete owner/admin"
   on public.transactions for delete to authenticated
-  using (internal.is_org_admin(organization_id));
+  using (
+    (coalesce(scope, 'project') = 'project' and internal.is_org_admin(organization_id))
+    or (scope = 'personal' and paid_by = auth.uid())
+  );
 
 -- 7. Transaction Splits ------------------------------------------------------
 drop policy if exists "Splits: select via parent tx" on public.transaction_splits;

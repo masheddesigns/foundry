@@ -12,7 +12,7 @@
 
 ## 🚀 Core Features
 
-- 💰 **Available Cash Treasury**: Instant visibility into funding, income, and business burn rate.
+- 💰 **Venture Position (Net)**: Instant visibility into total founder funding, client revenue, and business expenses.
 - ⚡ **`<3s` Add Expense Flow**: Expense-first entry with smart defaults, equal split distribution, and receipt dropzone.
 - 🤝 **Pairwise Net Split Settlement**: "Who owes whom?" net debt calculation matrix.
 - 📊 **Accounting Exports**: One-click **Zoho Books Expense CSV**, Standard CSV, multi-tab Excel (`.xlsx`), and PDF statement exports.

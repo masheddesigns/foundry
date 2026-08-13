@@ -11,7 +11,7 @@ export class FinancialEngine {
       .reduce((sum, s) => sum + (s.amount || 0), 0);
   }
   /**
-   * Calculate Available Cash: Funding + Income - Expense
+   * Calculate Venture Position (Net): Funding + Income - Expense
    */
   static calculateAvailableCash(transactions: Transaction[]): number {
     let funding = 0;
