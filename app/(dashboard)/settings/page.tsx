@@ -109,14 +109,18 @@ export default function SettingsPage() {
     }
   };
 
-  const handleCopyInviteToken = (token: string, recipientEmail: string = "") => {
+  const handleCopyInviteToken = async (token: string, recipientEmail: string = "") => {
     let inviteUrl = `${window.location.origin}/join?token=${encodeURIComponent(token)}`;
     if (recipientEmail) {
       inviteUrl += `&email=${encodeURIComponent(recipientEmail)}`;
     }
-    navigator.clipboard.writeText(inviteUrl);
-    setCopiedInviteToken(token);
-    setTimeout(() => setCopiedInviteToken(null), 2500);
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopiedInviteToken(token);
+      setTimeout(() => setCopiedInviteToken(null), 2500);
+    } catch {
+      // Clipboard unavailable (e.g. non-secure context) — no-op rather than a false "Copied!".
+    }
   };
 
   const handleRevokeInvite = async (invite: OrganizationInvite) => {
@@ -581,13 +585,16 @@ export default function SettingsPage() {
                   </div>
 
                   <div className="flex items-center gap-2">
-                    {currentUserRole === "owner" || currentUserRole === "admin" ? (
+                    {m.role === "owner" ? (
+                      <span className="rounded-lg bg-surface border border-border px-2.5 py-1 text-[11px] font-bold text-muted-foreground capitalize">
+                        Owner
+                      </span>
+                    ) : currentUserRole === "owner" || currentUserRole === "admin" ? (
                       <select
                         value={m.role}
                         onChange={(e) => handleRoleChange(m, e.target.value as OrgRole)}
                         className="rounded-lg bg-surface border border-border px-2 py-1 text-[11px] font-semibold text-primary capitalize focus:outline-none"
                       >
-                        {currentUserRole === "owner" && <option value="owner">Owner</option>}
                         <option value="admin">Admin</option>
                         <option value="member">Member</option>
                         <option value="viewer">Viewer</option>

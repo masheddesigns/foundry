@@ -37,8 +37,7 @@ export function OrgSwitcher({ onOrgChange }: OrgSwitcherProps) {
     setErrorMessage("");
     try {
       const org = await createOrganization({ name: newOrgName.trim(), description: newOrgDesc.trim() });
-      setActiveOrg(org.id);
-      await refresh();
+      await refresh(org.id);
       setNewOrgName("");
       setNewOrgDesc("");
       setIsCreateOpen(false);

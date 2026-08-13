@@ -22,7 +22,7 @@ interface OrgContextValue {
   currentRole: OrgRole | null;
   isLoading: boolean;
   setActiveOrg: (orgId: string) => void;
-  refresh: () => Promise<void>;
+  refresh: (selectOrgId?: string) => Promise<void>;
 }
 
 const OrgContext = createContext<OrgContextValue | null>(null);
@@ -67,14 +67,18 @@ export function OrgProvider({ memberships, children }: { memberships: OrgMembers
     [orgs]
   );
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (selectOrgId?: string) => {
     setIsLoading(true);
     try {
       const fresh = await getMyOrganizations();
       setSyncedKey(fresh.map((m) => m.organization.id).join("|"));
       setOrgs(fresh);
       setActiveOrgId((prev) => {
-        const valid = fresh.some((m) => m.organization.id === prev) ? prev : fresh[0]?.organization.id ?? null;
+        const valid = selectOrgId && fresh.some((m) => m.organization.id === selectOrgId)
+          ? selectOrgId
+          : fresh.some((m) => m.organization.id === prev)
+            ? prev
+            : fresh[0]?.organization.id ?? null;
         if (typeof window !== "undefined") {
           if (valid) window.localStorage.setItem(ACTIVE_ORG_KEY, valid);
           else window.localStorage.removeItem(ACTIVE_ORG_KEY);

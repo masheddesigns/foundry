@@ -395,7 +395,23 @@ export default function PlanningPage() {
             <span className="text-[11px] text-muted-foreground">{allTimeline.length} item{allTimeline.length === 1 ? "" : "s"}</span>
           </div>
 
-          {allTimeline.length === 0 ? (
+          {eventsLoading || tasksLoading || notesLoading ? (
+            <div className="space-y-3">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="h-12 rounded-xl bg-surface-muted animate-pulse" />
+              ))}
+            </div>
+          ) : eventsError || tasksError || notesError ? (
+            <div className="py-6 text-center space-y-3">
+              <div className="text-xs text-muted-foreground">Couldn&apos;t load your schedule.</div>
+              <button
+                onClick={() => { refetchEvents(); refetchTasks(); refetchNotes(); }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-surface-muted border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-surface transition-all"
+              >
+                <RefreshCw className="h-3.5 w-3.5" /> Retry
+              </button>
+            </div>
+          ) : allTimeline.length === 0 ? (
             <div className="py-6 text-center space-y-1">
               <Calendar className="mx-auto h-7 w-7 text-muted-foreground" />
               <div className="text-xs font-bold text-foreground">Nothing planned</div>
