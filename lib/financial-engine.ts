@@ -19,9 +19,11 @@ export class FinancialEngine {
     let expense = 0;
 
     transactions.forEach((t) => {
-      if (t.type === "funding") funding += t.amount;
-      if (t.type === "income") income += t.amount;
-      if (t.type === "expense") expense += t.amount;
+      if ((t.scope || "project") === "project") {
+        if (t.type === "funding") funding += t.amount;
+        if (t.type === "income") income += t.amount;
+        if (t.type === "expense") expense += t.amount;
+      }
     });
 
     return funding + income - expense;
