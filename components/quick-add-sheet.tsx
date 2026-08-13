@@ -23,6 +23,16 @@ import { CategorySelect } from "@/components/category-select";
 
 export type QuickAddKind = "transaction" | "task" | "note" | "event";
 
+/**
+ * Mirrors FinancialEngine.isFounderCompensation so the Quick Add intent
+ * detection stays consistent with how analytics classifies expenses.
+ * Case-insensitive keyword match over common compensation spellings.
+ */
+function isCompensationCategory(category: string): boolean {
+  const c = (category || "").trim().toLowerCase();
+  return /(salary|compensation|withdrawal|withdraw|draw|payroll|stipend|founder pay)/.test(c);
+}
+
 function toLocalDatetime(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
@@ -113,6 +123,7 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
   const [customPercentages, setCustomPercentages] = useState<Record<string, string>>({});
   const [customShares, setCustomShares] = useState<Record<string, string>>({});
   const [customExacts, setCustomExacts] = useState<Record<string, string>>({});
+  const [intentId, setIntentId] = useState<string>("solo_expense");
 
   // Seed form on open or when transactionToEdit changes
   if (isOpen && seedFor !== seedKey) {
@@ -125,10 +136,21 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
       setDescription(transactionToEdit.description || "");
       setPaidBy(transactionToEdit.paid_by);
       setProjectId(transactionToEdit.project_id || "");
-      setScope(transactionToEdit.scope || (transactionToEdit.splits && transactionToEdit.splits.length > 0 ? "project" : "personal"));
-      setEnableSplit(transactionToEdit.splits && transactionToEdit.splits.length > 0 ? true : false);
+      const editScope = transactionToEdit.scope || (transactionToEdit.splits && transactionToEdit.splits.length > 0 ? "project" : "personal");
+      setScope(editScope);
+      const editSplit = transactionToEdit.splits && transactionToEdit.splits.length > 1;
+      setEnableSplit(editSplit);
       const mode = transactionToEdit.split_mode || "equal";
       setSplitMode(mode);
+
+      // Derive the intent id so the correct form fields render on edit.
+      let editIntent = "solo_expense";
+      if (editScope === "personal") editIntent = "personal";
+      else if (transactionToEdit.type === "income") editIntent = "revenue";
+      else if (transactionToEdit.type === "funding") editIntent = "funding";
+      else if (isCompensationCategory(transactionToEdit.category)) editIntent = "compensation";
+      else if (editSplit) editIntent = "shared_expense";
+      setIntentId(editIntent);
 
       const pIds = transactionToEdit.splits && transactionToEdit.splits.length > 0
         ? transactionToEdit.splits.map((s) => s.profile_id)
@@ -155,7 +177,8 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
       setPaidBy(payerOptions[0]?.id || "");
       setProjectId(projects[0]?.id || "");
       setScope("project");
-      setEnableSplit(true);
+      setEnableSplit(false);
+      setIntentId("solo_expense");
       setSplitMode("equal");
       setSelectedParticipantIds(payerOptions.map((p) => p.id));
       setCustomPercentages({});
@@ -263,7 +286,7 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
           amount: parsedAmount,
         },
       ];
-    } else if (type === "expense" && enableSplit) {
+    } else if (enableSplit && type === "expense") {
       const activePIds = selectedParticipantIds.length > 0 ? selectedParticipantIds : payerOptions.map((p) => p.id);
 
       if (splitMode === "equal") {
@@ -458,6 +481,70 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
     }
   };
 
+  const categoryNamesForType = (t: string): string[] =>
+    categories.filter((c) => c.type === t).map((c) => c.name);
+
+  const defaultCategoryForType = (t: string): string => {
+    const names = categoryNamesForType(t);
+    if (t === "funding") return names.includes("Founder Funding") ? "Founder Funding" : (names[0] || "");
+    if (t === "income") return names.includes("Revenue") ? "Revenue" : (names[0] || "");
+    return names[0] || "";
+  };
+
+  const clearSplitState = () => {
+    setSplitMode("equal");
+    setCustomPercentages({});
+    setCustomShares({});
+    setCustomExacts({});
+  };
+
+  // Centralized intent selection. Resets every piece of intent-dependent state
+  // so a stale category/split/participant config never survives an intent switch.
+  const handleSelectIntent = (intent: {
+    id: string;
+    scope: "project" | "personal";
+    type: TransactionType;
+    enableSplit: boolean;
+    isCompensation?: boolean;
+  }) => {
+    setIntentId(intent.id);
+    setScope(intent.scope);
+    setType(intent.type);
+    setEnableSplit(intent.enableSplit);
+    setErrorMessage("");
+
+    // Split controls only exist for shared expense; reset split config otherwise.
+    if (!intent.enableSplit) clearSplitState();
+
+    const authUserId = currentProfile?.id || payerOptions[0]?.id || "";
+    if (intent.scope === "personal") {
+      setPaidBy(authUserId);
+      setProjectId("");
+      setSelectedParticipantIds(authUserId ? [authUserId] : []);
+    } else {
+      setSelectedParticipantIds(payerOptions.map((p) => p.id));
+    }
+
+    if (intent.isCompensation) {
+      setCategory("Founder Salary");
+    } else {
+      const validNames = categoryNamesForType(intent.type);
+      if (isCompensationCategory(category) || !validNames.includes(category)) {
+        setCategory(defaultCategoryForType(intent.type));
+      }
+    }
+  };
+
+  const handleSelectPersonalSubtype = (subtype: TransactionType) => {
+    setType(subtype);
+    setEnableSplit(false);
+    setErrorMessage("");
+    const validNames = categoryNamesForType(subtype);
+    if (isCompensationCategory(category) || !validNames.includes(category)) {
+      setCategory(defaultCategoryForType(subtype));
+    }
+  };
+
   const KIND_OPTIONS: { id: QuickAddKind; label: string; icon: typeof DollarSign; color: string }[] = [
     { id: "transaction", label: "Transaction", icon: DollarSign, color: "text-rose-600 dark:text-rose-400" },
     { id: "task", label: "Task", icon: ListTodo, color: "text-primary" },
@@ -537,66 +624,28 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
 
                 <div className="flex items-center gap-1.5 overflow-x-auto max-w-full rounded-2xl bg-surface-muted p-1 border border-border no-scrollbar touch-pan-x sm:grid sm:grid-cols-6">
                   {[
-                    { id: "shared_expense", label: "Shared Expense", emoji: "🤝", scope: "project", type: "expense", enableSplit: true, subtitle: "Business cost shared by founders" },
+                    { id: "shared_expense", label: "Shared Expense", emoji: "🤝", scope: "project", type: "expense", enableSplit: false, subtitle: "Business cost shared by founders" },
                     { id: "solo_expense", label: "Business Expense", emoji: "💸", scope: "project", type: "expense", enableSplit: false, subtitle: "Business cost paid by one founder" },
                     { id: "revenue", label: "Money Received", emoji: "💰", scope: "project", type: "income", enableSplit: false, subtitle: "Money received from clients" },
                     { id: "funding", label: "Money Put Into Business", emoji: "🪙", scope: "project", type: "funding", enableSplit: false, subtitle: "Your own money added to the business" },
                     { id: "compensation", label: "Paying a Founder", emoji: "💳", scope: "project", type: "expense", enableSplit: false, subtitle: "Business money paid to a founder" },
                     { id: "personal", label: "Personal Money", emoji: "🔒", scope: "personal", type: "expense", enableSplit: false, subtitle: "Your personal spending and income" },
                   ].map((cat) => {
-                    const authUserId = currentProfile?.id || payerOptions[0]?.id || "";
-                    let isActive = false;
-
-                    if (cat.id === "personal") {
-                      isActive = scope === "personal";
-                    } else if (cat.id === "shared_expense") {
-                      isActive = scope === "project" && type === "expense" && enableSplit && category !== "Founder Salary" && category !== "Founder Compensation";
-                    } else if (cat.id === "solo_expense") {
-                      isActive = scope === "project" && type === "expense" && !enableSplit && category !== "Founder Salary" && category !== "Founder Compensation";
-                    } else if (cat.id === "revenue") {
-                      isActive = scope === "project" && type === "income";
-                    } else if (cat.id === "funding") {
-                      isActive = scope === "project" && type === "funding";
-                    } else if (cat.id === "compensation") {
-                      isActive = scope === "project" && type === "expense" && (category === "Founder Salary" || category === "Founder Compensation" || category === "Founder Withdrawal");
-                    }
+                    const isActive = intentId === cat.id;
 
                     return (
                       <button
                         key={cat.id}
                         type="button"
-                        onClick={() => {
-                          setScope(cat.scope as any);
-                          setType(cat.type as any);
-                          setEnableSplit(cat.enableSplit);
-                          setErrorMessage("");
-
-                          // Category Leakage Protection: Reset category if invalid for new type/intent
-                          const validForNewType = categories.filter((c) => c.type === cat.type).map((c) => c.name);
-
-                          if (cat.id === "personal") {
-                            setPaidBy(authUserId);
-                            setProjectId("");
-                            setSelectedParticipantIds(authUserId ? [authUserId] : []);
-                            if (category === "Founder Salary" || category === "Founder Compensation" || !validForNewType.includes(category)) {
-                              setCategory(validForNewType[0] || "");
-                            }
-                          } else if (cat.id === "compensation") {
-                            setCategory("Founder Salary");
-                            setSelectedParticipantIds(payerOptions.map((p) => p.id));
-                          } else if (cat.id === "funding") {
-                            setCategory(validForNewType.includes("Founder Capital") ? "Founder Capital" : validForNewType[0] || "Founder Capital");
-                            setSelectedParticipantIds(payerOptions.map((p) => p.id));
-                          } else if (cat.id === "revenue") {
-                            setCategory(validForNewType.includes("Client Revenue") ? "Client Revenue" : validForNewType[0] || "Client Revenue");
-                            setSelectedParticipantIds(payerOptions.map((p) => p.id));
-                          } else {
-                            if (category === "Founder Salary" || category === "Founder Compensation" || category === "Founder Withdrawal" || !validForNewType.includes(category)) {
-                              setCategory(validForNewType[0] || "");
-                            }
-                            setSelectedParticipantIds(payerOptions.map((p) => p.id));
-                          }
-                        }}
+                        onClick={() =>
+                          handleSelectIntent({
+                            id: cat.id,
+                            scope: cat.scope as "project" | "personal",
+                            type: cat.type as TransactionType,
+                            enableSplit: cat.enableSplit,
+                            isCompensation: cat.id === "compensation",
+                          })
+                        }
                         className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2 px-2 text-[10px] sm:text-[11px] font-bold transition-all shrink-0 min-w-[100px] sm:min-w-0 ${
                           isActive
                             ? "bg-surface text-foreground shadow border border-border"
@@ -630,18 +679,7 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
                         <button
                           key={t.id}
                           type="button"
-                          onClick={() => {
-                            const newType = t.id as TransactionType;
-                            setType(newType);
-                            setEnableSplit(false);
-                            setErrorMessage("");
-
-                            // Category Leakage Protection for personal sub-types
-                            const validForType = categories.filter((c) => c.type === newType).map((c) => c.name);
-                            if (!validForType.includes(category)) {
-                              setCategory(validForType[0] || "");
-                            }
-                          }}
+                          onClick={() => handleSelectPersonalSubtype(t.id as TransactionType)}
                           className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2 px-1 text-[11px] font-bold transition-all ${
                             isActive
                               ? "bg-surface text-foreground shadow border border-border"
@@ -796,7 +834,7 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
               </div>
 
               {/* Split Expense Editor (STRICTLY for Shared Project Expenses Only) */}
-              {scope === "project" && type === "expense" && (
+              {intentId === "shared_expense" && (
                 <div className="space-y-3 rounded-2xl bg-surface-muted p-3.5 border border-border">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5">
