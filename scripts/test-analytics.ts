@@ -137,5 +137,37 @@ a = FinancialEngine.calculateAnalytics(tx, projects, profiles, "all");
 check("Compensation (variants)", a.moneyOut.founderCompensation, 3500);
 check("Operating (variants → 0)", a.moneyOut.operatingExpenses, 0);
 
+// TEST 11: monthlyBurnRate must reflect last-30-days expenses only, never
+// fall back to all-time totals (regression for the `|| totalExpense` bug).
+console.log("TEST 11: monthlyBurnRate is a true 30-day window");
+const now = new Date();
+const recent = new Date(now.getTime() - 5 * 24 * 60 * 60 * 1000);   // 5 days ago
+const old = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);     // 90 days ago
+tx = [
+  mkTx({ type: "expense", amount: 40000, category: "Cloud", transaction_date: old.toISOString() }),
+];
+const m1 = FinancialEngine.calculateMetrics(tx, "founder-a", [], );
+check("Last 30 days (0 recent expenses)", m1.monthlyBurnRate, 0);
+
+tx = [
+  mkTx({ type: "expense", amount: 10000, category: "Cloud", transaction_date: recent.toISOString() }),
+  mkTx({ type: "expense", amount: 40000, category: "Cloud", transaction_date: old.toISOString() }),
+];
+const m2 = FinancialEngine.calculateMetrics(tx, "founder-a", []);
+check("Last 30 days (recent only)", m2.monthlyBurnRate, 10000);
+
+// TEST 12: scope filtering — personal expenses must never enter debt/balances.
+console.log("TEST 12: scope filtering in calculateDebts/calculateUserBalances");
+tx = [
+  mkTx({ type: "expense", amount: 5000, category: "Cloud", paid_by: "founder-a", scope: "project",
+    splits: [{ profile_id: "founder-b", amount: 2500 }, { profile_id: "founder-a", amount: 2500 }] }),
+  // personal expense with splits (should be excluded entirely)
+  mkTx({ type: "expense", amount: 99999, category: "Cloud", paid_by: "founder-a", scope: "personal",
+    splits: [{ profile_id: "founder-b", amount: 99999 }] }),
+];
+const debts = FinancialEngine.calculateDebts(tx, profiles, []);
+const totalDebt = debts.reduce((s, d) => s + d.amount, 0);
+check("Debts exclude personal (total 2500)", totalDebt, 2500);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail > 0 ? 1 : 0);

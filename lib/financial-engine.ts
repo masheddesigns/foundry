@@ -89,7 +89,7 @@ export class FinancialEngine {
       totalExpense,
       totalFunding,
       pendingSplitTotal,
-      monthlyBurnRate: expensesThisMonth || totalExpense,
+      monthlyBurnRate: expensesThisMonth,
     };
   }
 
@@ -103,22 +103,22 @@ export class FinancialEngine {
     const matrix: Record<string, Record<string, number>> = {};
 
     transactions.forEach((t) => {
-      if (t.type === "expense" && t.paid_by && t.splits && t.splits.length > 0) {
-        const payerId = t.paid_by;
+      if ((t.scope || "project") !== "project" || t.type !== "expense" || !t.paid_by || !t.splits || t.splits.length === 0) return;
 
-        t.splits.forEach((s) => {
-          const settledAmount = FinancialEngine.settledAmountForSplit(s.id, settlements);
-          const outstanding = Math.max(0, (s.amount || 0) - settledAmount);
+      const payerId = t.paid_by;
 
-          if (s.profile_id !== payerId && s.amount > 0 && outstanding > 0) {
-            const debtor = s.profile_id;
-            const creditor = payerId;
+      t.splits.forEach((s) => {
+        const settledAmount = FinancialEngine.settledAmountForSplit(s.id, settlements);
+        const outstanding = Math.max(0, (s.amount || 0) - settledAmount);
 
-            if (!matrix[debtor]) matrix[debtor] = {};
-            matrix[debtor][creditor] = (matrix[debtor][creditor] || 0) + outstanding;
-          }
-        });
-      }
+        if (s.profile_id !== payerId && s.amount > 0 && outstanding > 0) {
+          const debtor = s.profile_id;
+          const creditor = payerId;
+
+          if (!matrix[debtor]) matrix[debtor] = {};
+          matrix[debtor][creditor] = (matrix[debtor][creditor] || 0) + outstanding;
+        }
+      });
     });
 
     // Simplify net balances between pairs of founders
@@ -293,7 +293,7 @@ export class FinancialEngine {
     const results: SettlementSplit[] = [];
 
     for (const t of transactions) {
-      if (t.type !== "expense" || t.paid_by !== creditorId || !t.splits) continue;
+      if ((t.scope || "project") !== "project" || t.type !== "expense" || t.paid_by !== creditorId || !t.splits) continue;
       for (const s of t.splits) {
         if (s.profile_id !== debtorId || s.profile_id === t.paid_by) continue;
         const settled = FinancialEngine.settledAmountForSplit(s.id, settlements);
