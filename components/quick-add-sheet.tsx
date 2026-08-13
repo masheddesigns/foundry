@@ -16,7 +16,7 @@ import {
   useCreateNote,
   useCreateCalendarEvent,
 } from "@/features/shared/hooks/use-org-data";
-import { X, DollarSign, ArrowUpRight, TrendingDown, RefreshCw, Check, ListTodo, StickyNote, CalendarDays, Plus } from "lucide-react";
+import { X, DollarSign, ArrowUpRight, TrendingDown, RefreshCw, Check, ListTodo, StickyNote, CalendarDays, Plus, HelpCircle, Info } from "lucide-react";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { useMounted } from "@/hooks/use-mounted";
 import { CategorySelect } from "@/components/category-select";
@@ -77,6 +77,8 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
   const [enableSplit, setEnableSplit] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const [activeTooltip, setActiveTooltip] = useState<string | null>(null);
 
   // Task / Note / Event form state.
   const [taskTitle, setTaskTitle] = useState("");
@@ -522,15 +524,25 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
 
               {/* Intent-First Category Selector: WHAT HAPPENED? */}
               <div className="space-y-2">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">What happened?</label>
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">What happened?</label>
+                  <button
+                    type="button"
+                    onClick={() => setIsHelpOpen(true)}
+                    className="flex items-center gap-1 text-[11px] font-bold text-primary hover:underline cursor-pointer"
+                  >
+                    <HelpCircle className="h-3.5 w-3.5" /> What should I choose?
+                  </button>
+                </div>
+
                 <div className="flex items-center gap-1.5 overflow-x-auto max-w-full rounded-2xl bg-surface-muted p-1 border border-border no-scrollbar touch-pan-x sm:grid sm:grid-cols-6">
                   {[
-                    { id: "shared_expense", label: "Shared Expense", emoji: "🤝", scope: "project", type: "expense", enableSplit: true, subtitle: "Money spent for venture and shared between founders" },
-                    { id: "solo_expense", label: "Solo Expense", emoji: "💸", scope: "project", type: "expense", enableSplit: false, subtitle: "Venture expense paid by one person (no splits)" },
-                    { id: "revenue", label: "Revenue", emoji: "💰", scope: "project", type: "income", enableSplit: false, subtitle: "Money received by venture from customers" },
-                    { id: "funding", label: "Founder Funding", emoji: "🪙", scope: "project", type: "funding", enableSplit: false, subtitle: "Capital a founder put into the venture" },
-                    { id: "compensation", label: "Founder Payment", emoji: "💳", scope: "project", type: "expense", enableSplit: false, subtitle: "Money venture paid to a founder (salary / draw)" },
-                    { id: "personal", label: "Personal Finance", emoji: "🔒", scope: "personal", type: "expense", enableSplit: false, subtitle: "My own personal money (private)" },
+                    { id: "shared_expense", label: "Shared Expense", emoji: "🤝", scope: "project", type: "expense", enableSplit: true, subtitle: "Business cost shared by founders" },
+                    { id: "solo_expense", label: "Business Expense", emoji: "💸", scope: "project", type: "expense", enableSplit: false, subtitle: "Business cost paid by one founder" },
+                    { id: "revenue", label: "Money Received", emoji: "💰", scope: "project", type: "income", enableSplit: false, subtitle: "Money received from clients" },
+                    { id: "funding", label: "Money Put Into Business", emoji: "🪙", scope: "project", type: "funding", enableSplit: false, subtitle: "Your own money added to the business" },
+                    { id: "compensation", label: "Paying a Founder", emoji: "💳", scope: "project", type: "expense", enableSplit: false, subtitle: "Business money paid to a founder" },
+                    { id: "personal", label: "Personal Money", emoji: "🔒", scope: "personal", type: "expense", enableSplit: false, subtitle: "Your personal spending and income" },
                   ].map((cat) => {
                     const authUserId = currentProfile?.id || payerOptions[0]?.id || "";
                     let isActive = false;
@@ -559,21 +571,33 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
                           setEnableSplit(cat.enableSplit);
                           setErrorMessage("");
 
+                          // Category Leakage Protection: Reset category if invalid for new type/intent
+                          const validForNewType = categories.filter((c) => c.type === cat.type).map((c) => c.name);
+
                           if (cat.id === "personal") {
                             setPaidBy(authUserId);
                             setProjectId("");
                             setSelectedParticipantIds(authUserId ? [authUserId] : []);
+                            if (category === "Founder Salary" || category === "Founder Compensation" || !validForNewType.includes(category)) {
+                              setCategory(validForNewType[0] || "");
+                            }
                           } else if (cat.id === "compensation") {
                             setCategory("Founder Salary");
                             setSelectedParticipantIds(payerOptions.map((p) => p.id));
+                          } else if (cat.id === "funding") {
+                            setCategory(validForNewType.includes("Founder Capital") ? "Founder Capital" : validForNewType[0] || "Founder Capital");
+                            setSelectedParticipantIds(payerOptions.map((p) => p.id));
+                          } else if (cat.id === "revenue") {
+                            setCategory(validForNewType.includes("Client Revenue") ? "Client Revenue" : validForNewType[0] || "Client Revenue");
+                            setSelectedParticipantIds(payerOptions.map((p) => p.id));
                           } else {
-                            if (category === "Founder Salary" || category === "Founder Compensation" || category === "Founder Withdrawal") {
-                              setCategory("");
+                            if (category === "Founder Salary" || category === "Founder Compensation" || category === "Founder Withdrawal" || !validForNewType.includes(category)) {
+                              setCategory(validForNewType[0] || "");
                             }
                             setSelectedParticipantIds(payerOptions.map((p) => p.id));
                           }
                         }}
-                        className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2 px-2 text-[10px] sm:text-[11px] font-bold transition-all shrink-0 min-w-[95px] sm:min-w-0 ${
+                        className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2 px-2 text-[10px] sm:text-[11px] font-bold transition-all shrink-0 min-w-[100px] sm:min-w-0 ${
                           isActive
                             ? "bg-surface text-foreground shadow border border-border"
                             : "text-muted-foreground hover:text-foreground"
@@ -587,36 +611,49 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
                 </div>
               </div>
 
-              {/* Sub-selector for Personal Finance */}
+              {/* Sub-selector for Personal Money */}
               {scope === "personal" && (
-                <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-surface-muted p-1 border border-border">
-                  {[
-                    { id: "expense", label: "Personal Expense", icon: TrendingDown, color: "text-rose-600 dark:text-rose-400" },
-                    { id: "income", label: "Personal Income", icon: ArrowUpRight, color: "text-emerald-600 dark:text-emerald-400" },
-                    { id: "transfer", label: "Personal Transfer", icon: RefreshCw, color: "text-sky-600 dark:text-sky-400" },
-                  ].map((t) => {
-                    const Icon = t.icon;
-                    const isActive = type === t.id;
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => {
-                          setType(t.id as TransactionType);
-                          setEnableSplit(false);
-                          setErrorMessage("");
-                        }}
-                        className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2 px-1 text-[11px] font-bold transition-all ${
-                          isActive
-                            ? "bg-surface text-foreground shadow border border-border"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        <Icon className={`h-4 w-4 ${t.color}`} />
-                        <span>{t.label}</span>
-                      </button>
-                    );
-                  })}
+                <div className="space-y-2 rounded-2xl bg-purple-500/5 p-3 border border-purple-500/20">
+                  <div className="flex items-center justify-between text-xs font-bold text-purple-600 dark:text-purple-400">
+                    <span className="flex items-center gap-1">🔒 Personal Money (Kept Separate from Business)</span>
+                    <span className="text-[10px] bg-purple-500/10 px-2 py-0.5 rounded-full border border-purple-500/20">Private</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5 bg-surface-muted p-1 rounded-xl border border-border">
+                    {[
+                      { id: "expense", label: "Personal Expense", subtitle: "Money you spent personally", icon: TrendingDown, color: "text-rose-600 dark:text-rose-400" },
+                      { id: "income", label: "Personal Income", subtitle: "Money you received personally", icon: ArrowUpRight, color: "text-emerald-600 dark:text-emerald-400" },
+                      { id: "transfer", label: "Personal Transfer", subtitle: "Moving your own money", icon: RefreshCw, color: "text-sky-600 dark:text-sky-400" },
+                    ].map((t) => {
+                      const Icon = t.icon;
+                      const isActive = type === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => {
+                            const newType = t.id as TransactionType;
+                            setType(newType);
+                            setEnableSplit(false);
+                            setErrorMessage("");
+
+                            // Category Leakage Protection for personal sub-types
+                            const validForType = categories.filter((c) => c.type === newType).map((c) => c.name);
+                            if (!validForType.includes(category)) {
+                              setCategory(validForType[0] || "");
+                            }
+                          }}
+                          className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2 px-1 text-[11px] font-bold transition-all ${
+                            isActive
+                              ? "bg-surface text-foreground shadow border border-border"
+                              : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          <Icon className={`h-4 w-4 ${t.color}`} />
+                          <span className="text-center leading-tight">{t.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 
@@ -650,15 +687,36 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-muted-foreground">
-                    {type === "funding"
-                      ? "Contributed By"
-                      : type === "income"
-                      ? "Received By"
-                      : type === "transfer"
-                      ? "From Account"
-                      : "Paid By"}
-                  </label>
+                  <div className="flex items-center gap-1">
+                    <label className="text-xs font-semibold text-muted-foreground">
+                      {type === "funding"
+                        ? "Contributed By"
+                        : type === "income"
+                        ? "Received By"
+                        : type === "transfer"
+                        ? "From Account"
+                        : "Paid By"}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTooltip(activeTooltip === "payer" ? null : "payer")}
+                      className="text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+                      title="Info"
+                    >
+                      <HelpCircle className="h-3 w-3" />
+                    </button>
+                  </div>
+
+                  {activeTooltip === "payer" && (
+                    <div className="mt-1 rounded-xl bg-surface p-2 text-[11px] text-muted-foreground border border-border shadow-md animate-fade-in">
+                      {type === "funding"
+                        ? "Which founder put their own money into the business? This is funding, not customer revenue."
+                        : type === "income"
+                        ? "Who received the business payment? This records who handled the money."
+                        : "Who actually paid this business expense? This helps Foundry work out who should be reimbursed."}
+                    </div>
+                  )}
+
                   {scope === "personal" ? (
                     <div className="mt-1 w-full rounded-xl bg-surface-muted border border-border p-2.5 text-xs font-bold text-foreground opacity-90 flex items-center justify-between">
                       <span>👤 {currentProfile?.name || payerOptions.find((p) => p.id === paidBy)?.name || "You"} (Authenticated User)</span>
@@ -685,7 +743,24 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
               {/* Project Association (Project Venture Scope Only) */}
               {scope === "project" && (
                 <div>
-                  <label className="text-xs font-semibold text-muted-foreground">Project Association</label>
+                  <div className="flex items-center gap-1">
+                    <label className="text-xs font-semibold text-muted-foreground">Project Association</label>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTooltip(activeTooltip === "project" ? null : "project")}
+                      className="text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+                      title="Info"
+                    >
+                      <HelpCircle className="h-3 w-3" />
+                    </button>
+                  </div>
+
+                  {activeTooltip === "project" && (
+                    <div className="mt-1 rounded-xl bg-surface p-2 text-[11px] text-muted-foreground border border-border shadow-md animate-fade-in">
+                      Optional. Link this transaction to a project to track that project&apos;s revenue and expenses.
+                    </div>
+                  )}
+
                   <select
                     value={projectId}
                     onChange={(e) => setProjectId(e.target.value)}
@@ -724,9 +799,19 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
               {scope === "project" && type === "expense" && (
                 <div className="space-y-3 rounded-2xl bg-surface-muted p-3.5 border border-border">
                   <div className="flex items-center justify-between">
-                    <div>
-                      <div className="text-xs font-bold text-foreground">Split Expense</div>
-                      <div className="text-[11px] text-muted-foreground">Divide cost among co-founders</div>
+                    <div className="flex items-center gap-1.5">
+                      <div>
+                        <div className="text-xs font-bold text-foreground">Split Expense</div>
+                        <div className="text-[11px] text-muted-foreground">Divide cost among co-founders</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTooltip(activeTooltip === "split" ? null : "split")}
+                        className="text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+                        title="Info"
+                      >
+                        <HelpCircle className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                     <input
                       type="checkbox"
@@ -735,6 +820,12 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
                       className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
                     />
                   </div>
+
+                  {activeTooltip === "split" && (
+                    <div className="rounded-xl bg-surface p-2 text-[11px] text-muted-foreground border border-border shadow-md animate-fade-in">
+                      Use this when the expense should be shared between founders. Foundry will calculate who owes whom.
+                    </div>
+                  )}
 
                   {enableSplit && (
                     <div className="space-y-3 pt-2 border-t border-border/60">
@@ -1365,6 +1456,75 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
               </button>
             </div>
           </form>
+        )}
+
+        {/* WHAT SHOULD I CHOOSE? Help Modal Overlay */}
+        {isHelpOpen && (
+          <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setIsHelpOpen(false);
+            }}
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-fade-in cursor-pointer sm:cursor-default"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="glass-card w-full max-w-sm rounded-3xl border border-border/80 dark:border-white/10 p-5 shadow-2xl space-y-4 cursor-default"
+            >
+              <div className="flex items-center justify-between border-b border-border pb-3">
+                <div className="flex items-center gap-2">
+                  <HelpCircle className="h-4 w-4 text-primary" />
+                  <h3 className="text-sm font-bold text-foreground">WHAT SHOULD I CHOOSE?</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsHelpOpen(false)}
+                  className="rounded-lg p-1 text-muted-foreground hover:bg-surface-muted hover:text-foreground transition-colors"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2 text-xs">
+                <div className="rounded-xl bg-surface-muted p-2.5 border border-border">
+                  <div className="font-bold text-foreground">🤝 Shared Expense</div>
+                  <div className="text-muted-foreground text-[11px] mt-0.5">Business expense shared between founders.</div>
+                </div>
+                <div className="rounded-xl bg-surface-muted p-2.5 border border-border">
+                  <div className="font-bold text-foreground">💸 Business Expense</div>
+                  <div className="text-muted-foreground text-[11px] mt-0.5">Business expense paid by one founder.</div>
+                </div>
+                <div className="rounded-xl bg-surface-muted p-2.5 border border-border">
+                  <div className="font-bold text-foreground">💰 Money Received</div>
+                  <div className="text-muted-foreground text-[11px] mt-0.5">Money received from a customer or client.</div>
+                </div>
+                <div className="rounded-xl bg-surface-muted p-2.5 border border-border">
+                  <div className="font-bold text-foreground">🪙 Money Put Into Business</div>
+                  <div className="text-muted-foreground text-[11px] mt-0.5">Your own money added to the business.</div>
+                </div>
+                <div className="rounded-xl bg-surface-muted p-2.5 border border-border">
+                  <div className="font-bold text-foreground">💳 Paying a Founder</div>
+                  <div className="text-muted-foreground text-[11px] mt-0.5">Business money paid to a founder.</div>
+                </div>
+                <div className="rounded-xl bg-surface-muted p-2.5 border border-border">
+                  <div className="font-bold text-foreground">🔒 Personal Money</div>
+                  <div className="text-muted-foreground text-[11px] mt-0.5">Your personal spending, income or transfers.</div>
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-primary/10 p-3 border border-primary/20 text-[11px] text-muted-foreground space-y-1">
+                <div className="font-bold text-foreground">Not sure?</div>
+                <div>If it happened to the business, choose a business option. If it happened to your personal money, choose Personal Money.</div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsHelpOpen(false)}
+                className="w-full rounded-xl bg-primary py-2.5 text-xs font-bold text-primary-foreground shadow hover:bg-blue-600 transition-all"
+              >
+                Got it
+              </button>
+            </div>
+          </div>
         )}
       </div>
     </div>,
