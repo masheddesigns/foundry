@@ -165,7 +165,11 @@ function mapSplit(row: any): TransactionSplit {
     profile_name: row.profile?.name ?? undefined,
     amount: toNumber(row.amount),
     percentage: row.percentage === null || row.percentage === undefined ? undefined : toNumber(row.percentage),
+    shares: row.shares ?? undefined,
+    split_type: row.split_type ?? undefined,
     is_settled: row.is_settled ?? false,
+    settled_amount: toNumber(row.settled_amount) || undefined,
+    outstanding: toNumber(row.outstanding) || undefined,
     created_at: row.created_at,
   };
 }
@@ -690,9 +694,29 @@ export async function getTransactions(orgId: string): Promise<Transaction[]> {
       .select("*, profile:profiles!transaction_splits_profile_id_fkey(name)")
       .in("transaction_id", txIds);
     if (splitError) throw toFoundryError(splitError, "Failed to load transaction splits.");
+
+    const splitIds = (splitRows ?? []).map((r: any) => r.id);
+    const { data: balanceRows, error: balanceError } = await supabase
+      .from("split_balances")
+      .select("split_id, settled_amount, outstanding, is_settled")
+      .in("split_id", splitIds);
+    const balanceMap = new Map<string, any>();
+    if (!balanceError && balanceRows) {
+      for (const b of balanceRows) {
+        balanceMap.set(b.split_id, b);
+      }
+    }
+
     for (const split of splitRows ?? []) {
+      const balance = balanceMap.get(split.id);
+      const mappedSplit = mapSplit(split);
+      if (balance) {
+        mappedSplit.settled_amount = toNumber(balance.settled_amount) || undefined;
+        mappedSplit.outstanding = toNumber(balance.outstanding) || undefined;
+        mappedSplit.is_settled = balance.is_settled ?? mappedSplit.is_settled;
+      }
       const list = splitsByTx.get(split.transaction_id) ?? [];
-      list.push(mapSplit(split));
+      list.push(mappedSplit);
       splitsByTx.set(split.transaction_id, list);
     }
   }

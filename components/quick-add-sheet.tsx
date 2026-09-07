@@ -124,6 +124,7 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
   const [customShares, setCustomShares] = useState<Record<string, string>>({});
   const [customExacts, setCustomExacts] = useState<Record<string, string>>({});
   const [intentId, setIntentId] = useState<string>("solo_expense");
+  const [transactionDate, setTransactionDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
 
   // Seed form on open or when transactionToEdit changes
   if (isOpen && seedFor !== seedKey) {
@@ -166,24 +167,27 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
         if (s.amount != null) eMap[s.profile_id] = s.amount.toString();
       });
       setCustomPercentages(pMap);
-      setCustomShares(sMap);
-      setCustomExacts(eMap);
-    } else {
-      setKind(initialKind ?? "transaction");
-      setType("expense");
-      setAmount("");
-      setCategory("");
-      setDescription("");
-      setPaidBy(payerOptions[0]?.id || "");
-      setProjectId(projects[0]?.id || "");
-      setScope("project");
-      setEnableSplit(false);
-      setIntentId("solo_expense");
-      setSplitMode("equal");
-      setSelectedParticipantIds(payerOptions.map((p) => p.id));
-      setCustomPercentages({});
-      setCustomShares({});
-      setCustomExacts({});
+       setCustomShares(sMap);
+       setCustomExacts(eMap);
+       const editDate = transactionToEdit.transaction_date ? transactionToEdit.transaction_date.slice(0, 10) : new Date().toISOString().slice(0, 10);
+       setTransactionDate(editDate);
+     } else {
+       setKind(initialKind ?? "transaction");
+       setType("expense");
+       setAmount("");
+       setCategory("");
+       setDescription("");
+       setPaidBy(payerOptions[0]?.id || "");
+       setProjectId(projects[0]?.id || "");
+       setScope("project");
+       setEnableSplit(false);
+       setIntentId("solo_expense");
+       setSplitMode("equal");
+       setSelectedParticipantIds(payerOptions.map((p) => p.id));
+       setCustomPercentages({});
+       setCustomShares({});
+       setCustomExacts({});
+       setTransactionDate(new Date().toISOString().slice(0, 10));
       setTaskTitle("");
       setTaskDescription("");
       setTaskPriority("medium");
@@ -247,6 +251,7 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
   const closeAfterSave = () => {
     setAmount("");
     setDescription("");
+    setTransactionDate(new Date().toISOString().slice(0, 10));
     setTaskTitle("");
     setTaskDescription("");
     setNoteTitle("");
@@ -287,14 +292,24 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
         },
       ];
     } else if (enableSplit && type === "expense") {
-      const activePIds = selectedParticipantIds.length > 0 ? selectedParticipantIds : payerOptions.map((p) => p.id);
+      const payerId = paidBy || currentProfile?.id || "";
+      let activePIds = selectedParticipantIds.length > 0 ? [...selectedParticipantIds] : payerOptions.map((p) => p.id);
+      if (!activePIds.includes(payerId)) {
+        activePIds = [...activePIds, payerId];
+      }
 
       if (splitMode === "equal") {
-        const splitAmount = parsedAmount / activePIds.length;
-        splitsPayload = activePIds.map((id) => ({
+        const baseAmount = parsedAmount / activePIds.length;
+        const roundedAmounts = activePIds.map((id) => ({
           profile_id: id,
-          amount: splitAmount,
+          amount: Math.round(baseAmount * 100) / 100,
         }));
+        const totalRounded = roundedAmounts.reduce((sum, s) => sum + s.amount, 0);
+        const remainder = Math.round((parsedAmount - totalRounded) * 100) / 100;
+        if (roundedAmounts.length > 0) {
+          roundedAmounts[roundedAmounts.length - 1].amount = Math.round((roundedAmounts[roundedAmounts.length - 1].amount + remainder) * 100) / 100;
+        }
+        splitsPayload = roundedAmounts;
       } else if (splitMode === "percentage") {
         let pctSum = 0;
         splitsPayload = activePIds.map((id) => {
@@ -372,6 +387,7 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
           project_id: isPersonal ? null : (projectId || null),
           split_mode: effectiveSplitMode,
           splits: splitsPayload,
+          transaction_date: transactionDate,
         },
       });
     } else {
@@ -385,7 +401,7 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
         paid_by: isPersonal ? authUserId : paidBy,
         project_id: isPersonal ? null : (projectId || null),
         payment_method: "card",
-        transaction_date: new Date().toISOString(),
+        transaction_date: transactionDate ? new Date(transactionDate).toISOString() : new Date().toISOString(),
         split_mode: effectiveSplitMode,
         splits: splitsPayload,
       });
@@ -711,6 +727,17 @@ export function QuickAddSheet({ isOpen, onClose, transactionToEdit, onSaved, ini
                     className="w-48 bg-transparent text-center text-4xl font-extrabold text-foreground placeholder-muted-foreground focus:outline-none font-numeric"
                   />
                 </div>
+              </div>
+
+              {/* Date Picker */}
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground">Date</label>
+                <input
+                  type="date"
+                  value={transactionDate}
+                  onChange={(e) => setTransactionDate(e.target.value)}
+                  className="mt-1 w-full rounded-xl bg-surface border border-border p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">

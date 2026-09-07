@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import {
-  Transaction, OrganizationMember, Settlement, Profile,
+  Transaction, OrganizationMember, Settlement, Profile, Project,
 } from "@/types";
 import { FinancialEngine } from "@/lib/financial-engine";
 import { formatCurrency } from "@/lib/utils";
@@ -14,6 +14,7 @@ interface SettleUpPanelProps {
   transactions: Transaction[];
   settlements: Settlement[];
   members: OrganizationMember[];
+  projects: Project[];
   currentUserId: string;
   currency: string;
 }
@@ -25,7 +26,7 @@ interface PendingSettle {
   amount: number;
 }
 
-export function SettleUpPanel({ transactions, settlements, members, currentUserId, currency }: SettleUpPanelProps) {
+export function SettleUpPanel({ transactions, settlements, members, projects, currentUserId, currency }: SettleUpPanelProps) {
   const settleUpMutation = useSettleUp();
   const [pendingSettle, setPendingSettle] = useState<PendingSettle | null>(null);
   const [isSettling, setIsSettling] = useState(false);
@@ -49,6 +50,27 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
   const totalYouOwe = balances.youOwe.reduce((s, b) => s + b.amount, 0);
   const totalOwedToYou = balances.owedToYou.reduce((s, b) => s + b.amount, 0);
   const netBalance = totalOwedToYou - totalYouOwe;
+
+  const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects]);
+
+  const balancesWithProjects = useMemo(() => {
+    type B = { profileId: string; profileName: string; amount: number; splitCount: number };
+    const enrich = (list: B[]) =>
+      list.map((b) => {
+        const projectIds = new Set<string>();
+        transactions
+          .filter((t) => t.scope === "project" && t.type === "expense" && t.splits && t.splits.length > 1)
+          .forEach((t) => {
+            const hasPerson = t.splits!.some((s) => s.profile_id === b.profileId);
+            const hasOther = t.splits!.some((s) => s.profile_id !== t.paid_by && s.profile_id === b.profileId);
+            if (hasPerson || hasOther) {
+              if (t.project_id) projectIds.add(t.project_id);
+            }
+          });
+        return { ...b, projectIds: Array.from(projectIds) };
+      });
+    return { youOwe: enrich(balances.youOwe), owedToYou: enrich(balances.owedToYou) };
+  }, [balances, transactions]);
 
   const handleSettleUp = async () => {
     if (!pendingSettle) return;
@@ -106,12 +128,12 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
           </div>
         </div>
 
-        {balances.youOwe.length > 0 && (
+        {balancesWithProjects.youOwe.length > 0 && (
           <div className="space-y-2">
             <div className="text-[11px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
               YOU OWE
             </div>
-            {balances.youOwe.map((b) => (
+            {balancesWithProjects.youOwe.map((b) => (
               <div
                 key={b.profileId}
                 className="flex items-center justify-between gap-2 rounded-xl bg-surface-muted p-3 border border-border"
@@ -119,7 +141,11 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-foreground truncate">You owe {b.profileName} {formatCurrency(b.amount, currency)}</div>
                   <div className="text-[11px] text-muted-foreground">
-                    {b.splitCount} expense{b.splitCount === 1 ? "" : "s"} · settle to clear
+                    {b.splitCount} expense{b.splitCount === 1 ? "" : "s"}
+                    {b.projectIds.length > 0 && b.projectIds.map((pid) => (
+                      <span key={pid} className="ml-1">· {projectMap.get(pid)}</span>
+                    ))}
+                    · settle to clear
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -135,12 +161,12 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
           </div>
         )}
 
-        {balances.owedToYou.length > 0 && (
+        {balancesWithProjects.owedToYou.length > 0 && (
           <div className="space-y-2">
             <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
               OWED TO YOU
             </div>
-            {balances.owedToYou.map((b) => (
+            {balancesWithProjects.owedToYou.map((b) => (
               <div
                 key={b.profileId}
                 className="flex items-center justify-between gap-2 rounded-xl bg-surface-muted p-3 border border-border"
@@ -148,7 +174,11 @@ export function SettleUpPanel({ transactions, settlements, members, currentUserI
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-foreground truncate">{b.profileName} owes you {formatCurrency(b.amount, currency)}</div>
                   <div className="text-[11px] text-muted-foreground">
-                    {b.splitCount} expense{b.splitCount === 1 ? "" : "s"} · awaiting your confirmation
+                    {b.splitCount} expense{b.splitCount === 1 ? "" : "s"}
+                    {b.projectIds.length > 0 && b.projectIds.map((pid) => (
+                      <span key={pid} className="ml-1">· {projectMap.get(pid)}</span>
+                    ))}
+                    · awaiting your confirmation
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">

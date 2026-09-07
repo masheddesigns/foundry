@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { OrganizationMember, Settlement, Transaction } from "@/types";
+import { OrganizationMember, Settlement, Transaction, Project } from "@/types";
 import { formatCurrency } from "@/lib/utils";
 import { useCreateSettlement, useSettleAll } from "@/features/shared/hooks/use-org-data";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -22,6 +22,7 @@ interface SplitSettlementsProps {
   currentUserId: string;
   members: OrganizationMember[];
   settlements: Settlement[];
+  projects: Project[];
   currency: string;
 }
 
@@ -36,7 +37,7 @@ function buildUpiLink(upiId: string, name: string, amount: number, note: string,
   return `upi://pay?${params.toString()}`;
 }
 
-export function SplitSettlements({ transaction, currentUserId, members, settlements, currency }: SplitSettlementsProps) {
+export function SplitSettlements({ transaction, currentUserId, members, settlements, projects, currency }: SplitSettlementsProps) {
   const createSettlement = useCreateSettlement();
   const settleAllMutation = useSettleAll();
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
@@ -46,6 +47,8 @@ export function SplitSettlements({ transaction, currentUserId, members, settleme
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const memberById = useMemo(() => new Map(members.map((m) => [m.user_id, m])), [members]);
+
+  const projectName = transaction.project_id ? projects.find((p) => p.id === transaction.project_id)?.name : null;
 
   const settledBySplit = useMemo(() => {
     const map = new Map<string, number>();
@@ -157,6 +160,7 @@ export function SplitSettlements({ transaction, currentUserId, members, settleme
           <div key={split.id ?? `${transaction.id}-${split.profile_id}`} className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <span className="text-muted-foreground font-medium">
               {name} · {formatCurrency(split.amount, currency)}
+              {projectName && <span className="ml-1 text-[9px] text-muted-foreground/60">({projectName})</span>}
             </span>
 
             {isSettled ? (

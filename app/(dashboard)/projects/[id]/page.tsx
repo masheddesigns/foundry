@@ -6,10 +6,11 @@ import { TaskDrawer } from "@/features/tasks/components/task-drawer";
 import { NoteEditorModal } from "@/features/notes/components/note-editor-modal";
 import { ActivityFeed } from "@/features/activity/components/activity-feed";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Project, Task, ProjectNote } from "@/types";
+import { Project, Task, ProjectNote, Settlement } from "@/types";
 import {
   useProjects,
   useTransactions,
+  useSettlements,
   useNotes,
   useTasks,
   useActivity,
@@ -29,6 +30,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
 
   const { data: projects = [] } = useProjects(true);
   const { data: transactions = [] } = useTransactions();
+  const { data: settlements = [] } = useSettlements();
   const { data: notes = [], isError: notesError, isFetching: notesFetching, refetch: refetchNotes } = useNotes(projectId);
   const { data: tasks = [], isLoading: tasksLoading, isError: tasksError, refetch: refetchTasks } = useTasks(projectId);
   const { data: activity = [] } = useActivity(projectId);
@@ -271,6 +273,11 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                     : "Expense";
 
                 const isPositive = t.type === "income" || t.type === "funding";
+                const txSettlements = settlements.filter((s) => s.transaction_id === t.id);
+                const totalSettled = txSettlements
+                  .filter((s) => s.status === "confirmed")
+                  .reduce((sum, s) => sum + s.amount, 0);
+                const hasSplits = t.splits && t.splits.length > 1;
 
                 return (
                   <div key={t.id} className="flex items-center justify-between gap-2 py-3">
@@ -286,9 +293,19 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                         }`}>
                           {label}
                         </span>
+                        {hasSplits && (
+                          <span className="rounded bg-amber-500/10 px-1.5 py-0.2 text-[9px] font-extrabold uppercase text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                            Split {t.splits?.length || 0}
+                          </span>
+                        )}
                       </div>
                       <div className="text-[11px] text-muted-foreground">
                         {formatDate(t.transaction_date)} • {t.category}
+                        {hasSplits && (
+                          <span className="ml-2">
+                            {totalSettled > 0 ? `${formatCurrency(totalSettled, currency)} settled` : "Awaiting settlements"}
+                          </span>
+                        )}
                       </div>
                     </div>
 

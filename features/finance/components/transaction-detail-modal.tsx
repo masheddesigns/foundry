@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { Transaction, OrganizationMember, Settlement, Profile } from "@/types";
+import { Transaction, OrganizationMember, Settlement, Profile, Project } from "@/types";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { useReverseSettlement, membersToProfiles } from "@/features/shared/hooks/use-org-data";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -15,6 +15,7 @@ interface TransactionDetailModalProps {
   onClose: () => void;
   members: OrganizationMember[];
   settlements: Settlement[];
+  projects: Project[];
   currency: string;
   currentUserId: string;
   isViewer?: boolean;
@@ -28,6 +29,7 @@ export function TransactionDetailModal({
   onClose,
   members,
   settlements,
+  projects,
   currency,
   currentUserId,
   isViewer = false,
@@ -141,6 +143,11 @@ export function TransactionDetailModal({
                 <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                   Split Breakdown ({transaction.splits.length})
                 </h4>
+                {transaction.project_id && (
+                  <div className="text-[10px] text-muted-foreground font-medium mb-1">
+                    Project: {projects.find((p) => p.id === transaction.project_id)?.name || "General"}
+                  </div>
+                )}
                 <div className="space-y-1.5">
                   {transaction.splits.map((s) => {
                     const member = memberById.get(s.profile_id);
@@ -148,6 +155,7 @@ export function TransactionDetailModal({
                     const isPayer = s.profile_id === transaction.paid_by;
                     const paidAmount = s.settled_amount || (s.is_settled ? s.amount : 0);
                     const remainingAmount = Math.max(0, s.amount - paidAmount);
+                    const projectName = transaction.project_id ? projects.find((p) => p.id === transaction.project_id)?.name : null;
 
                     return (
                       <div
@@ -169,6 +177,7 @@ export function TransactionDetailModal({
                             </div>
                             <div className="text-[10px] text-muted-foreground font-numeric">
                               Share: {formatCurrency(s.amount, currency)}
+                              {projectName && <span className="ml-1">· {projectName}</span>}
                             </div>
                           </div>
                         </div>

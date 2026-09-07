@@ -21,10 +21,11 @@ export default function DashboardPage() {
   const openTasks = data?.openTasks ?? [];
   const upcomingEvents = data?.upcomingEvents ?? [];
   const pendingSplitTotal = data?.pendingSplitTotal ?? 0;
-  const members = data?.members ?? [];
-  const settlements = data?.settlements ?? [];
-  const transactions = data?.transactions ?? [];
-  const currentUserId = current?.profile?.id ?? "";
+   const members = data?.members ?? [];
+   const settlements = data?.settlements ?? [];
+   const transactions = data?.transactions ?? [];
+   const projects = data?.projects ?? [];
+   const currentUserId = current?.profile?.id ?? "";
 
   if (isLoading || !metrics) {
     return (
@@ -130,6 +131,7 @@ export default function DashboardPage() {
           transactions={transactions}
           settlements={settlements}
           members={members}
+          projects={projects}
           currentUserId={currentUserId}
           currency={currency}
         />

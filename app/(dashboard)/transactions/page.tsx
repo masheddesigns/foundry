@@ -12,6 +12,7 @@ import {
   useOrgMembers,
   useCurrentUser,
   useSettlements,
+  useProjects,
 } from "@/features/shared/hooks/use-org-data";
 import { SplitSettlements } from "@/features/finance/components/split-settlements";
 import { SettleUpPanel } from "@/features/finance/components/settle-up-panel";
@@ -28,11 +29,12 @@ export default function TransactionsPage() {
   const [selectedDetailTx, setSelectedDetailTx] = useState<Transaction | null>(null);
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
 
-  const { data: transactions = [], isLoading: transactionsLoading, isError: transactionsError, refetch: refetchTransactions } = useTransactions();
-  const { data: members = [] } = useOrgMembers();
-  const { data: current } = useCurrentUser();
-  const { data: settlements = [], isError: settlementsError } = useSettlements();
-  const deleteTransaction = useDeleteTransaction();
+   const { data: transactions = [], isLoading: transactionsLoading, isError: transactionsError, refetch: refetchTransactions } = useTransactions();
+   const { data: members = [] } = useOrgMembers();
+   const { data: current } = useCurrentUser();
+   const { data: settlements = [], isError: settlementsError } = useSettlements();
+   const { data: projects = [] } = useProjects();
+   const deleteTransaction = useDeleteTransaction();
 
   const currentProfile = current?.profile ?? null;
   const currentMember = members.find(
@@ -115,6 +117,7 @@ export default function TransactionsPage() {
           transactions={transactions}
           settlements={settlements}
           members={members}
+          projects={projects}
           currentUserId={currentProfile.id}
           currency={currency}
         />
@@ -263,6 +266,7 @@ export default function TransactionsPage() {
                           currentUserId={currentProfile.id}
                           members={members}
                           settlements={settlements}
+                          projects={projects}
                           currency={currency}
                         />
                       </div>
@@ -335,6 +339,7 @@ export default function TransactionsPage() {
           onClose={() => setSelectedDetailTx(null)}
           members={members}
           settlements={settlements}
+          projects={projects}
           currency={currency}
           currentUserId={currentProfile.id}
           isViewer={isViewer}
