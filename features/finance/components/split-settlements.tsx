@@ -167,6 +167,8 @@ export function SplitSettlements({ transaction, currentUserId, members, settleme
               <span className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                 <Check className="h-3 w-3" /> Settled
               </span>
+            ) : isMine && isPayer ? (
+              <span className="font-bold text-muted-foreground">Own share</span>
             ) : isMine && !isPayer && payerMember ? (
               <span className="flex flex-wrap items-center gap-1.5">
                 <span className="font-bold text-amber-600 dark:text-amber-400">
