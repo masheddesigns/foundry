@@ -200,6 +200,8 @@ create table if not exists public.transactions (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations(id) on delete cascade,
   type text not null check (type in ('income', 'expense', 'funding', 'transfer')),
+  scope text not null default 'project' check (scope in ('project', 'personal')),
+  split_mode text constraint transactions_split_mode_check check (split_mode in ('equal', 'percentage', 'shares', 'exact')),
   project_id uuid references public.projects(id) on delete set null,
   amount numeric(14, 2) not null check (amount >= 0),
   currency text not null default 'INR',
@@ -231,9 +233,10 @@ create table if not exists public.transaction_splits (
    transaction_id uuid not null references public.transactions(id) on delete cascade,
    profile_id uuid not null references public.profiles(id) on delete cascade,
    amount numeric(14, 2) not null check (amount >= 0),
-   percentage numeric(5, 2),
-   shares integer,
-   split_type text check (split_type in ('equal', 'percentage', 'shares', 'exact')),
+  percentage numeric(5, 2),
+  shares integer constraint transaction_splits_shares_check check (shares > 0),
+  split_type text not null default 'amount'
+    constraint transaction_splits_split_type_check check (split_type in ('amount', 'percentage', 'shares')),
    is_settled boolean not null default false,
    created_at timestamptz not null default now()
  );
@@ -241,24 +244,10 @@ create table if not exists public.transaction_splits (
 create index if not exists idx_splits_tx on public.transaction_splits (transaction_id);
 create index if not exists idx_splits_profile on public.transaction_splits (profile_id);
 
--- Split balances view: outstanding = amount - confirmed non-reversed settlements.
--- security_invoker = true so the view honours RLS on the underlying tables.
-drop view if exists public.split_balances;
-create view public.split_balances
-  with (security_invoker = true) as
-select
-  s.id as split_id,
-  s.transaction_id,
-  t.organization_id,
-  s.profile_id,
-  s.amount,
-  coalesce(sum(st.amount) filter (where st.status = 'confirmed' and st.reversed_at is null), 0) as settled_amount,
-  s.amount - coalesce(sum(st.amount) filter (where st.status = 'confirmed' and st.reversed_at is null), 0) as outstanding,
-  (coalesce(sum(st.amount) filter (where st.status = 'confirmed' and st.reversed_at is null), 0) >= s.amount) as is_settled
-from public.transaction_splits s
-join public.transactions t on t.id = s.transaction_id
-left join public.settlements st on st.split_id = s.id
-group by s.id, s.transaction_id, t.organization_id, s.profile_id, s.amount;
+-- NOTE: the canonical split_balances view is defined once, alongside the
+-- settlements table below (it must exclude reversed settlements and expose
+-- t.paid_by). Do not add a second definition here — the last definition in
+-- this file wins and a duplicate silently shadows the correct one.
 
 -- ---------------------------------------------------------------------------
 -- 8. Project Notes
@@ -1470,9 +1459,9 @@ select
   t.paid_by,
   s.profile_id,
   s.amount,
-  coalesce(sum(st.amount) filter (where st.status = 'confirmed'), 0) as settled_amount,
-  s.amount - coalesce(sum(st.amount) filter (where st.status = 'confirmed'), 0) as outstanding,
-  (coalesce(sum(st.amount) filter (where st.status = 'confirmed'), 0) >= s.amount) as is_settled
+  coalesce(sum(st.amount) filter (where st.status = 'confirmed' and st.reversed_at is null), 0) as settled_amount,
+  s.amount - coalesce(sum(st.amount) filter (where st.status = 'confirmed' and st.reversed_at is null), 0) as outstanding,
+  (coalesce(sum(st.amount) filter (where st.status = 'confirmed' and st.reversed_at is null), 0) >= s.amount) as is_settled
 from public.transaction_splits s
 join public.transactions t on t.id = s.transaction_id
 left join public.settlements st on st.split_id = s.id

@@ -3,11 +3,14 @@ import { Transaction, Project, Profile, DebtOwed, DashboardMetrics, ProductCostS
 export class FinancialEngine {
   /**
    * Confirmed settlement amount recorded against a split.
+   * Reversed settlements are excluded: a reversal restores the outstanding
+   * balance. (Production queries also filter reversed rows, but the engine
+   * must not depend on caller filtering for money correctness.)
    */
   private static settledAmountForSplit(splitId: string | undefined, settlements: Settlement[]): number {
     if (!splitId) return 0;
     return settlements
-      .filter((s) => s.split_id === splitId && s.status === "confirmed")
+      .filter((s) => s.split_id === splitId && s.status === "confirmed" && !s.reversed_at)
       .reduce((sum, s) => sum + (s.amount || 0), 0);
   }
   /**

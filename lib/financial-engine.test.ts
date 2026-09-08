@@ -120,6 +120,29 @@ describe("calculateDebts", () => {
     ];
     expect(FinancialEngine.calculateDebts(txs, profiles, [])).toHaveLength(0);
   });
+
+  it("ignores reversed settlements when computing outstanding debt", () => {
+    const txs = [
+      tx({
+        paid_by: USER_A,
+        splits: [
+          { profile_id: USER_A, amount: 50 },
+          { profile_id: USER_B, amount: 50, id: "split-b" },
+        ],
+      }),
+    ];
+    const settlements = [
+      {
+        split_id: "split-b",
+        status: "confirmed",
+        amount: 50,
+        reversed_at: new Date().toISOString(),
+      },
+    ] as Settlement[];
+    const debts = FinancialEngine.calculateDebts(txs, profiles, settlements);
+    expect(debts).toHaveLength(1);
+    expect(debts[0].amount).toBe(50);
+  });
 });
 
 describe("calculateUserBalances", () => {

@@ -681,15 +681,23 @@ export async function getTransactions(
   options?: { limit?: number; offset?: number },
 ): Promise<Transaction[]> {
   const orgUuid = requireUuid(orgId, "organization id");
+  // NOTE: limit/offset are opt-in and MUST only be used for paginated list
+  // views. Aggregate callers (dashboard metrics, debts, balances) must fetch
+  // the full set — a capped page would silently undercount money.
+  const hasPaging = options?.limit !== undefined || options?.offset !== undefined;
   const limit = options?.limit ?? 200;
   const offset = options?.offset ?? 0;
-  const { data: rows, error } = await supabase
+  let query = supabase
     .from("transactions")
     .select("*")
     .eq("organization_id", orgUuid)
     .is("deleted_at", null)
     .order("transaction_date", { ascending: false })
-    .range(offset, offset + limit - 1);
+    .order("id", { ascending: false });
+  if (hasPaging) {
+    query = query.range(offset, offset + limit - 1);
+  }
+  const { data: rows, error } = await query;
   if (error) throw toFoundryError(error, "Failed to load transactions.");
 
   const txIds = (rows ?? []).map((r: any) => r.id);
