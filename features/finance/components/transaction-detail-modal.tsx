@@ -121,6 +121,41 @@ export function TransactionDetailModal({
               </div>
             </div>
 
+            {/* Your Financial Impact Breakdown Card */}
+            {(() => {
+              const isPaidByYou = transaction.paid_by === currentUserId;
+              const yourSplit = transaction.splits?.find((s) => s.profile_id === currentUserId);
+              const yourShare = yourSplit ? yourSplit.amount : (isPaidByYou && (!transaction.splits || transaction.splits.length <= 1) ? transaction.amount : 0);
+              const othersTotalShare = (transaction.splits || []).filter((s) => s.profile_id !== transaction.paid_by).reduce((sum, s) => sum + s.amount, 0);
+
+              return (
+                <div className="rounded-2xl bg-surface p-4 border border-border space-y-2 text-xs">
+                  <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    <span>Your Financial Impact</span>
+                    <span className="text-primary font-bold">{isPaidByYou ? "You Paid This" : `Paid by ${payerName}`}</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 pt-1 font-numeric">
+                    <div className="rounded-xl bg-surface-muted p-2.5 text-center">
+                      <span className="text-[10px] text-muted-foreground block font-medium">You Paid</span>
+                      <span className="font-extrabold text-foreground text-sm">{formatCurrency(isPaidByYou ? transaction.amount : 0, currency)}</span>
+                    </div>
+                    <div className="rounded-xl bg-surface-muted p-2.5 text-center">
+                      <span className="text-[10px] text-muted-foreground block font-medium">Your Share</span>
+                      <span className="font-extrabold text-foreground text-sm">{formatCurrency(yourShare, currency)}</span>
+                    </div>
+                    <div className="rounded-xl bg-surface-muted p-2.5 text-center">
+                      <span className="text-[10px] text-muted-foreground block font-medium">
+                        {isPaidByYou ? (othersTotalShare > 0 ? "Owed to You" : "Net Cost") : "You Owe"}
+                      </span>
+                      <span className={`font-extrabold text-sm ${isPaidByYou ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                        {isPaidByYou ? formatCurrency(othersTotalShare, currency) : formatCurrency(yourShare, currency)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* Transaction Metadata Grid */}
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div className="rounded-xl bg-surface p-3 border border-border space-y-1">

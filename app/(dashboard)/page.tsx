@@ -1,11 +1,13 @@
 "use client";
 
+import { useMemo } from "react";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { useOrg } from "@/components/org-context";
 import { useDashboardData, useCurrentUser } from "@/features/shared/hooks/use-org-data";
 import { SettleUpPanel } from "@/features/finance/components/settle-up-panel";
+import { FinancialEngine } from "@/lib/financial-engine";
 import { APP_VERSION } from "@/lib/version";
-import { DollarSign, TrendingDown, ArrowUpRight, Handshake, ChevronRight, Activity, CalendarDays, ListChecks, RefreshCw } from "lucide-react";
+import { DollarSign, TrendingDown, ArrowUpRight, Handshake, ChevronRight, Activity, CalendarDays, ListChecks, RefreshCw, UserCheck, ArrowDownLeft, Wallet, CreditCard } from "lucide-react";
 import Link from "next/link";
 
 export default function DashboardPage() {
@@ -21,11 +23,40 @@ export default function DashboardPage() {
   const openTasks = data?.openTasks ?? [];
   const upcomingEvents = data?.upcomingEvents ?? [];
   const pendingSplitTotal = data?.pendingSplitTotal ?? 0;
-   const members = data?.members ?? [];
-   const settlements = data?.settlements ?? [];
-   const transactions = data?.transactions ?? [];
-   const projects = data?.projects ?? [];
-   const currentUserId = current?.profile?.id ?? "";
+  const members = data?.members ?? [];
+  const settlements = useMemo(() => data?.settlements ?? [], [data?.settlements]);
+  const transactions = useMemo(() => data?.transactions ?? [], [data?.transactions]);
+  const projects = data?.projects ?? [];
+  const profiles = useMemo(() => data?.profiles ?? [], [data?.profiles]);
+  const currentUserId = current?.profile?.id ?? "";
+
+  const myPosition = useMemo(() => {
+    if (!currentUserId || !transactions) {
+      return { paidByMe: 0, myShare: 0, owedToMe: 0, iOwe: 0, netPosition: 0 };
+    }
+    let paidByMe = 0;
+    let myShare = 0;
+
+    transactions.forEach((t) => {
+      if (t.deleted_at) return;
+      if (t.paid_by === currentUserId) {
+        paidByMe += t.amount;
+      }
+      if (t.splits && t.splits.length > 0) {
+        const s = t.splits.find((sp) => sp.profile_id === currentUserId);
+        if (s) myShare += s.amount;
+      } else if (t.paid_by === currentUserId) {
+        myShare += t.amount;
+      }
+    });
+
+    const balances = FinancialEngine.calculateUserBalances(transactions, profiles, settlements, currentUserId);
+    const owedToMe = balances.owedToYou.reduce((s, b) => s + b.amount, 0);
+    const iOwe = balances.youOwe.reduce((s, b) => s + b.amount, 0);
+    const netPosition = owedToMe - iOwe;
+
+    return { paidByMe, myShare, owedToMe, iOwe, netPosition };
+  }, [transactions, currentUserId, profiles, settlements]);
 
   if (isLoading || !metrics) {
     return (
@@ -58,7 +89,7 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6 animate-fade-in pb-16">
-      {/* Home Title & Quick Add Banner */}
+      {/* Home Title */}
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold text-foreground">Venture Treasury</h2>
@@ -85,61 +116,143 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* Hero Financial Metric Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" suppressHydrationWarning>
-        {/* Venture Position */}
-        <div className="glass-card rounded-2xl p-4 border border-border">
-          <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Venture Position</span>
-            <DollarSign className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+      {/* MY POSITION SECTION */}
+      {currentUserId && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+              <UserCheck className="h-4 w-4 text-primary" /> My Financial Position
+            </h3>
+            <span className={`text-xs font-extrabold font-numeric ${myPosition.netPosition >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+              Net: {myPosition.netPosition >= 0 ? "+" : ""}{formatCurrency(myPosition.netPosition, currency)}
+            </span>
           </div>
-          <div suppressHydrationWarning className="mt-2 text-lg sm:text-xl font-extrabold text-foreground font-numeric truncate">
-            {formatCurrency(metrics.availableCash, currency)}
-          </div>
-          <div className="mt-1 text-[10px] text-muted-foreground font-medium">
-            Funding + Revenue − Expenses
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5" suppressHydrationWarning>
+            {/* Paid by me */}
+            <div className="glass-card rounded-2xl p-3.5 border border-border">
+              <div className="flex items-center justify-between text-muted-foreground">
+                <span className="text-[10px] font-semibold uppercase tracking-wider">Paid by me</span>
+                <Wallet className="h-3.5 w-3.5 text-primary" />
+              </div>
+              <div className="mt-1.5 text-base sm:text-lg font-extrabold text-foreground font-numeric truncate">
+                {formatCurrency(myPosition.paidByMe, currency)}
+              </div>
+              <div className="mt-0.5 text-[10px] text-muted-foreground">Total out of pocket</div>
+            </div>
+
+            {/* For me (My Share) */}
+            <div className="glass-card rounded-2xl p-3.5 border border-border">
+              <div className="flex items-center justify-between text-muted-foreground">
+                <span className="text-[10px] font-semibold uppercase tracking-wider">For me</span>
+                <CreditCard className="h-3.5 w-3.5 text-amber-500" />
+              </div>
+              <div className="mt-1.5 text-base sm:text-lg font-extrabold text-foreground font-numeric truncate">
+                {formatCurrency(myPosition.myShare, currency)}
+              </div>
+              <div className="mt-0.5 text-[10px] text-muted-foreground">My actual cost share</div>
+            </div>
+
+            {/* Owed to me */}
+            <div className="glass-card rounded-2xl p-3.5 border border-emerald-500/20">
+              <div className="flex items-center justify-between text-muted-foreground">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Owed to me</span>
+                <ArrowDownLeft className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+              </div>
+              <div className="mt-1.5 text-base sm:text-lg font-extrabold text-emerald-600 dark:text-emerald-400 font-numeric truncate">
+                {formatCurrency(myPosition.owedToMe, currency)}
+              </div>
+              <div className="mt-0.5 text-[10px] text-muted-foreground">Others owe you</div>
+            </div>
+
+            {/* I owe */}
+            <div className="glass-card rounded-2xl p-3.5 border border-rose-500/20">
+              <div className="flex items-center justify-between text-muted-foreground">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400">I owe</span>
+                <TrendingDown className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
+              </div>
+              <div className="mt-1.5 text-base sm:text-lg font-extrabold text-rose-600 dark:text-rose-400 font-numeric truncate">
+                {formatCurrency(myPosition.iOwe, currency)}
+              </div>
+              <div className="mt-0.5 text-[10px] text-muted-foreground">You owe others</div>
+            </div>
+
+            {/* Net Position */}
+            <div className="glass-card rounded-2xl p-3.5 border border-border col-span-2 sm:col-span-1">
+              <div className="flex items-center justify-between text-muted-foreground">
+                <span className="text-[10px] font-semibold uppercase tracking-wider">My Net</span>
+                <DollarSign className="h-3.5 w-3.5 text-primary" />
+              </div>
+              <div className={`mt-1.5 text-base sm:text-lg font-extrabold font-numeric truncate ${myPosition.netPosition >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                {myPosition.netPosition >= 0 ? "+" : ""}{formatCurrency(myPosition.netPosition, currency)}
+              </div>
+              <div className="mt-0.5 text-[10px] text-muted-foreground">Overall personal balance</div>
+            </div>
           </div>
         </div>
+      )}
 
-        {/* Last 30 Days - Venture Expenses */}
-        <div className="glass-card rounded-2xl p-4 border border-border">
-          <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Last 30 Days</span>
-            <TrendingDown className="h-4 w-4 text-rose-600 dark:text-rose-400" />
-          </div>
-          <div suppressHydrationWarning className="mt-2 text-lg sm:text-xl font-extrabold text-rose-600 dark:text-rose-400 font-numeric truncate">
-            {formatCurrency(metrics.monthlyBurnRate, currency)}
-          </div>
-          <div className="mt-1 text-[10px] text-muted-foreground font-medium">
-            Venture expenses (30-day)
-          </div>
-        </div>
+      {/* VENTURE POSITION SECTION */}
+      <div className="space-y-3">
+        <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+          <DollarSign className="h-4 w-4 text-primary" /> Venture Treasury Position
+        </h3>
 
-        {/* Venture Revenue */}
-        <div className="glass-card rounded-2xl p-4 border border-border">
-          <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Venture Revenue</span>
-            <ArrowUpRight className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" suppressHydrationWarning>
+          {/* Venture Position */}
+          <div className="glass-card rounded-2xl p-4 border border-border">
+            <div className="flex items-center justify-between text-muted-foreground">
+              <span className="text-[11px] font-semibold uppercase tracking-wider">Venture Net</span>
+              <DollarSign className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            </div>
+            <div suppressHydrationWarning className="mt-2 text-lg sm:text-xl font-extrabold text-foreground font-numeric truncate">
+              {formatCurrency(metrics.availableCash, currency)}
+            </div>
+            <div className="mt-1 text-[10px] text-muted-foreground font-medium">
+              Funding + Revenue − Expenses
+            </div>
           </div>
-          <div suppressHydrationWarning className="mt-2 text-lg sm:text-xl font-extrabold text-blue-600 dark:text-blue-400 font-numeric truncate">
-            {formatCurrency(metrics.totalIncome, currency)}
-          </div>
-          <div className="mt-1 text-[10px] text-muted-foreground font-medium">
-            Total venture earnings
-          </div>
-        </div>
 
-        {/* Founder Funding */}
-        <div className="glass-card rounded-2xl p-4 border border-border">
-          <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Founder Funding</span>
-            <Handshake className="h-4 w-4 text-purple-600 dark:text-purple-400" />
+          {/* Last 30 Days - Venture Expenses */}
+          <div className="glass-card rounded-2xl p-4 border border-border">
+            <div className="flex items-center justify-between text-muted-foreground">
+              <span className="text-[11px] font-semibold uppercase tracking-wider">Last 30 Days</span>
+              <TrendingDown className="h-4 w-4 text-rose-600 dark:text-rose-400" />
+            </div>
+            <div suppressHydrationWarning className="mt-2 text-lg sm:text-xl font-extrabold text-rose-600 dark:text-rose-400 font-numeric truncate">
+              {formatCurrency(metrics.monthlyBurnRate, currency)}
+            </div>
+            <div className="mt-1 text-[10px] text-muted-foreground font-medium">
+              Venture expenses (30-day)
+            </div>
           </div>
-          <div className="mt-2 text-lg sm:text-xl font-extrabold text-purple-600 dark:text-purple-400 font-numeric truncate">
-            {formatCurrency(metrics.totalFunding, currency)}
+
+          {/* Venture Revenue */}
+          <div className="glass-card rounded-2xl p-4 border border-border">
+            <div className="flex items-center justify-between text-muted-foreground">
+              <span className="text-[11px] font-semibold uppercase tracking-wider">Venture Revenue</span>
+              <ArrowUpRight className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+            </div>
+            <div suppressHydrationWarning className="mt-2 text-lg sm:text-xl font-extrabold text-blue-600 dark:text-blue-400 font-numeric truncate">
+              {formatCurrency(metrics.totalIncome, currency)}
+            </div>
+            <div className="mt-1 text-[10px] text-muted-foreground font-medium">
+              Total venture earnings
+            </div>
           </div>
-          <div className="mt-1 text-[10px] text-muted-foreground font-medium">
-            Founder contributions
+
+          {/* Founder Funding */}
+          <div className="glass-card rounded-2xl p-4 border border-border">
+            <div className="flex items-center justify-between text-muted-foreground">
+              <span className="text-[11px] font-semibold uppercase tracking-wider">Founder Funding</span>
+              <Handshake className="h-4 w-4 text-purple-600 dark:text-purple-400" />
+            </div>
+            <div className="mt-2 text-lg sm:text-xl font-extrabold text-purple-600 dark:text-purple-400 font-numeric truncate">
+              {formatCurrency(metrics.totalFunding, currency)}
+            </div>
+            <div className="mt-1 text-[10px] text-muted-foreground font-medium">
+              Founder contributions
+            </div>
           </div>
         </div>
       </div>
@@ -273,19 +386,66 @@ export default function DashboardPage() {
             </Link>
           </div>
           <div className="divide-y divide-border">
-            {recentTx.map((tx) => (
-              <div key={tx.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
-                <div className="min-w-0">
-                  <span className="font-bold text-foreground truncate block">{tx.description || tx.category}</span>
-                  <span className="text-muted-foreground text-[11px] truncate block">
-                    {formatDate(tx.transaction_date)} · {tx.category}
+            {recentTx.map((tx) => {
+              const isPaidByMe = tx.paid_by === currentUserId;
+              const isPersonal = tx.scope === "personal";
+              const isExpense = tx.type === "expense";
+              const mySplit = tx.splits?.find((s) => s.profile_id === currentUserId);
+
+              let badgeText = "";
+              let badgeStyle = "bg-surface-muted text-muted-foreground border-border";
+
+              if (isPersonal) {
+                badgeText = "Personal";
+                badgeStyle = "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20";
+              } else if (tx.type === "income") {
+                badgeText = "Revenue";
+                badgeStyle = "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20";
+              } else if (tx.type === "funding") {
+                badgeText = "Funding";
+                badgeStyle = "bg-blue-500/10 text-primary border-blue-500/20";
+              } else if (isExpense) {
+                if (isPaidByMe) {
+                  if (tx.splits && tx.splits.length > 1) {
+                    const othersOwe = tx.splits.filter((s) => s.profile_id !== currentUserId).reduce((sum, s) => sum + s.amount, 0);
+                    badgeText = `Paid by you · Owed ${formatCurrency(othersOwe, currency)}`;
+                    badgeStyle = "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20";
+                  } else {
+                    badgeText = "Paid by you";
+                    badgeStyle = "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20";
+                  }
+                } else {
+                  if (mySplit) {
+                    badgeText = `You owe ${formatCurrency(mySplit.amount, currency)}`;
+                    badgeStyle = "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20";
+                  } else {
+                    badgeText = "Venture Expense";
+                    badgeStyle = "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20";
+                  }
+                }
+              }
+
+              return (
+                <div key={tx.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="font-bold text-foreground truncate">{tx.description || tx.category}</span>
+                      {badgeText && (
+                        <span className={`rounded-md px-1.5 py-0.2 text-[9px] font-extrabold uppercase shrink-0 border ${badgeStyle}`}>
+                          {badgeText}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-muted-foreground text-[11px] truncate block mt-0.5">
+                      {formatDate(tx.transaction_date)} · {tx.category}
+                    </span>
+                  </div>
+                  <span className={`font-extrabold font-numeric shrink-0 ${tx.type === "expense" ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"}`}>
+                    {tx.type === "expense" ? "-" : "+"}{formatCurrency(tx.amount, currency)}
                   </span>
                 </div>
-                <span className={`font-extrabold font-numeric shrink-0 ${tx.type === "expense" ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"}`}>
-                  {tx.type === "expense" ? "-" : "+"}{formatCurrency(tx.amount, currency)}
-                </span>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

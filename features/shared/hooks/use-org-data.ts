@@ -672,3 +672,43 @@ export function useUpdateProfileUpi() {
     },
   });
 }
+
+export function usePersonalSummary(userId?: string | null) {
+  const orgId = useActiveOrgId();
+  const { data: current } = useCurrentUser();
+  const uid = userId ?? current?.profile?.id ?? null;
+  return useQuery({
+    queryKey: ["personal-summary", orgId ?? "none", uid ?? "none"],
+    enabled: !!orgId && !!uid,
+    queryFn: () => data.getPersonalSummary(orgId!, uid!),
+  });
+}
+
+export function useVentureSummary() {
+  const orgId = useActiveOrgId();
+  return useQuery({
+    queryKey: ["venture-summary", orgId ?? "none"],
+    enabled: !!orgId,
+    queryFn: () => data.getVentureSummary(orgId!),
+  });
+}
+
+export function useProjectFinanceSummary(projectId?: string | null) {
+  const orgId = useActiveOrgId();
+  return useQuery({
+    queryKey: ["project-finance-summary", orgId ?? "none", projectId ?? "none"],
+    enabled: !!orgId && !!projectId,
+    queryFn: () => data.getProjectFinanceSummary(orgId!, projectId!),
+  });
+}
+
+export function useMyTransactions(filters?: import("@/lib/data").TransactionFilters) {
+  const orgId = useActiveOrgId();
+  const { data: current } = useCurrentUser();
+  const uid = current?.profile?.id ?? null;
+  return useQuery({
+    queryKey: ["my-transactions", orgId ?? "none", uid ?? "none", JSON.stringify(filters ?? {})],
+    enabled: !!orgId && !!uid,
+    queryFn: () => data.getTransactionsInvolvingUser(orgId!, uid!, filters),
+  });
+}

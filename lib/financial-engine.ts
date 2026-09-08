@@ -1,4 +1,4 @@
-import { Transaction, Project, Profile, DebtOwed, DashboardMetrics, ProductCostSummary, FounderSettlementSummary, Settlement, PersonBalance, UserBalances, SettlementSplit, AnalyticsData, AnalyticsProjectPerformance } from "@/types";
+import { Transaction, Project, Profile, DebtOwed, DashboardMetrics, ProductCostSummary, FounderSettlementSummary, Settlement, PersonBalance, UserBalances, SettlementSplit, AnalyticsData, AnalyticsProjectPerformance, PersonalFinanceSummary, VentureSummary, ProjectFinanceSummary } from "@/types";
 
 export class FinancialEngine {
   /**
@@ -42,6 +42,7 @@ export class FinancialEngine {
     let totalIncome = 0;
     let totalExpense = 0;
     let totalFunding = 0;
+    let totalTransfers = 0;
     let pendingSplitTotal = 0;
 
     const thirtyDaysAgo = new Date();
@@ -68,6 +69,9 @@ export class FinancialEngine {
         if (t.type === "funding") {
           totalFunding += t.amount;
         }
+        if (t.type === "transfer") {
+          totalTransfers += t.amount;
+        }
       }
 
       // Pending split calculations for current user: others owe current user
@@ -91,6 +95,7 @@ export class FinancialEngine {
       totalIncome,
       totalExpense,
       totalFunding,
+      totalTransfers,
       pendingSplitTotal,
       monthlyBurnRate: expensesThisMonth,
     };
@@ -307,6 +312,132 @@ export class FinancialEngine {
     }
 
     return results;
+  }
+
+  /**
+   * Personal finance summary for one user. Every field derives from the same
+   * truth as the debt engine: split amounts minus confirmed, non-reversed
+   * settlements. Only project-scope expenses participate in split math;
+   * personal-scope transactions never create inter-person debt.
+   */
+  static calculatePersonalSummary(
+    transactions: Transaction[],
+    settlements: Settlement[],
+    currentUserId: string,
+  ): PersonalFinanceSummary {
+    let paidByMe = 0;
+    let forMe = 0;
+    let owedToMe = 0;
+    let iOwe = 0;
+
+    for (const t of transactions) {
+      if ((t.scope || "project") !== "project" || t.type !== "expense") continue;
+
+      if (t.paid_by === currentUserId) {
+        paidByMe += t.amount || 0;
+      }
+
+      if (!t.splits || t.splits.length === 0) continue;
+      for (const s of t.splits) {
+        // Responsibility accrues on the user's own share even when they paid:
+        // fronting money does not erase consumption.
+        if (s.profile_id === currentUserId) {
+          forMe += s.amount || 0;
+        }
+        if (s.profile_id === t.paid_by) continue;
+        const settled = FinancialEngine.settledAmountForSplit(s.id, settlements);
+        const outstanding = Math.max(0, (s.amount || 0) - settled);
+        if (s.profile_id === currentUserId) {
+          if (t.paid_by !== currentUserId && outstanding > 0) {
+            iOwe += outstanding;
+          }
+        } else if (t.paid_by === currentUserId && outstanding > 0) {
+          owedToMe += outstanding;
+        }
+      }
+    }
+
+    const round = (n: number) => Math.round(n * 100) / 100;
+    paidByMe = round(paidByMe);
+    forMe = round(forMe);
+    owedToMe = round(owedToMe);
+    iOwe = round(iOwe);
+    return { paidByMe, forMe, owedToMe, iOwe, netPosition: round(owedToMe - iOwe) };
+  }
+
+  /**
+   * Venture-level summary. Transfers are record-only and position-neutral.
+   */
+  static calculateVentureSummary(transactions: Transaction[]): VentureSummary {
+    let funding = 0;
+    let income = 0;
+    let expenses = 0;
+    let transfers = 0;
+
+    for (const t of transactions) {
+      if ((t.scope || "project") !== "project") continue;
+      if (t.type === "funding") funding += t.amount || 0;
+      else if (t.type === "income") income += t.amount || 0;
+      else if (t.type === "expense") expenses += t.amount || 0;
+      else if (t.type === "transfer") transfers += t.amount || 0;
+    }
+
+    const round = (n: number) => Math.round(n * 100) / 100;
+    return {
+      funding: round(funding),
+      income: round(income),
+      expenses: round(expenses),
+      transfers: round(transfers),
+      venturePosition: round(funding + income - expenses),
+    };
+  }
+
+  /**
+   * Per-project financial summary. Outstanding counts only splits whose
+   * transaction belongs to this project. Contributors = distinct payers and
+   * split members.
+   */
+  static calculateProjectSummary(
+    transactions: Transaction[],
+    settlements: Settlement[],
+    projectId: string,
+  ): ProjectFinanceSummary {
+    let expenses = 0;
+    let income = 0;
+    let funding = 0;
+    let outstanding = 0;
+    const contributors = new Set<string>();
+
+    for (const t of transactions) {
+      if (t.project_id !== projectId || (t.scope || "project") !== "project") continue;
+      if (t.type === "funding") funding += t.amount || 0;
+      else if (t.type === "income") income += t.amount || 0;
+      else if (t.type === "expense") {
+        expenses += t.amount || 0;
+        if (t.splits) {
+          for (const s of t.splits) {
+            if (s.profile_id === t.paid_by) continue;
+            const settled = FinancialEngine.settledAmountForSplit(s.id, settlements);
+            outstanding += Math.max(0, (s.amount || 0) - settled);
+          }
+        }
+      }
+      if (t.paid_by) contributors.add(t.paid_by);
+      if (t.splits) {
+        for (const s of t.splits) contributors.add(s.profile_id);
+      }
+    }
+
+    const round = (n: number) => Math.round(n * 100) / 100;
+    return {
+      projectId,
+      expenses: round(expenses),
+      income: round(income),
+      funding: round(funding),
+      position: round(funding + income - expenses),
+      outstanding: round(outstanding),
+      contributorIds: Array.from(contributors),
+    };
   }
 
   /**

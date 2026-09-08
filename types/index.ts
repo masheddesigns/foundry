@@ -6,8 +6,56 @@ export interface DashboardMetrics {
   totalIncome: number;
   totalExpense: number;
   totalFunding: number;
+  totalTransfers: number;
   pendingSplitTotal: number;
   monthlyBurnRate: number;
+}
+
+/**
+ * Personal finance summary for one user within an organization.
+ * All money fields are derived from the same underlying truth as the
+ * debt engine (split amounts minus confirmed, non-reversed settlements).
+ *
+ * - paidByMe: project-scope expense amounts fronted by the user.
+ * - forMe: the user's own split shares across project-scope expenses
+ *   (financial responsibility, regardless of who paid).
+ * - owedToMe: outstanding amounts others owe the user.
+ * - iOwe: outstanding amounts the user owes others.
+ * - netPosition: owedToMe - iOwe. Positive means the user is a net creditor.
+ */
+export interface PersonalFinanceSummary {
+  paidByMe: number;
+  forMe: number;
+  owedToMe: number;
+  iOwe: number;
+  netPosition: number;
+}
+
+/**
+ * Venture-level summary. Transfers are record-only and position-neutral:
+ * moving money between accounts does not create or destroy venture value,
+ * so venturePosition = funding + income - expenses (transfers excluded).
+ */
+export interface VentureSummary {
+  funding: number;
+  income: number;
+  expenses: number;
+  transfers: number;
+  venturePosition: number;
+}
+
+/**
+ * Per-project financial summary, derived from the project's transactions.
+ * outstanding = unsettled split remainder within the project.
+ */
+export interface ProjectFinanceSummary {
+  projectId: string;
+  expenses: number;
+  income: number;
+  funding: number;
+  position: number;
+  outstanding: number;
+  contributorIds: string[];
 }
 
 export interface ProductCostSummary {

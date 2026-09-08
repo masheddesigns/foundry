@@ -23,23 +23,29 @@ export default function TransactionsPage() {
   const { currentOrg } = useOrg();
   const [filterType, setFilterType] = useState<string>("all");
   const [scopeFilter, setScopeFilter] = useState<"all" | "project" | "personal">("all");
+  const [myRoleFilter, setMyRoleFilter] = useState<"all" | "paid_by_me" | "for_me" | "owed_to_me" | "i_owe">("all");
+  const [projectFilter, setProjectFilter] = useState<string>("all");
+  const [personFilter, setPersonFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "settled" | "outstanding">("all");
+  const [sortBy, setSortBy] = useState<"date_desc" | "date_asc" | "amount_desc" | "amount_asc">("date_desc");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
   const [selectedDetailTx, setSelectedDetailTx] = useState<Transaction | null>(null);
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
 
-   const { data: transactions = [], isLoading: transactionsLoading, isError: transactionsError, refetch: refetchTransactions } = useTransactions();
-   const { data: members = [] } = useOrgMembers();
-   const { data: current } = useCurrentUser();
-   const { data: settlements = [], isError: settlementsError } = useSettlements();
-   const { data: projects = [] } = useProjects();
-   const deleteTransaction = useDeleteTransaction();
+  const { data: transactions = [], isLoading: transactionsLoading, isError: transactionsError, refetch: refetchTransactions } = useTransactions();
+  const { data: members = [] } = useOrgMembers();
+  const { data: current } = useCurrentUser();
+  const { data: settlements = [], isError: settlementsError } = useSettlements();
+  const { data: projects = [] } = useProjects();
+  const deleteTransaction = useDeleteTransaction();
 
   const currentProfile = current?.profile ?? null;
+  const currentUserId = currentProfile?.id ?? "";
   const currentMember = members.find(
     (m) =>
-      m.user_id === currentProfile?.id ||
+      m.user_id === currentUserId ||
       (m.user_email && currentProfile?.email && m.user_email.toLowerCase() === currentProfile.email.toLowerCase())
   );
   const currentUserRole = currentMember?.role || "member";
@@ -47,14 +53,61 @@ export default function TransactionsPage() {
   const currency = currentOrg?.currency || "INR";
 
   const memberNameById = new Map(members.map((m) => [m.user_id, m.user_name || (m.user_email ? m.user_email.split("@")[0] : "Team Member")]));
+  const projectNameById = new Map(projects.map((p) => [p.id, p.name]));
 
   const filtered = transactions.filter((t) => {
-    const matchesType = filterType === "all" || t.type === filterType;
-    const matchesScope = scopeFilter === "all" || (t.scope || (t.splits && t.splits.length > 0 ? "project" : "personal")) === scopeFilter;
-    const matchesSearch =
-      t.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (t.description && t.description.toLowerCase().includes(searchQuery.toLowerCase()));
-    return matchesType && matchesScope && matchesSearch;
+    const txScope = t.scope || (t.splits && t.splits.length > 0 ? "project" : "personal");
+    if (scopeFilter !== "all" && txScope !== scopeFilter) return false;
+    if (filterType !== "all" && t.type !== filterType) return false;
+
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      const matchCat = t.category.toLowerCase().includes(q);
+      const matchDesc = t.description ? t.description.toLowerCase().includes(q) : false;
+      const matchPayer = (memberNameById.get(t.paid_by) || "").toLowerCase().includes(q);
+      const matchProject = t.project_id ? (projectNameById.get(t.project_id) || "").toLowerCase().includes(q) : false;
+      if (!matchCat && !matchDesc && !matchPayer && !matchProject) return false;
+    }
+
+    if (myRoleFilter !== "all" && currentUserId) {
+      const isPaidByMe = t.paid_by === currentUserId;
+      const mySplit = t.splits?.find((s) => s.profile_id === currentUserId);
+      if (myRoleFilter === "paid_by_me" && !isPaidByMe) return false;
+      if (myRoleFilter === "for_me" && !mySplit && !isPaidByMe) return false;
+
+      const hasOthersOwingMe = isPaidByMe && t.splits && t.splits.some((s) => s.profile_id !== currentUserId && (!s.is_settled));
+      if (myRoleFilter === "owed_to_me" && !hasOthersOwingMe) return false;
+
+      const iOweOnTx = !isPaidByMe && mySplit && !mySplit.is_settled && (mySplit.amount > 0);
+      if (myRoleFilter === "i_owe" && !iOweOnTx) return false;
+    }
+
+    if (projectFilter !== "all" && t.project_id !== projectFilter) return false;
+
+    if (personFilter !== "all") {
+      const isPaidByPerson = t.paid_by === personFilter;
+      const isParticipant = t.splits?.some((s) => s.profile_id === personFilter);
+      if (!isPaidByPerson && !isParticipant) return false;
+    }
+
+    if (statusFilter !== "all") {
+      const hasSplits = t.splits && t.splits.length > 1;
+      if (!hasSplits) {
+        if (statusFilter === "outstanding") return false;
+      } else {
+        const allSettled = t.splits!.every((s) => s.profile_id === t.paid_by || s.is_settled || (s.outstanding ?? 0) <= 0);
+        if (statusFilter === "settled" && !allSettled) return false;
+        if (statusFilter === "outstanding" && allSettled) return false;
+      }
+    }
+
+    return true;
+  }).sort((a, b) => {
+    if (sortBy === "date_desc") return new Date(b.transaction_date).getTime() - new Date(a.transaction_date).getTime();
+    if (sortBy === "date_asc") return new Date(a.transaction_date).getTime() - new Date(b.transaction_date).getTime();
+    if (sortBy === "amount_desc") return b.amount - a.amount;
+    if (sortBy === "amount_asc") return a.amount - b.amount;
+    return 0;
   });
 
   const handleConfirmDelete = async () => {
@@ -144,35 +197,105 @@ export default function TransactionsPage() {
             </button>
           ))}
         </div>
+
+        <div className="flex items-center gap-1.5">
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as any)}
+            className="rounded-xl bg-surface border border-border px-3 py-1.5 text-xs font-bold text-foreground focus:outline-none"
+          >
+            <option value="date_desc">Newest First</option>
+            <option value="date_asc">Oldest First</option>
+            <option value="amount_desc">Amount: High → Low</option>
+            <option value="amount_asc">Amount: Low → High</option>
+          </select>
+        </div>
       </div>
 
       {/* Filter and Search */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by category, vendor, description..."
-            className="w-full rounded-xl bg-surface border border-border py-2.5 pl-10 pr-4 text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
-          />
+      <div className="space-y-2.5">
+        <div className="flex flex-col sm:flex-row gap-3">
+          <div className="relative flex-1">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search by category, description, person, or project..."
+              className="w-full rounded-xl bg-surface border border-border py-2.5 pl-10 pr-4 text-xs text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto max-w-full rounded-xl bg-surface-muted p-1 border border-border no-scrollbar touch-pan-x">
+            {["all", "expense", "income", "funding", "transfer"].map((t) => (
+              <button
+                key={t}
+                onClick={() => setFilterType(t)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold uppercase transition-all whitespace-nowrap shrink-0 ${
+                  filterType === t
+                    ? "bg-primary text-primary-foreground shadow"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto max-w-full rounded-xl bg-surface-muted p-1 border border-border no-scrollbar touch-pan-x">
-          {["all", "expense", "income", "funding", "transfer"].map((t) => (
-            <button
-              key={t}
-              onClick={() => setFilterType(t)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold uppercase transition-all whitespace-nowrap shrink-0 ${
-                filterType === t
-                  ? "bg-primary text-primary-foreground shadow"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {t}
-            </button>
-          ))}
+        {/* Secondary Detailed Filters Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {/* My Role Filter */}
+          <select
+            value={myRoleFilter}
+            onChange={(e) => setMyRoleFilter(e.target.value as any)}
+            className="rounded-xl bg-surface border border-border p-2 text-xs font-bold text-foreground focus:border-primary focus:outline-none"
+          >
+            <option value="all">👤 All Roles</option>
+            <option value="paid_by_me">Paid by me</option>
+            <option value="for_me">For me (My share)</option>
+            <option value="owed_to_me">Owed to me</option>
+            <option value="i_owe">I owe</option>
+          </select>
+
+          {/* Project Filter */}
+          <select
+            value={projectFilter}
+            onChange={(e) => setProjectFilter(e.target.value)}
+            className="rounded-xl bg-surface border border-border p-2 text-xs font-bold text-foreground focus:border-primary focus:outline-none"
+          >
+            <option value="all">📁 All Projects</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.emoji} {p.name}
+              </option>
+            ))}
+          </select>
+
+          {/* Person Filter */}
+          <select
+            value={personFilter}
+            onChange={(e) => setPersonFilter(e.target.value)}
+            className="rounded-xl bg-surface border border-border p-2 text-xs font-bold text-foreground focus:border-primary focus:outline-none"
+          >
+            <option value="all">🤝 All People</option>
+            {members.map((m) => (
+              <option key={m.user_id} value={m.user_id}>
+                {m.user_name || (m.user_email ? m.user_email.split("@")[0] : "Co-founder")}
+              </option>
+            ))}
+          </select>
+
+          {/* Settlement Status Filter */}
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as any)}
+            className="rounded-xl bg-surface border border-border p-2 text-xs font-bold text-foreground focus:border-primary focus:outline-none"
+          >
+            <option value="all">⚖️ All Statuses</option>
+            <option value="settled">Settled</option>
+            <option value="outstanding">Outstanding</option>
+          </select>
         </div>
       </div>
 

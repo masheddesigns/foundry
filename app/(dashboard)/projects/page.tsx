@@ -58,9 +58,10 @@ export default function ProjectsPage() {
   const calculateProjectFinancials = (projId: string) => {
     const projTx = transactions.filter((t) => t.project_id === projId && (t.scope || "project") === "project");
     const revenue = projTx.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
-    const expenses = projTx.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0);
-    const netResult = revenue - expenses;
-    return { revenue, expenses, netResult };
+    const funding = projTx.filter((t) => t.type === "funding").reduce((s, t) => s + t.amount, 0);
+    const spent = projTx.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0);
+    const netPosition = revenue + funding - spent;
+    return { revenue, funding, spent, netPosition };
   };
 
   const handleCreateProject = async (e: React.FormEvent) => {
@@ -160,7 +161,7 @@ export default function ProjectsPage() {
       ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {projects.map((p) => {
-          const { revenue, expenses, netResult } = calculateProjectFinancials(p.id);
+          const { revenue, funding, spent, netPosition } = calculateProjectFinancials(p.id);
           const taskCount = tasksByProject.get(p.id) || 0;
           const noteCount = notesByProject.get(p.id) || 0;
 
@@ -240,24 +241,30 @@ export default function ProjectsPage() {
                 </div>
               </div>
 
-              {/* Financial Position Breakdown: Expenses, Revenue, Net Result */}
-              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-border text-xs">
+              {/* Financial Position Breakdown: Spent, Funding, Revenue, Net Position */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-border text-xs">
                 <div>
-                  <span className="text-muted-foreground text-[10px] block">Expenses</span>
+                  <span className="text-muted-foreground text-[10px] block font-medium">Spent</span>
                   <span className="font-extrabold text-rose-600 dark:text-rose-400 font-numeric text-xs">
-                    {formatCurrency(expenses, currentOrg?.currency || "INR")}
+                    {formatCurrency(spent, currentOrg?.currency || "INR")}
                   </span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground text-[10px] block">Revenue</span>
+                  <span className="text-muted-foreground text-[10px] block font-medium">Funding</span>
+                  <span className="font-extrabold text-purple-600 dark:text-purple-400 font-numeric text-xs">
+                    {formatCurrency(funding, currentOrg?.currency || "INR")}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground text-[10px] block font-medium">Revenue</span>
                   <span className="font-extrabold text-emerald-600 dark:text-emerald-400 font-numeric text-xs">
                     {formatCurrency(revenue, currentOrg?.currency || "INR")}
                   </span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground text-[10px] block">Net Result</span>
-                  <span className={`font-extrabold font-numeric text-xs ${netResult >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
-                    {netResult >= 0 ? "+" : ""}{formatCurrency(netResult, currentOrg?.currency || "INR")}
+                  <span className="text-muted-foreground text-[10px] block font-medium">Net Position</span>
+                  <span className={`font-extrabold font-numeric text-xs ${netPosition >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                    {netPosition >= 0 ? "+" : ""}{formatCurrency(netPosition, currentOrg?.currency || "INR")}
                   </span>
                 </div>
               </div>

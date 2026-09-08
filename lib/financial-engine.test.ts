@@ -222,3 +222,155 @@ describe("getConstituentSplits", () => {
     expect(FinancialEngine.getConstituentSplits([t], settlements, USER_B, USER_A)).toHaveLength(0);
   });
 });
+
+const USER_C = "33333333-3333-3333-3333-333333333333";
+
+const trio: Profile[] = [
+  ...profiles,
+  { id: USER_C, name: "Cara", email: "c@x.com" },
+] as Profile[];
+
+describe("rounding and multi-way splits", () => {
+  it("handles a 3-way equal split with remainder", () => {
+    // 100 / 3 = 33.33 x2 + 33.34 remainder-to-last (RPC policy)
+    const txs = [
+      tx({
+        amount: 100,
+        paid_by: USER_A,
+        splits: [
+          { profile_id: USER_A, amount: 33.33 },
+          { profile_id: USER_B, amount: 33.33, id: "s-b" },
+          { profile_id: USER_C, amount: 33.34, id: "s-c" },
+        ],
+      }),
+    ];
+    const debts = FinancialEngine.calculateDebts(txs, trio, []);
+    const total = debts.reduce((s, d) => s + d.amount, 0);
+    expect(total).toBeCloseTo(66.67, 2);
+  });
+
+  it("keeps pairwise debts in a 3-person cycle (no multi-party elimination)", () => {
+    // Engine nets within pairs only (documented behavior): A<->B, B<->C,
+    // C<->A each net to 30. Full cycle elimination would change production
+    // semantics and needs an explicit migration plan.
+    const txs = [
+      tx({ id: "t1", paid_by: USER_A, splits: [{ profile_id: USER_A, amount: 30 }, { profile_id: USER_B, amount: 30, id: "a1" }] }),
+      tx({ id: "t2", paid_by: USER_B, splits: [{ profile_id: USER_B, amount: 30 }, { profile_id: USER_C, amount: 30, id: "b1" }] }),
+      tx({ id: "t3", paid_by: USER_C, splits: [{ profile_id: USER_C, amount: 30 }, { profile_id: USER_A, amount: 30, id: "c1" }] }),
+    ];
+    const debts = FinancialEngine.calculateDebts(txs, trio, []);
+    expect(debts).toHaveLength(3);
+    expect(debts.reduce((s, d) => s + d.amount, 0)).toBe(90);
+  });
+
+  it("zero-sum invariant: personal net positions sum to zero", () => {
+    const txs = [
+      tx({ id: "t1", amount: 120, paid_by: USER_A, splits: [{ profile_id: USER_A, amount: 40 }, { profile_id: USER_B, amount: 40, id: "a1" }, { profile_id: USER_C, amount: 40, id: "a2" }] }),
+      tx({ id: "t2", amount: 60, paid_by: USER_B, splits: [{ profile_id: USER_B, amount: 30 }, { profile_id: USER_C, amount: 30, id: "b1" }] }),
+    ];
+    const nets = [USER_A, USER_B, USER_C].map(
+      (u) => FinancialEngine.calculatePersonalSummary(txs, [], u).netPosition,
+    );
+    expect(nets.reduce((s, n) => s + n, 0)).toBeCloseTo(0, 2);
+  });
+
+  it("partial settlement then re-settlement converges to zero outstanding", () => {
+    const t = tx({
+      paid_by: USER_A,
+      splits: [
+        { profile_id: USER_A, amount: 50 },
+        { profile_id: USER_B, amount: 50, id: "split-b" },
+      ],
+    });
+    const partial = [{ split_id: "split-b", status: "confirmed", amount: 20 }] as Settlement[];
+    expect(FinancialEngine.getConstituentSplits([t], partial, USER_B, USER_A)[0].outstanding).toBe(30);
+    const full = [
+      ...partial,
+      { split_id: "split-b", status: "confirmed", amount: 30 },
+    ] as Settlement[];
+    expect(FinancialEngine.getConstituentSplits([t], full, USER_B, USER_A)).toHaveLength(0);
+  });
+});
+
+describe("calculatePersonalSummary", () => {
+  it("derives paid/for/owed/owe consistently with the debt engine", () => {
+    const txs = [
+      tx({
+        id: "t1",
+        amount: 100,
+        paid_by: USER_A,
+        splits: [
+          { profile_id: USER_A, amount: 50 },
+          { profile_id: USER_B, amount: 50, id: "s-b" },
+        ],
+      }),
+      tx({
+        id: "t2",
+        amount: 60,
+        paid_by: USER_B,
+        splits: [
+          { profile_id: USER_B, amount: 30 },
+          { profile_id: USER_A, amount: 30, id: "s-a" },
+        ],
+      }),
+    ];
+    const a = FinancialEngine.calculatePersonalSummary(txs, [], USER_A);
+    expect(a.paidByMe).toBe(100);
+    expect(a.forMe).toBe(80);
+    expect(a.owedToMe).toBe(50);
+    expect(a.iOwe).toBe(30);
+    expect(a.netPosition).toBe(20);
+  });
+
+  it("excludes personal-scope transactions", () => {
+    const txs = [tx({ type: "expense", amount: 500, scope: "personal", paid_by: USER_A, splits: [] })];
+    const a = FinancialEngine.calculatePersonalSummary(txs, [], USER_A);
+    expect(a).toEqual({ paidByMe: 0, forMe: 0, owedToMe: 0, iOwe: 0, netPosition: 0 });
+  });
+});
+
+describe("calculateVentureSummary", () => {
+  it("sums funding/income/expenses and keeps transfers position-neutral", () => {
+    const txs = [
+      tx({ type: "funding", amount: 1000, paid_by: USER_A }),
+      tx({ type: "income", amount: 400 }),
+      tx({ type: "expense", amount: 250 }),
+      tx({ type: "transfer", amount: 100 }),
+    ];
+    const v = FinancialEngine.calculateVentureSummary(txs);
+    expect(v).toEqual({ funding: 1000, income: 400, expenses: 250, transfers: 100, venturePosition: 1150 });
+  });
+
+  it("agrees with calculateMetrics on shared fields", () => {
+    const txs = [
+      tx({ type: "funding", amount: 1000, paid_by: USER_A }),
+      tx({ type: "income", amount: 400 }),
+      tx({ type: "expense", amount: 250 }),
+    ];
+    const m = FinancialEngine.calculateMetrics(txs, USER_A, []);
+    const v = FinancialEngine.calculateVentureSummary(txs);
+    expect(v.funding).toBe(m.totalFunding);
+    expect(v.income).toBe(m.totalIncome);
+    expect(v.expenses).toBe(m.totalExpense);
+    expect(v.venturePosition).toBe(m.availableCash);
+  });
+});
+
+describe("calculateProjectSummary", () => {
+  it("isolates one project's finances and outstanding", () => {
+    const P1 = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+    const P2 = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+    const txs = [
+      tx({ id: "t1", project_id: P1, type: "expense", amount: 100, paid_by: USER_A, splits: [{ profile_id: USER_A, amount: 50 }, { profile_id: USER_B, amount: 50, id: "p1-b" }] }),
+      tx({ id: "t2", project_id: P1, type: "income", amount: 300 }),
+      tx({ id: "t3", project_id: P2, type: "expense", amount: 999, paid_by: USER_A, splits: [] }),
+    ];
+    const s = FinancialEngine.calculateProjectSummary(txs, [], P1);
+    expect(s.expenses).toBe(100);
+    expect(s.income).toBe(300);
+    expect(s.position).toBe(200);
+    expect(s.outstanding).toBe(50);
+    expect(s.contributorIds).toContain(USER_A);
+    expect(s.contributorIds).toContain(USER_B);
+  });
+});
