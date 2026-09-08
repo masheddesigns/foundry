@@ -676,14 +676,20 @@ export interface UpdateTransactionInput extends Partial<CreateTransactionInput> 
   splits?: SplitInput[];
 }
 
-export async function getTransactions(orgId: string): Promise<Transaction[]> {
+export async function getTransactions(
+  orgId: string,
+  options?: { limit?: number; offset?: number },
+): Promise<Transaction[]> {
   const orgUuid = requireUuid(orgId, "organization id");
+  const limit = options?.limit ?? 200;
+  const offset = options?.offset ?? 0;
   const { data: rows, error } = await supabase
     .from("transactions")
     .select("*")
     .eq("organization_id", orgUuid)
     .is("deleted_at", null)
-    .order("transaction_date", { ascending: false });
+    .order("transaction_date", { ascending: false })
+    .range(offset, offset + limit - 1);
   if (error) throw toFoundryError(error, "Failed to load transactions.");
 
   const txIds = (rows ?? []).map((r: any) => r.id);

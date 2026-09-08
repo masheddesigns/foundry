@@ -66,6 +66,25 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      {/* First-time onboarding: show when no transactions exist yet */}
+      {transactions.length === 0 && recentTx.length === 0 && (
+        <div className="glass-card rounded-2xl p-5 border border-primary/30 space-y-3">
+          <h3 className="text-sm font-bold text-foreground">Welcome to Foundry — log your first entry</h3>
+          <p className="text-xs text-muted-foreground">
+            Tap <span className="font-bold text-foreground">+ Quick Add</span> below to record an expense,
+            funding, or income. Splits settle automatically between co-founders.
+          </p>
+          <div className="flex flex-wrap gap-2 text-[11px]">
+            <Link href="/transactions" className="rounded-xl bg-primary px-3 py-1.5 font-bold text-primary-foreground shadow hover:bg-blue-600 transition-colors">
+              Go to Transactions
+            </Link>
+            <Link href="/projects" className="rounded-xl bg-surface-muted border border-border px-3 py-1.5 font-bold text-foreground hover:bg-surface transition-colors">
+              Create a Project
+            </Link>
+          </div>
+        </div>
+      )}
+
       {/* Hero Financial Metric Cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" suppressHydrationWarning>
         {/* Venture Position */}

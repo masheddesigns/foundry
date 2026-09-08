@@ -17,8 +17,6 @@ export const viewport: Viewport = {
   themeColor: "#030712",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
 };
 
 export default function RootLayout({
@@ -27,8 +25,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
-      <body className="bg-background text-foreground antialiased font-sans" suppressHydrationWarning>
+    <html lang="en" className="dark">
+      <body className="bg-background text-foreground antialiased font-sans">
         <Providers>{children}</Providers>
       </body>
     </html>

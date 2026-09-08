@@ -227,17 +227,38 @@ create trigger transactions_set_updated_at
 -- 7. Transaction Splits (1:N)
 -- ---------------------------------------------------------------------------
 create table if not exists public.transaction_splits (
-  id uuid primary key default gen_random_uuid(),
-  transaction_id uuid not null references public.transactions(id) on delete cascade,
-  profile_id uuid not null references public.profiles(id) on delete cascade,
-  amount numeric(14, 2) not null check (amount >= 0),
-  percentage numeric(5, 2),
-  is_settled boolean not null default false,
-  created_at timestamptz not null default now()
-);
+   id uuid primary key default gen_random_uuid(),
+   transaction_id uuid not null references public.transactions(id) on delete cascade,
+   profile_id uuid not null references public.profiles(id) on delete cascade,
+   amount numeric(14, 2) not null check (amount >= 0),
+   percentage numeric(5, 2),
+   shares integer,
+   split_type text check (split_type in ('equal', 'percentage', 'shares', 'exact')),
+   is_settled boolean not null default false,
+   created_at timestamptz not null default now()
+ );
 
 create index if not exists idx_splits_tx on public.transaction_splits (transaction_id);
 create index if not exists idx_splits_profile on public.transaction_splits (profile_id);
+
+-- Split balances view: outstanding = amount - confirmed non-reversed settlements.
+-- security_invoker = true so the view honours RLS on the underlying tables.
+drop view if exists public.split_balances;
+create view public.split_balances
+  with (security_invoker = true) as
+select
+  s.id as split_id,
+  s.transaction_id,
+  t.organization_id,
+  s.profile_id,
+  s.amount,
+  coalesce(sum(st.amount) filter (where st.status = 'confirmed' and st.reversed_at is null), 0) as settled_amount,
+  s.amount - coalesce(sum(st.amount) filter (where st.status = 'confirmed' and st.reversed_at is null), 0) as outstanding,
+  (coalesce(sum(st.amount) filter (where st.status = 'confirmed' and st.reversed_at is null), 0) >= s.amount) as is_settled
+from public.transaction_splits s
+join public.transactions t on t.id = s.transaction_id
+left join public.settlements st on st.split_id = s.id
+group by s.id, s.transaction_id, t.organization_id, s.profile_id, s.amount;
 
 -- ---------------------------------------------------------------------------
 -- 8. Project Notes
