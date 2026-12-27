@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import * as data from "@/lib/data";
-import { Building, Plus, KeyRound, ArrowRight, Check } from "lucide-react";
+import { Plus, KeyRound, ArrowRight, Check } from "lucide-react";
+import { BrandLogo } from "@/components/brand-logo";
 
 export default function OnboardingPage() {
   const router = useRouter();
@@ -47,9 +48,7 @@ export default function OnboardingPage() {
       <div className="glass-card w-full max-w-md rounded-3xl border border-border p-8 shadow-2xl space-y-6">
         {/* Header */}
         <div className="flex flex-col items-center text-center space-y-2">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary border border-primary/20 shadow-md">
-            <Building className="h-7 w-7" />
-          </div>
+          <BrandLogo size={56} priority className="h-14 w-14 rounded-2xl" />
           <h1 className="text-xl font-bold tracking-tight text-foreground">Welcome to Foundry</h1>
           <p className="text-xs text-muted-foreground">
             Create your product workspace or join an existing venture team

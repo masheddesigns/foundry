@@ -3,10 +3,14 @@
  * Strictly excludes authenticated user API requests, Supabase Auth responses, and user session state from PWA caching.
  */
 
-const CACHE_NAME = "foundry-static-v1";
+const CACHE_NAME = "foundry-static-v2";
 const STATIC_ASSETS = [
   "/manifest.webmanifest",
   "/favicon.ico",
+  "/logo.png",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/apple-touch-icon.png",
 ];
 
 // Install Event - Pre-cache static UI assets only

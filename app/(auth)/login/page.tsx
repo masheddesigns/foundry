@@ -3,9 +3,10 @@
 import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signInWithGoogle, supabase } from "@/lib/supabase-client";
-import { ShieldCheck, AlertCircle, Loader2, UserPlus } from "lucide-react";
+import { AlertCircle, Loader2, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { APP_VERSION } from "@/lib/version";
+import { BrandLogo } from "@/components/brand-logo";
 
 function LoginContent() {
   const router = useRouter();
@@ -40,9 +41,7 @@ function LoginContent() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col items-center text-center space-y-2">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary border border-primary/20 shadow-md">
-          <ShieldCheck className="h-7 w-7" />
-        </div>
+        <BrandLogo size={56} priority className="h-14 w-14 rounded-2xl" />
         <h1 className="text-xl font-bold tracking-tight text-foreground">Welcome to Foundry</h1>
         <p className="text-xs text-muted-foreground max-w-xs">
           Your workspace for finance, projects and co-founder planning

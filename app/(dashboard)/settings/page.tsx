@@ -7,6 +7,7 @@ import { OrganizationMember, OrgRole, Profile, OrganizationInvite } from "@/type
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CategoriesManager } from "@/features/shared/components/categories-manager";
 import { CalendarIntegrationStatus } from "@/features/shared/components/calendar-integration-status";
+import { BrandLogo } from "@/components/brand-logo";
 import {
   Settings, ShieldCheck, Mail, UserPlus, Download, Link2, ArrowLeft, Sun, Moon, Laptop,
   FileSpreadsheet, Plus, Check, Trash2, LogOut, User, Building, ShieldAlert, Tag,
@@ -657,14 +658,17 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          <div className="glass-card rounded-2xl p-5 border border-blue-500/20 flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <Download className="h-4 w-4 text-primary" /> Install Foundry PWA
-              </h3>
-              <p className="text-xs text-muted-foreground mt-1">
-                Add Foundry to your home screen for instantaneous loading and offline entry.
-              </p>
+          <div className="glass-card rounded-2xl p-5 border border-blue-500/20 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <BrandLogo size={40} className="h-10 w-10 rounded-xl" />
+              <div>
+                <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                  <Download className="h-4 w-4 text-primary" /> Install Foundry PWA
+                </h3>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Add Foundry to your home screen for instantaneous loading and offline entry.
+                </p>
+              </div>
             </div>
             <button
               onClick={() => alert("Foundry is PWA ready! Tap 'Add to Home Screen' in your browser menu.")}

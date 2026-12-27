@@ -6,8 +6,9 @@ import { useTheme } from "@/components/theme-provider";
 import { OrgSwitcher } from "@/components/org-switcher";
 import { useCurrentUser } from "@/features/shared/hooks/use-org-data";
 import { useRealtimeStatus } from "@/lib/realtime";
-import { Search, WifiOff, Sparkles, Sun, Moon } from "lucide-react";
+import { Search, WifiOff, Sun, Moon } from "lucide-react";
 import Image from "next/image";
+import { BrandLogo } from "@/components/brand-logo";
 
 interface NavbarProps {
   onOpenCommand: () => void;
@@ -49,8 +50,8 @@ export function Navbar({ onOpenCommand }: NavbarProps) {
       <div className="mx-auto flex max-w-5xl items-center justify-between" suppressHydrationWarning>
         {/* Brand & Org Switcher */}
         <div className="flex items-center gap-2 sm:gap-3" suppressHydrationWarning>
-          <Link href="/" className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 font-bold text-white shadow-md shadow-blue-500/25 shrink-0">
-            <Sparkles className="h-4 w-4" />
+          <Link href="/" className="shrink-0 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xl">
+            <BrandLogo size={36} priority className="h-9 w-9 rounded-xl shadow-blue-500/20" />
           </Link>
 
           <div className="flex items-center gap-2" suppressHydrationWarning>

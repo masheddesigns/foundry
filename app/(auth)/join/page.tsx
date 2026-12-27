@@ -4,7 +4,8 @@ import { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { getCurrentSession, signInWithGoogle, resolveUserProfile } from "@/lib/supabase-client";
 import { Profile } from "@/types";
-import { UserPlus, ShieldCheck, AlertCircle, Loader2, CheckCircle2 } from "lucide-react";
+import { ShieldCheck, AlertCircle, Loader2, CheckCircle2 } from "lucide-react";
+import { BrandLogo } from "@/components/brand-logo";
 import * as data from "@/lib/data";
 
 function JoinContent() {
@@ -103,9 +104,7 @@ function JoinContent() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col items-center text-center space-y-2">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/10 text-accent border border-accent/20 shadow-md">
-          <UserPlus className="h-7 w-7" />
-        </div>
+        <BrandLogo size={56} priority className="h-14 w-14 rounded-2xl" />
         <h1 className="text-xl font-bold tracking-tight text-foreground">Workspace Invitation</h1>
         <p className="text-xs text-muted-foreground">
           You&apos;ve been invited to join <span className="font-bold text-foreground">{orgName}</span>

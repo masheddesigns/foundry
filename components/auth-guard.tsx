@@ -5,7 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { getCurrentSession } from "@/lib/supabase-client";
 import { getMyOrganizations, type OrgMembership } from "@/lib/data";
 import { OrgProvider } from "./org-context";
-import { ShieldCheck, Loader2 } from "lucide-react";
+import { BrandLogo } from "./brand-logo";
+import { Loader2 } from "lucide-react";
 
 // Thin session gate for the dashboard tree. Loads the session user's
 // memberships once and wraps children in OrgProvider. Unauthenticated users
@@ -55,9 +56,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-background text-foreground p-4">
         <div className="glass-card rounded-3xl p-8 border border-border shadow-2xl flex flex-col items-center gap-4 text-center max-w-sm">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary border border-primary/20 animate-pulse">
-            <ShieldCheck className="h-7 w-7" />
-          </div>
+          <BrandLogo size={56} priority className="h-14 w-14 rounded-2xl animate-pulse" />
           <div>
             <h2 className="text-base font-bold text-foreground">Foundry</h2>
             <p className="text-xs text-muted-foreground mt-1 flex items-center justify-center gap-1.5">
