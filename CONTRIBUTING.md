@@ -27,8 +27,10 @@ Thank you for your interest in contributing to **Foundry**! We welcome bug fixes
    ```bash
    npm run dev
    ```
-5. Run lint & type verification before submitting a PR:
+5. Run lint, tests, type verification, and build before submitting a PR:
    ```bash
+   npm run lint
+   npm test
    npx tsc --noEmit
    npm run build
    ```

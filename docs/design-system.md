@@ -66,3 +66,15 @@ This document serves as the single source of truth for **Foundry’s** visual la
 - Managed by `ThemeProvider` (`components/theme-provider.tsx`)
 - Preference stored in `localStorage` (`foundry_theme`)
 - Listens to OS `prefers-color-scheme` updates dynamically.
+
+---
+
+## 6. Brand Logo, Favicon & PWA Iconography
+
+- **Primary Mark**: Foundry anvil + blue spark (`public/logo.png`, 512×512)
+- **Reusable Component**: `BrandLogo` (`components/brand-logo.tsx`) — used in the top `Navbar`, `AuthGuard` loading splash, `/login`, `/onboarding`, `/join`, and Settings PWA card.
+- **Browser & PWA Icons**:
+  - `public/favicon.ico` (16×16, 32×32, 48×48)
+  - `public/icon-192.png` (192×192) & `public/icon-512.png` (512×512) for `app/manifest.ts`
+  - `public/apple-touch-icon.png` (180×180) for iOS/Safari
+  - Pre-cached by `public/sw.js` (`foundry-static-v2`)
